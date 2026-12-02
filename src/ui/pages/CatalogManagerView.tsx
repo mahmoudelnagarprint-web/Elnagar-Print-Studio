@@ -101,6 +101,8 @@ function sampleUrlSync(name: string): string | null {
   if (isElectronRuntime()) return null;
   const protocol = typeof window !== 'undefined' ? window.location.protocol : '';
   if (protocol !== 'http:' && protocol !== 'https:') return null;
+  // CollageFrame is a native TS generator; an engine-sample URL would not exist.
+  if (name === 'collage-frame' || name.toLowerCase().includes('collage')) return null;
   return `/api/engine/sample/${encodeURIComponent(name)}`;
 }
 
@@ -366,13 +368,15 @@ const GeneratorCard = React.memo(function GeneratorCard({
           deleted ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-[#0e141d]'
         } transition`}
       >
-        {entry.kind === 'python' && entry.pythonName ? (
-          <PythonSampleImage name={entry.pythonName} emptyLabel={labels.noSample} />
-        ) : (
-          <div className="w-full h-full p-2">
-            <NativeThumb type={entry.nativeType as GeneratorType} />
-          </div>
-        )}
+        {entry.kind === 'python' && entry.pythonName && entry.pythonName !== 'collage-frame'
+          ? (
+            <PythonSampleImage name={entry.pythonName} emptyLabel={labels.noSample} />
+          )
+          : (
+            <div className="w-full h-full p-2">
+              <NativeThumb type={entry.nativeType as GeneratorType} />
+            </div>
+          )}
       </button>
 
       {/* Body */}

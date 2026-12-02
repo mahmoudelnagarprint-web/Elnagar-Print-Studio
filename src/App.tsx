@@ -57,13 +57,28 @@ import {
   SERVING_TRAY_DEFAULTS,
   type ServingTrayUiState,
 } from './ui/components/ServingTrayPanel';
+import {
+  CollageFramePanel,
+  COLLAGE_FRAME_DEFAULTS,
+  type CollageFrameUiState,
+} from './ui/components/CollageFramePanel';
 import { useEngineGeneratorSession, type CatalogRestoreRequest } from './ui/hooks/useEngineGeneratorSession';
 import { LidToggle } from './ui/components/LidToggle';
+import { NumberField } from './ui/components/NumberField';
+import { JoinerySettingsPanel } from './ui/components/JoinerySettingsPanel';
 import { repairMojibake } from './utils/text';
 import { translations, Language } from './ui/layout/i18n';
 import { SavedProject } from './storage/db';
 import { generatorMap, supportsLidToggle, type GeneratorParams, type GeneratorType } from './generators';
-import type { Part2D, Point2D } from './engine-2d/types';
+import type { Part2D, Point2D, JointRecord } from './engine-2d/types';
+import {
+  DEFAULT_JOINERY_CONFIG,
+  effectiveSlotDepth,
+  effectiveTabDepth,
+  normalizeJoineryConfig,
+  type JoineryConfig,
+  type JoineryTelemetry,
+} from './engine-2d/joinery-engine';
 import type { Shape2BoxMode } from './engine-2d/generators/shape2box';
 import { getSvgSizeMm } from './engine-2d/raw-svg';
 import { generateEngineSvg } from './services/engine-client';
@@ -153,6 +168,16 @@ export default function App() {
 
   const [thickness, setThickness] = useState<number>(2.6);
 
+  // ── SMART JOINERY ENGINE — the authoritative live configuration ─────────
+  // ONE `JoineryConfig` governs every native generator (tab distribution mode,
+  // tab width, finger count, corner margin, gap ratio, thickness, calibration).
+  // The manufacturing section's `thickness` below stays in sync both ways: the
+  // panel writes `setThickness`, and the effect further down mirrors any other
+  // thickness change (presets, project load) back into this config.
+  const [joinery, setJoinery] = useState<JoineryConfig>(() => ({
+    ...DEFAULT_JOINERY_CONFIG,
+  }));
+
   // ── STRICT 1:1 ZERO-KERF / ZERO-CLEARANCE CAD MODE ──────────────────────
   // The workshop exports NOMINAL geometry only: no kerf compensation and no
   // fit clearance, so mating tabs and slots overlap with an exact 0.000 mm
@@ -197,11 +222,18 @@ export default function App() {
   // DeskOrganizer Options (parametric desk / file / drawer / pen organizer)
   const [deskOrganizer, setDeskOrganizer] = useState<DeskOrganizerUiState>(DESK_ORGANIZER_DEFAULTS);
 
+  // CollageFrame Options (multi-photo collage & wall tableaux)
+  const [collageFrame, setCollageFrame] = useState<CollageFrameUiState>(COLLAGE_FRAME_DEFAULTS);
+
   // Components & Assembly
   const [hasLid, setHasLid] = useState<boolean>(true);
   const [separation, setSeparation] = useState<number>(0);
   const [lidOpening, setLidOpening] = useState<number>(0);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+
+  // Live joinery inspector overlay — OFF by default, one click toggles it.
+  // Wired to BOTH viewports (2D canvas seam overlay + 3D engagement seams).
+  const [joineryInspector, setJoineryInspector] = useState<boolean>(false);
 
   // Whether the active generator actually supports adding/removing a top lid.
   // Sliding-lid boxes have a permanent integral lid; channel letters have none.
@@ -223,6 +255,23 @@ export default function App() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
+
+  // ── SmartJoineryEngine: patch + two-way thickness synchronisation ────────
+  /** Merge a partial patch into the authoritative joinery configuration. */
+  const handleJoineryChange = useCallback((patch: Partial<JoineryConfig>) => {
+    setJoinery((prev) => normalizeJoineryConfig({ ...prev, ...patch }));
+    // Thickness is globally shared: editing it in the joinery panel must also
+    // drive the manufacturing section (and therefore every generator).
+    if (patch.thickness !== undefined) setThickness(patch.thickness);
+  }, []);
+
+  /** Any other thickness change (manufacturing section, presets, project load)
+   *  is mirrored into the live joinery config so the two can never diverge. */
+  useEffect(() => {
+    setJoinery((prev) =>
+      Math.abs(prev.thickness - thickness) < 1e-9 ? prev : { ...prev, thickness }
+    );
+  }, [thickness]);
 
   // Load Stencil Font for 3D Letter Generator
   useEffect(() => {
@@ -300,6 +349,12 @@ export default function App() {
     }
     const genParams: GeneratorParams = {
       width, depth, height, thickness, fingerWidth, fingerCount, clearance,
+      // SmartJoineryEngine live block — authoritative for tab distribution and
+      // fit clearance on every native generator (legacy fields above are only
+      // the fallback when this block is absent). `clearance` is NOT applied
+      // twice: the engine folds `joinery.clearance` into the female slot and
+      // the generator-side legacy `clearance` stays untouched here.
+      joinery: { ...joinery, thickness },
       hasLid, gridRows, gridCols, letterText, loadedFont,
       ...(generatorType === 'shape2box' && s2bShape
         ? {
@@ -318,11 +373,15 @@ export default function App() {
       ...(generatorType === 'quad-lantern' ? { quadLantern } : {}),
       ...(generatorType === 'serving-tray' ? { servingTray } : {}),
       ...(generatorType === 'desk-organizer' ? { deskOrganizer } : {}),
+      ...(generatorType === 'collage-frame' ? { collageFrame } : {}),
     };
     return (generatorMap[generatorType] ?? generatorMap.box)(genParams).map((part) =>
-      KerfCompensator.compensatePart(part, { kerfMm: kerf })
+      // Beam compensation comes from the LIVE joinery calibration (kerf =
+      // ±0.20 mm); the pinned STUDIO_KERF_MM constant is only the default that
+      // `DEFAULT_JOINERY_CONFIG` already encodes (0.000 mm → pass bypassed).
+      KerfCompensator.compensatePart(part, { kerfMm: joinery.kerf })
     );
-  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer]);
+  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame]);
 
   const [generatedParts, setGeneratedParts] = useState<Part2D[]>(() => {
     try {
@@ -381,6 +440,60 @@ export default function App() {
     immediateGenerationRef.current = true;
   }, []);
 
+  /** One-click joinery inspector toggle (shared by the 2D and 3D toolbars). */
+  const toggleJoineryInspector = useCallback(() => {
+    setJoineryInspector((open) => !open);
+  }, []);
+
+  // ── Live joinery telemetry from the parts that exist RIGHT NOW ───────────
+  // Every `JointRecord` is attached to BOTH participating parts, so records are
+  // deduped by id before counting. Nothing here invents numbers: matched joint
+  // count, worst |tabWidth − slotWidth|, clamped edges and warnings all come
+  // from the real records the generators emitted.
+  // NOTE: the authoritative WORLD-space error is measured by the CLI gate
+  // (`scripts/verify-geometry.mjs`); the UI labels its figure as theoretical.
+  const joineryTelemetry = useMemo<JoineryTelemetry>(() => {
+    const byId = new Map<string, JointRecord>();
+    for (const part of generatedParts) {
+      for (const record of part.joints ?? []) {
+        if (!byId.has(record.id)) byId.set(record.id, record);
+      }
+    }
+    const records = [...byId.values()];
+    let maxWidthDiff = 0;
+    let worstId: string | undefined;
+    let clampedEdges = 0;
+    let pairedJoints = 0;
+    const warnings: string[] = [];
+    for (const record of records) {
+      const diff = Math.abs(record.tabWidth - record.slotWidth);
+      if (diff > maxWidthDiff) {
+        maxWidthDiff = diff;
+        worstId = record.id;
+      }
+      if (record.status === 'clamped') clampedEdges++;
+      if (record.status === 'warning' && record.warningReason) {
+        warnings.push(`${record.id}: ${record.warningReason}`);
+      }
+      if (record.malePartId !== record.femalePartId) pairedJoints++;
+    }
+    const liveConfig = normalizeJoineryConfig({ ...joinery, thickness });
+    return {
+      totalJoints: records.length,
+      pairedJoints,
+      orphanTabs: 0,
+      orphanSlots: 0,
+      clampedEdges,
+      warnings,
+      maxTabSlotWidthDiff: Math.round(maxWidthDiff * 1e6) / 1e6,
+      ...(worstId ? { worstTabSlotWidthDiffId: worstId } : {}),
+      worstWorldErrorMm: 0,
+      effectiveTabByDepth: `${effectiveTabDepth(liveConfig).toFixed(1)} × ${effectiveSlotDepth(
+        liveConfig
+      ).toFixed(1)}`,
+    };
+  }, [generatedParts, joinery, thickness]);
+
   const handleToggleLid = useCallback((next: boolean) => {
     setHasLid(next);
     if (!next) setLidOpening(0);
@@ -429,6 +542,33 @@ export default function App() {
         width: servingTray.width + 2 * thickness + 24,
         depth: servingTray.depth + 2 * thickness + 40,
         height: servingTray.height + lt * 3 + 16,
+      };
+    }
+    // CollageFrame: the tableau plane is X/Y (wall frame facing the camera)
+    // with the layer stack along Z — frame the actual generated assembly.
+    if (!engineActive && generatorType === 'collage-frame') {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (const p of generatedParts) {
+        const pos = p.assemblyTransform?.position;
+        if (!pos) continue;
+        minX = Math.min(minX, pos[0] - p.bounds.width / 2);
+        maxX = Math.max(maxX, pos[0] + p.bounds.width / 2);
+        minY = Math.min(minY, pos[1] - p.bounds.height / 2);
+        maxY = Math.max(maxY, pos[1] + p.bounds.height / 2);
+        const dz = p.extrudeDepth ?? thickness;
+        minZ = Math.min(minZ, pos[2] - dz / 2);
+        maxZ = Math.max(maxZ, pos[2] + dz / 2);
+      }
+      if (!isFinite(minX)) return { width, depth, height };
+      return {
+        width: Math.max(maxX - minX, 60) + 24,
+        depth: Math.max(maxZ - minZ, thickness * 5) + 30,
+        height: Math.max(maxY - minY, 60) + 24,
       };
     }
     if (!engineActive) return { width, depth, height };
@@ -519,12 +659,19 @@ export default function App() {
     // kerf / clearance stay pinned at 0 (strict 1:1 CAD mode) — no reset needed.
     setFingerWidth(10);
     setFingerCount(0);
+    // SmartJoineryEngine returns to the workshop 1:1 defaults (2.6 mm, kerf 0,
+    // clearance 0, auto distribution).
+    setJoinery({ ...DEFAULT_JOINERY_CONFIG });
     setHasLid(true);
     setSeparation(0);
     setLidOpening(0);
     setGridRows(3);
     setGridCols(3);
     setLetterText('A');
+    setQuadLantern(QUAD_LANTERN_DEFAULTS);
+    setServingTray(SERVING_TRAY_DEFAULTS);
+    setDeskOrganizer(DESK_ORGANIZER_DEFAULTS);
+    setCollageFrame(COLLAGE_FRAME_DEFAULTS);
     setRawEngineParts(null);
     setEngineRawSvg(null);
     setEngineGeneratorName(null);
@@ -668,6 +815,28 @@ export default function App() {
 
         {/* Action Controls & Export (Right) */}
         <div className="flex items-center gap-2">
+          {/* LIVE JOINERY INSPECTOR — OFF by default, one click toggles.
+              Available in BOTH the 2D and 3D viewports (the views also carry
+              their own copy of this toggle in their toolbars). */}
+          <button
+            onClick={toggleJoineryInspector}
+            aria-pressed={joineryInspector}
+            title={
+              joineryInspector
+                ? 'إخفاء إبراز التعشيقات'
+                : 'إبراز التعشيقات (Inspector) — لسان/فتحة على القطع'
+            }
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              joineryInspector
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 shadow-sm shadow-emerald-500/10'
+                : 'bg-[#212b3c] hover:bg-[#2a374c] text-slate-300 border-[#354660]'
+            }`}
+          >
+            <Layers size={14} />
+            <span>{lang === 'ar' ? 'إبراز التعشيقات' : 'Joints'}</span>
+            <span className="text-[8px] font-mono opacity-70">Inspector</span>
+          </button>
+
           {/* Projects Dashboard Button */}
           <button
             onClick={() => setIsProjectsModalOpen(true)}
@@ -821,11 +990,22 @@ export default function App() {
               />
             )}
 
+            {/* 0e. COLLAGE FRAME: presets + interactive frame arranger + text */}
+            {!engineActive && generatorType === 'collage-frame' && (
+              <CollageFramePanel
+                lang={lang}
+                value={collageFrame}
+                onChange={(patch) => setCollageFrame((prev) => ({ ...prev, ...patch }))}
+                thickness={thickness}
+              />
+            )}
+
             {/* 1. DIMENSIONS COLLAPSIBLE (native generators only) */}
             {!engineActive &&
               generatorType !== 'quad-lantern' &&
               generatorType !== 'serving-tray' &&
-              generatorType !== 'desk-organizer' && (
+              generatorType !== 'desk-organizer' &&
+              generatorType !== 'collage-frame' && (
             <div className="bg-[#161b24] rounded-xl border border-[#232c3b] overflow-hidden">
               <button
                 onClick={() => setDimOpen(!dimOpen)}
@@ -1193,6 +1373,18 @@ export default function App() {
                   {/* Joint Clearance — REMOVED (STRICT 1:1 ZERO-CLEARANCE CAD
                       MODE): clearance is pinned to 0 so exported tabs and
                       slots are identical and mate with 0.000 mm difference. */}
+
+                  {/* SMART JOINERY ENGINE — the authoritative live config.
+                      Native generators only (`generatorMap` covers every
+                      non-python type, incl. shape2box / quad-lantern /
+                      serving-tray / desk-organizer / collage-frame). */}
+                  <div className="border-t border-[#232c3b] pt-2.5">
+                    <JoinerySettingsPanel
+                      config={joinery}
+                      onChange={handleJoineryChange}
+                      telemetry={joineryTelemetry}
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -1229,9 +1421,16 @@ export default function App() {
                 {/* Lid Opening Slider — only when a removable lid exists */}
                 {lidCapable && hasLid && (
                   <div className="p-3 pt-0 border-t border-[#232c3b]/60">
-                    <div className="flex justify-between text-xs mb-1 mt-2">
+                    <div className="flex justify-between items-center gap-2 text-xs mb-1 mt-2">
                       <label className="text-slate-400 font-medium">{t.lidOpening}</label>
-                      <span className="font-mono text-orange-400 font-bold">{Math.round(lidOpening * 90)}°</span>
+                      <NumberField
+                        value={lidOpening * 90}
+                        min={0}
+                        max={90}
+                        step={1}
+                        unit="°"
+                        onChange={(v) => setLidOpening(v / 90)}
+                      />
                     </div>
                     <input
                       type="range"
@@ -1247,9 +1446,16 @@ export default function App() {
 
                 {/* Exploded View Slider */}
                 <div className="p-3 pt-0 border-t border-[#232c3b]/60">
-                  <div className="flex justify-between text-xs mb-1 mt-2">
+                  <div className="flex justify-between items-center gap-2 text-xs mb-1 mt-2">
                     <label className="text-slate-400 font-medium">{t.separationSlider}</label>
-                    <span className="font-mono text-emerald-400 font-bold">{Math.round(separation * 100)}%</span>
+                    <NumberField
+                      value={separation * 100}
+                      min={0}
+                      max={100}
+                      step={1}
+                      unit="%"
+                      onChange={(v) => setSeparation(v / 100)}
+                    />
                   </div>
                   <input
                     type="range"
@@ -1317,6 +1523,9 @@ export default function App() {
               onSelectPart={setSelectedPartId}
               showLid={engineActive ? true : hasLid}
               rawSvg={engineRawSvg}
+              showJoinery={joineryInspector}
+              showJointGuides={joineryInspector}
+              onToggleJoinery={toggleJoineryInspector}
             />
           )}
 
@@ -1326,6 +1535,8 @@ export default function App() {
               selectedPartId={selectedPartId}
               onSelectPart={setSelectedPartId}
               rawSvg={engineRawSvg}
+              showJoinery={joineryInspector}
+              onToggleJoinery={toggleJoineryInspector}
             />
           )}
 

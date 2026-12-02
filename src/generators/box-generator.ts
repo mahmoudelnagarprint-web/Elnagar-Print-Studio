@@ -20,5 +20,9 @@ export function boxGenerator(params: GeneratorParams): Part2D[] {
     fingerCount: params.fingerCount,
     clearance: params.clearance,
     hasLid: params.hasLid,
+    // Live SmartJoineryEngine configuration: when the studio supplies it, the
+    // engine owns tab distribution (mode / width / count / margin / gap) and
+    // the fit clearance; when absent the legacy params above stay authoritative.
+    ...(params.joinery ? { joinery: params.joinery } : {}),
   });
 }

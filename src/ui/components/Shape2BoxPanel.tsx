@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Point2D } from '../../engine-2d/types';
 import { shape2boxSideCount, type Shape2BoxMode } from '../../engine-2d/generators/shape2box';
 import { traceFileToPolygon } from '../../engine-2d/shape-tracer';
+import { NumberField } from './NumberField';
 import {
   deleteShape,
   loadShapeLibrary,
@@ -243,11 +244,18 @@ export function Shape2BoxPanel({
         {/* Trace sliders */}
         <div className="flex flex-col gap-2">
           <div>
-            <div className="flex justify-between text-[11px] mb-1">
+            <div className="flex justify-between items-center gap-2 text-[11px] mb-1">
               <label className="text-slate-400 font-medium">
                 {ar ? 'حساسية إزالة الخلفية' : 'Background sensitivity'}
               </label>
-              <span className="font-mono text-orange-400">{Math.round(threshold * 100)}%</span>
+              <NumberField
+                value={threshold * 100}
+                min={0}
+                max={100}
+                step={1}
+                unit="%"
+                onChange={(v) => setThreshold(v / 100)}
+              />
             </div>
             <input
               type="range"
@@ -260,11 +268,18 @@ export function Shape2BoxPanel({
             />
           </div>
           <div>
-            <div className="flex justify-between text-[11px] mb-1">
+            <div className="flex justify-between items-center gap-2 text-[11px] mb-1">
               <label className="text-slate-400 font-medium">
                 {ar ? 'تنعيم / تبسيط الحواف' : 'Smoothing / simplify edges'}
               </label>
-              <span className="font-mono text-orange-400">{Math.round(simplification * 100)}%</span>
+              <NumberField
+                value={simplification * 100}
+                min={0}
+                max={100}
+                step={1}
+                unit="%"
+                onChange={(v) => setSimplification(v / 100)}
+              />
             </div>
             <input
               type="range"
@@ -364,11 +379,18 @@ export function Shape2BoxPanel({
 
         {/* Edge simplification / max sides */}
         <div>
-          <div className="flex justify-between text-[11px] mb-1">
+          <div className="flex justify-between items-center gap-2 text-[11px] mb-1">
             <label className="text-slate-400 font-medium">
               {ar ? 'تبسيط الحواف / تقليل الجوانب' : 'Edge simplification / max sides'}
             </label>
-            <span className="font-mono text-orange-400">{maxSides} ضلع</span>
+            <NumberField
+              value={maxSides}
+              min={4}
+              max={48}
+              step={1}
+              unit={ar ? 'ضلع' : 'sides'}
+              onChange={onMaxSidesChange}
+            />
           </div>
           <input
             type="range"
@@ -399,11 +421,18 @@ export function Shape2BoxPanel({
         {/* Living-hinge slit pitch (hinge mode only) */}
         {mode === 'hinge' && (
           <div>
-            <div className="flex justify-between text-[11px] mb-1">
+            <div className="flex justify-between items-center gap-2 text-[11px] mb-1">
               <label className="text-slate-400 font-medium">
                 {ar ? 'كثافة خطوط السوستة (مم)' : 'Hinge slit pitch (mm)'}
               </label>
-              <span className="font-mono text-orange-400">{hingePitch.toFixed(1)}</span>
+              <NumberField
+                value={hingePitch}
+                min={1.5}
+                max={6}
+                step={0.1}
+                unit="mm"
+                onChange={onHingePitchChange}
+              />
             </div>
             <input
               type="range"
@@ -424,11 +453,18 @@ export function Shape2BoxPanel({
 
         {/* Rim width */}
         <div>
-          <div className="flex justify-between text-[11px] mb-1">
+          <div className="flex justify-between items-center gap-2 text-[11px] mb-1">
             <label className="text-slate-400 font-medium">
               {ar ? 'عرض الإطار العلوي (مم)' : 'Top rim width (mm)'}
             </label>
-            <span className="font-mono text-orange-400">{rimWidth.toFixed(1)}</span>
+            <NumberField
+              value={rimWidth}
+              min={Math.max(6, Math.ceil(2 * thickness + 2))}
+              max={30}
+              step={0.5}
+              unit="mm"
+              onChange={onRimWidthChange}
+            />
           </div>
           <input
             type="range"

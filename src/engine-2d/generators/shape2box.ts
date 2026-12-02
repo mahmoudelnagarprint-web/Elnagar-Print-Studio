@@ -46,7 +46,7 @@
  */
 
 import { inflatePathsD, JoinType, EndType, areaD } from 'clipper2-ts';
-import type { Point2D, Part2D, Contour2D } from '../types';
+import type { Point2D, Part2D, Contour2D, JointRecord, JoineryConfig } from '../types';
 import { makePart, unionRects, subtractRects } from '../variant-kit';
 import {
   canonicalOuter,
@@ -54,6 +54,18 @@ import {
   boundsOf,
   signedArea,
 } from '../joint-solver';
+// SmartJoineryEngine — the ONE authoritative tab distribution / telemetry brain.
+// Only `planEdgeIntervals` decides INTERVAL placement here; every contour below
+// is still built by this generator's own validated geometry primitives.
+import {
+  attachJointRecords,
+  buildPairedTabAndMortise,
+  DEFAULT_JOINERY_CONFIG,
+  JOINERY_KEEP_OUT_PADDING_MM,
+  keepOutIntersects,
+  normalizeJoineryConfig,
+  planEdgeIntervals,
+} from '../joinery-engine';
 
 export type Shape2BoxMode = 'flat' | 'hinge' | 'stacked';
 
@@ -83,6 +95,19 @@ export interface Shape2BoxOptions {
   maxSides?: number;
   /** Living-hinge slit pitch in mm (1.5..6, default 3.0). */
   hingePitch?: number;
+  /**
+   * Live studio-wide SmartJoineryEngine configuration
+   * (`src/engine-2d/joinery-engine.ts`). When supplied it fully drives tab
+   * distribution — distribution mode, tab width / finger count, corner margin,
+   * gap ratio and minimum tab width — for BOTH construction modes that emit
+   * tabs, and every paired tab↔through-slot is registered as a `JointRecord`.
+   * When absent the historical Shape2Box distribution runs byte-identically.
+   *
+   * The `thickness` field only annotates the records: the cut material
+   * thickness always stays `opts.thickness` (pinned by the 1:1 shape gate), so
+   * tab / slot depth are recorded as the real emitted `thickness`.
+   */
+  joinery?: Partial<JoineryConfig>;
 }
 
 const EPS = 1e-9;
@@ -413,15 +438,117 @@ interface TabPlan {
   width: number;
   /** Tab centre offsets measured along the wall from its (trimmed) start. */
   centers: number[];
+  /** Engine plan status — set only when SmartJoineryEngine planned the edge. */
+  status?: 'ok' | 'clamped' | 'warning';
+  /** Engine plan warnings (tight edge / safety fallback), for the telemetry. */
+  warnings?: string[];
 }
 
 /**
+ * Physical corner shoulder for ONE edge end: the distance at which the wall
+ * band is still at least one material thickness wide, so a mortise notch can
+ * never sever a sharp corner (star points, spiky traced logos, …). This is the
+ * historical Shape2Box safety margin and remains the FLOOR the engine plan is
+ * never allowed to undercut.
+ */
+function legacyTabMargin(
+  len: number,
+  t: number,
+  startInterior: number,
+  endInterior: number
+): number {
+  const cornerMargin = (interior: number): number => {
+    if (!(interior > 0.05) || interior > (150 * Math.PI) / 180) return 0;
+    return (t + 0.6) / Math.tan(interior / 2);
+  };
+  return Math.max(
+    1.5,
+    t * 0.8,
+    Math.min(len * 0.4, cornerMargin(startInterior)),
+    Math.min(len * 0.4, cornerMargin(endInterior))
+  );
+}
+
+/**
+ * ENGINE EDGE CONFIG: the live studio config with this edge's physical corner
+ * safety merged in, clamped to the manufacturing window the Shape2Box gate
+ * enforces (tab width strictly inside (2, 30) mm).
+ */
+function engineEdgeConfig(engine: JoineryConfig, physicalMargin: number): JoineryConfig {
+  return normalizeJoineryConfig({
+    ...engine,
+    tabWidth: Math.min(TAB_MAX, engine.tabWidth),
+    minTabWidth: Math.max(TAB_MIN, engine.minTabWidth),
+    cornerMargin: Math.max(engine.cornerMargin, physicalMargin),
+  });
+}
+
+/**
+ * ENGINE TAB PLAN for one edge span (mm). `planEdgeIntervals` owns the whole
+ * decision (mode / width / count / margin / gap / minimum width); this adapter
+ * only flattens its symmetric intervals back into the historical
+ * `{ count, width, centers }` contract so `wallPanelOutline`, `slotRect*` and
+ * every downstream geometry step stay untouched.
+ *
+ * When the engine (or a physically tight edge) cannot place a cuttable tab the
+ * result is `count: 0` and the caller decides the safety fallback.
+ */
+function planEngineTabs(
+  len: number,
+  t: number,
+  startInterior: number,
+  endInterior: number,
+  engine: JoineryConfig
+): TabPlan {
+  const physicalMargin = legacyTabMargin(len, t, startInterior, endInterior);
+  let config = engineEdgeConfig(engine, physicalMargin);
+  let plan = planEdgeIntervals(len, config, [], { preserveMargin: false });
+
+  if (plan.tabCount < 1) {
+    // A configured shoulder larger than a short edge can afford must never
+    // leave a wall unlocked: retry once at the physical (legacy) shoulder.
+    config = normalizeJoineryConfig({
+      ...config,
+      cornerMargin: Math.max(3, physicalMargin),
+    });
+    plan = planEdgeIntervals(len, config, [], { preserveMargin: false });
+  }
+
+  const widths = plan.intervals.map((iv) => iv.end - iv.start);
+  const uniform =
+    widths.length > 0 && widths.every((w) => Math.abs(w - widths[0]) <= 1e-9);
+  if (
+    plan.tabCount >= 1 &&
+    uniform &&
+    widths[0] >= TAB_MIN - 1e-9 &&
+    widths[0] <= TAB_MAX + 1e-9
+  ) {
+    return {
+      count: widths.length,
+      width: widths[0],
+      centers: plan.intervals.map((iv) => (iv.start + iv.end) / 2),
+      status: plan.status,
+      ...(plan.warnings.length > 0 ? { warnings: [...plan.warnings] } : {}),
+    };
+  }
+  return {
+    count: 0,
+    width: 0,
+    centers: [],
+    status: plan.status === 'ok' ? 'clamped' : plan.status,
+    warnings: [...plan.warnings],
+  };
+}
+
+/**
+ * LEGACY (historical) tab planner — kept byte-identical so the no-`joinery`
+ * output is unchanged:
  * 1–N symmetric tabs per edge; 0 when the edge is too short to cut safely.
  * `fingerCount > 0` fixes the count and derives equal widths; otherwise
  * `tabWidth > 0` fixes the width and derives the largest symmetric count that
  * fits; otherwise the legacy auto distribution fills the edge (max 3 tabs).
  */
-function planTabs(
+function legacyPlanTabs(
   len: number,
   t: number,
   startInterior = Math.PI,
@@ -432,16 +559,7 @@ function planTabs(
   // A tab may not come closer to a sharp corner than the distance at which the
   // wall band is still at least one material thickness wide — otherwise the
   // mortise notch severs the corner (star points, spiky traced logos, …).
-  const cornerMargin = (interior: number): number => {
-    if (!(interior > 0.05) || interior > (150 * Math.PI) / 180) return 0;
-    return (t + 0.6) / Math.tan(interior / 2);
-  };
-  const margin = Math.max(
-    1.5,
-    t * 0.8,
-    Math.min(len * 0.4, cornerMargin(startInterior)),
-    Math.min(len * 0.4, cornerMargin(endInterior))
-  );
+  const margin = legacyTabMargin(len, t, startInterior, endInterior);
   const usable = len - 2 * margin;
   if (usable < TAB_MIN) {
     // Very short edge between sharp corners: still give it ONE narrow tab so
@@ -485,6 +603,40 @@ function planTabs(
   const centers: number[] = [];
   for (let i = 0; i < count; i++) centers.push(start + width / 2 + 2 * width * i);
   return { count, width, centers };
+}
+
+/**
+ * Public edge planner used by every Shape2Box edge.
+ *
+ * With `engine` supplied the SmartJoineryEngine decides the distribution; the
+ * historical planner only survives as the physical-safety net for edges where
+ * no cuttable tab fits under the configured shoulder (a wall must never float),
+ * so tight-edge geometry is exactly the historically validated one.
+ */
+function planTabs(
+  len: number,
+  t: number,
+  startInterior = Math.PI,
+  endInterior = Math.PI,
+  tabWidth?: number,
+  fingerCount?: number,
+  engine?: JoineryConfig
+): TabPlan {
+  if (!engine) {
+    return legacyPlanTabs(len, t, startInterior, endInterior, tabWidth, fingerCount);
+  }
+  const planned = planEngineTabs(len, t, startInterior, endInterior, engine);
+  if (planned.count >= 1) return planned;
+  const fallback = legacyPlanTabs(len, t, startInterior, endInterior, tabWidth, fingerCount);
+  return {
+    ...fallback,
+    status: fallback.centers.length > 0 ? 'clamped' : 'warning',
+    warnings: [
+      ...(planned.warnings ?? []),
+      `SmartJoineryEngine left this ${len.toFixed(2)} mm wall edge without a cuttable ` +
+        `${TAB_MIN} mm tab — legacy safety distribution applied`,
+    ],
+  };
 }
 
 /**
@@ -611,7 +763,7 @@ type SharedOpts = Required<
   >
 >;
 
-function buildFlatMode(silhouette: Point2D[], opts: SharedOpts): Part2D[] {
+function buildFlatMode(silhouette: Point2D[], opts: SharedOpts, engine?: JoineryConfig): Part2D[] {
   const { height: H, thickness: t, rimWidth: rim, hasLid, tabWidth, fingerCount } = opts;
   const flat = H + t; // wall panel flat height (body H − t + two tabs t)
   // Inset the centreline by thickness (+ safety) so the whole wall band AND
@@ -631,7 +783,15 @@ function buildFlatMode(silhouette: Point2D[], opts: SharedOpts): Part2D[] {
   const slotRects: Point2D[][] = [];
   const plans: TabPlan[] = [];
   edges.forEach((edge, i) => {
-    const plan = planTabs(edge.len, t, edge.startInterior, edge.endInterior, tabWidth, fingerCount);
+    const plan = planTabs(
+      edge.len,
+      t,
+      edge.startInterior,
+      edge.endInterior,
+      tabWidth,
+      fingerCount,
+      engine
+    );
     // Point-in-polygon assert per slot; drop (and keep off the wall) any tab
     // whose slot is not strictly inside the outer silhouette.
     const valid: number[] = [];
@@ -724,10 +884,120 @@ function buildFlatMode(silhouette: Point2D[], opts: SharedOpts): Part2D[] {
     );
   });
 
+  // ── SmartJoineryEngine telemetry ────────────────────────────────────────
+  // ONE JointRecord per real interface: every wall bottom tab enters the base
+  // through-slot and the matching wall top tab enters the hollow frame slot.
+  // Records only annotate the emitted parts (`part.joints`); no contour, bound
+  // or assembly transform is touched.
+  attachJointRecords(parts, buildFlatJointRecords({ edges, plans, t, flat, engine }));
+
   return parts;
 }
 
-// __SHAPE2BOX_PART2__
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  SmartJoineryEngine telemetry — flat walls                                */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * DECORATIVE-CUTOUT SAFETY (note): Shape2Box places NO decorative pattern
+ * cut-outs (there is no `islamic_geo` / `sunburst` / uploaded-art cutout step in
+ * this generator), so `getJoineryKeepOutZones` has no decorative cut to protect
+ * here — the only interior cuts are the joint through-slots themselves, the rim
+ * opening (offset by `rimWidth` ≥ 2t + 1.5, far outside every joint) and, in
+ * hinge mode, the living-hinge slits (protected with the identical padded-zone
+ * geometry, see `hingeTabKeepOutZones`). Nothing can therefore sever a joint.
+ */
+
+/**
+ * Record-side config: describes EXACTLY what is emitted. This generator writes
+ * every through-slot at the nominal tab width (no clearance offset is applied
+ * to the contours), so the recorded fit clearance is 0 and the recorded depths
+ * are the real emitted material thickness. With the workshop default
+ * (kerf = clearance = 0) `tabWidth === slotWidth` to 0.000 mm.
+ */
+function recordConfig(engine: JoineryConfig | undefined, t: number): JoineryConfig {
+  return normalizeJoineryConfig({
+    ...(engine ?? {}),
+    thickness: t,
+    clearance: 0,
+  });
+}
+
+interface FlatJointInput {
+  edges: WallEdge[];
+  plans: TabPlan[];
+  t: number;
+  /** Total flat panel height (`H + t`), i.e. body + both tab depths. */
+  flat: number;
+  engine?: JoineryConfig;
+}
+
+/**
+ * Every flat wall tab has TWO real through-slot interfaces: its bottom tab
+ * enters the base slot and its top tab enters the hollow frame slot, both cut
+ * from the same silhouette point. Both records come from ONE
+ * `buildPairedTabAndMortise` call each, so tab width, slot width and depths can
+ * never drift between the wall and either plate.
+ *
+ * Frames: the base/frame local frame IS the silhouette frame (`bounds` are the
+ * silhouette bounds, centred on 0), so `femaleLocalCenter` is the exact world
+ * seam point projected into the plates; the wall local frame has the tab width
+ * along +x, hence `maleCenter = [alongEdge, t/2]` / `[alongEdge, flat − t/2]`.
+ */
+function buildFlatJointRecords(input: FlatJointInput): JointRecord[] {
+  const { edges, plans, t, flat, engine } = input;
+  const config = recordConfig(engine, t);
+  const records: JointRecord[] = [];
+
+  edges.forEach((edge, i) => {
+    const plan = plans[i];
+    if (!plan || plan.centers.length === 0) return;
+    const wallId = `s2b-wall-${i + 1}`;
+    const nominalWidth = plan.width;
+    // The emitted slot is a rectangle whose width runs along the wall tangent:
+    // `buildPairedTabAndMortise` reproduces it exactly with this axis angle.
+    const femaleAngle = Math.atan2(edge.tan[1], edge.tan[0]);
+    const status = plan.status ?? 'ok';
+    const warningReason = plan.warnings?.length ? plan.warnings.join('; ') : undefined;
+
+    plan.centers.forEach((c, k) => {
+      const femaleCenter: Point2D = [
+        edge.a[0] + edge.tan[0] * c,
+        edge.a[1] + edge.tan[1] * c,
+      ];
+      const emit = (
+        suffix: string,
+        femalePartId: string,
+        maleY: number,
+        maleNormal: Point2D
+      ): void => {
+        records.push(
+          buildPairedTabAndMortise({
+            id: `s2b-j-flat-${i + 1}-${suffix}-${k + 1}`,
+            type: 'finger',
+            malePartId: wallId,
+            femalePartId,
+            config,
+            maleCenter: [c, maleY],
+            femaleCenter,
+            maleAxis: 'x',
+            femaleAxis: 'x',
+            femaleAngle,
+            nominalWidth,
+            maleDepth: t,
+            femaleDepth: t,
+            maleNormal,
+            ...(status !== 'ok' ? { status, ...(warningReason ? { warningReason } : {}) } : {}),
+          }).record
+        );
+      };
+      emit('b', 's2b-base', t / 2, [0, -1]);
+      emit('t', 's2b-frame', flat - t / 2, [0, 1]);
+    });
+  });
+
+  return records;
+}
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Mode 2 — living-hinge strip(s)                                            */
@@ -836,9 +1106,93 @@ interface HingeStrip {
 }
 
 /**
+ * Padded keep-out polygons around every strip tab (bottom AND top edge) — the
+ * identical zones `getJoineryKeepOutZones` derives from a registered tab
+ * `maleRect` (same padding constant). The living-hinge slit placer uses them so
+ * no hinge kerf cut can ever encroach on a tab lock.
+ */
+function hingeTabKeepOutZones(
+  centers: readonly number[],
+  tabWidth: number,
+  t: number,
+  flat: number
+): Point2D[][] {
+  const pad = JOINERY_KEEP_OUT_PADDING_MM;
+  const zones: Point2D[][] = [];
+  for (const c of centers) {
+    const x0 = c - tabWidth / 2 - pad;
+    const x1 = c + tabWidth / 2 + pad;
+    zones.push([
+      [x0, -pad],
+      [x1, -pad],
+      [x1, t + pad],
+      [x0, t + pad],
+    ]);
+    zones.push([
+      [x0, flat - t - pad],
+      [x1, flat - t - pad],
+      [x1, flat + pad],
+      [x0, flat + pad],
+    ]);
+  }
+  return zones;
+}
+
+/**
+ * ENGINE ARC-LENGTH TAB PLAN for one hinge strip.
+ *
+ * A living-hinge strip is the UNROLLED wall band, so a straight-span plan over
+ * the strip's TOTAL arc length is the exact arc-length distribution:
+ * `samplePolygon(centerline, s0 + c)` maps every planned offset to the real
+ * contour point / tangent / inward normal used for the base & frame slots.
+ * Only `planEdgeIntervals` decides the offsets — this adapter flattens the
+ * symmetric intervals back into the historical `{ count, width, centers }`.
+ */
+function planArcLengthTabs(
+  length: number,
+  engine: JoineryConfig,
+  seamMargin: number,
+  widthOverride?: number
+): TabPlan {
+  const base = engineEdgeConfig(engine, seamMargin);
+  const config =
+    widthOverride && widthOverride > 0
+      ? normalizeJoineryConfig({ ...base, distributionMode: 'fixed_width', tabWidth: widthOverride })
+      : base;
+  const plan = planEdgeIntervals(length, config, [], { preserveMargin: false });
+  const widths = plan.intervals.map((iv) => iv.end - iv.start);
+  const uniform =
+    widths.length > 0 && widths.every((w) => Math.abs(w - widths[0]) <= 1e-9);
+  if (
+    plan.tabCount >= 1 &&
+    uniform &&
+    widths[0] >= TAB_MIN - 1e-9 &&
+    widths[0] <= TAB_MAX + 1e-9
+  ) {
+    return {
+      count: widths.length,
+      width: widths[0],
+      centers: plan.intervals.map((iv) => (iv.start + iv.end) / 2),
+      status: plan.status,
+      ...(plan.warnings.length > 0 ? { warnings: [...plan.warnings] } : {}),
+    };
+  }
+  return {
+    count: 0,
+    width: 0,
+    centers: [],
+    status: plan.status === 'ok' ? 'clamped' : plan.status,
+    warnings: [...plan.warnings],
+  };
+}
+
+/**
  * Staggered interlocking living-hinge kerf pattern: alternating vertical slits
  * across the strip height that leave uncut bridges at the top/bottom edges and
  * overlap in the middle, so the strip stays one connected piece while flexing.
+ *
+ * `keepOutRects` (engine path only) are the padded tab zones: a slit that
+ * intersects one would sever the tab lock, so it is never emitted.
  */
 function buildHingeSlits(
   stripLen: number,
@@ -847,7 +1201,8 @@ function buildHingeSlits(
   pitch: number,
   slitWidth: number,
   centers: number[],
-  tabWidth: number
+  tabWidth: number,
+  keepOutRects: readonly Point2D[][] = []
 ): HingeSlit[] {
   const slits: HingeSlit[] = [];
   const bridge = Math.min(1.2, Math.max(0.6, t * 0.45));
@@ -863,6 +1218,16 @@ function buildHingeSlits(
     const topAnchored = index % 2 === 1;
     const y0 = topAnchored ? yMax - span : yMin;
     const y1 = topAnchored ? yMax : yMin + span;
+    // Decorative / hinge cutout safety: never sever a registered joint zone.
+    if (keepOutRects.length > 0) {
+      const conflict = keepOutIntersects(keepOutRects, {
+        minX: x - slitWidth / 2,
+        maxX: x + slitWidth / 2,
+        minY: y0,
+        maxY: y1,
+      });
+      if (conflict) continue;
+    }
     slits.push({ x, y0, y1 });
   }
   return slits;
@@ -876,7 +1241,8 @@ function buildHingeStrips(
   bedLimit: number,
   tabWidthReq: number,
   fingerCount: number,
-  hingePitch: number
+  hingePitch: number,
+  engine?: JoineryConfig
 ): HingeStrip[] {
   const perimeter = polygonPerimeter(centerline);
   if (!(perimeter > 10)) throw new Error('Shape2Box: perimeter too small for a hinge wall.');
@@ -892,9 +1258,20 @@ function buildHingeStrips(
     const Ls = s1 - s0;
     const margin = Math.max(2, t, 7); // keep tabs clear of the finger seam ends
     const usable = Ls - 2 * margin;
+    // SmartJoineryEngine arc-length plan: the strip is the UNROLLED wall band,
+    // so planning the straight span `Ls` IS the arc-length distribution. With
+    // no `joinery` the historical distribution below is untouched.
+    const enginePlan = engine ? planArcLengthTabs(Ls, engine, margin) : null;
+    const engineCenters: number[] | null =
+      enginePlan && enginePlan.count >= 1 && enginePlan.width >= TAB_MIN
+        ? enginePlan.centers
+        : null;
     let nT: number;
     let tabWidth: number;
-    if (Number.isFinite(fingerCount) && fingerCount >= 1) {
+    if (enginePlan && engineCenters) {
+      nT = enginePlan.count;
+      tabWidth = enginePlan.width;
+    } else if (Number.isFinite(fingerCount) && fingerCount >= 1) {
       nT = Math.max(1, Math.min(60, Math.round(fingerCount)));
       while (nT > 1 && usable / (2 * nT - 1) < TAB_MIN) nT--;
       tabWidth = usable / (2 * nT - 1);
@@ -931,12 +1308,22 @@ function buildHingeStrips(
       for (let i = 0; i < n; i++) cs.push(start + w / 2 + 2 * w * i);
       return cs;
     };
+    // Candidate arc offsets: the engine plan on attempt 0, then an engine
+    // re-plan at the shrunk width (fixed_width) when no slot of the full width
+    // fits. The legacy fallback keeps the historical even distribution.
+    const useEnginePlan = Boolean(engine) && engineCenters !== null;
+    const candidatesFor = (attempt: number, width: number): number[] => {
+      if (!engine || !useEnginePlan) return evenCenters(nT, width);
+      if (attempt === 0 && engineCenters) return engineCenters;
+      const rePlan = planArcLengthTabs(Ls, engine, margin, width);
+      return rePlan.count >= 1 ? rePlan.centers : [];
+    };
     let slotWidth = tabWidth;
     let centers: number[] = [];
     const nudge = Math.max(8, Ls * 0.15);
     for (let attempt = 0; attempt < 6; attempt++) {
       const placed: number[] = [];
-      for (const c of evenCenters(nT, slotWidth)) {
+      for (const c of candidatesFor(attempt, slotWidth)) {
         if (slotFits(c, slotWidth)) {
           placed.push(c);
           continue;
@@ -1012,7 +1399,18 @@ function buildHingeStrips(
       }
     }
 
-    const slits = buildHingeSlits(Ls, flat, t, pitch, slitWidth, centers, slotWidth);
+    const slits = buildHingeSlits(
+      Ls,
+      flat,
+      t,
+      pitch,
+      slitWidth,
+      centers,
+      slotWidth,
+      // Engine path: padded tab keep-out zones, so a living-hinge slit can
+      // never sever the tab lock (legacy geometry stays untouched).
+      engine ? hingeTabKeepOutZones(centers, slotWidth, t, flat) : []
+    );
 
     strips.push({
       s0,
@@ -1029,7 +1427,11 @@ function buildHingeStrips(
   return strips;
 }
 
-function buildHingeMode(silhouette: Point2D[], opts: SharedOpts & { bedLimit: number; hingePitch: number }): Part2D[] {
+function buildHingeMode(
+  silhouette: Point2D[],
+  opts: SharedOpts & { bedLimit: number; hingePitch: number },
+  engine?: JoineryConfig
+): Part2D[] {
   const { height: H, thickness: t, rimWidth: rim, hasLid, bedLimit, tabWidth, fingerCount, hingePitch } = opts;
   const flat = H + t;
   const centerline = offsetPolygon(silhouette, -(t + WALL_INSET_SAFETY), 4);
@@ -1044,7 +1446,8 @@ function buildHingeMode(silhouette: Point2D[], opts: SharedOpts & { bedLimit: nu
     bedLimit,
     tabWidth,
     fingerCount,
-    hingePitch
+    hingePitch,
+    engine
   );
 
   // Mortise slots along the curved base & top frame at every tab position
@@ -1151,6 +1554,17 @@ function buildHingeMode(silhouette: Point2D[], opts: SharedOpts & { bedLimit: nu
     );
   });
 
+  // ── Telemetry note (living-hinge mode) ──────────────────────────────────
+  // No JointRecords are registered here. A hinge strip's 2D local frame is the
+  // UNROLLED band (local x = arc length), while the engine's world contract
+  // verifies a pair through `partLocalToWorld`, i.e. the strip's affine
+  // `assemblyTransform` — which is only the tangent at the strip midpoint. The
+  // real wrap lives in `assemblyTransform.shell`, so the two local centres of a
+  // strip↔base/frame pair can never be shown to coincide in world space (a
+  // measured 150–500 mm affine error). Registering them would fabricate a
+  // world-verifiable seam, so these curved interfaces stay in the shell
+  // geometry; the flat-wall joints ARE registered (buildFlatJointRecords).
+
   return parts;
 }
 
@@ -1235,6 +1649,15 @@ export function shape2boxGenerator(opts: Shape2BoxOptions): Part2D[] {
   if (!Array.isArray(opts.points) || opts.points.length < 3) {
     throw new Error('Shape2Box: select or upload a shape first.');
   }
+  // Live studio joinery config. `thickness` annotates the telemetry only: the
+  // cut thickness stays pinned to `opts.thickness` (1:1 shape gate), and the
+  // records below carry the REAL emitted depths and the real tab widths.
+  const engine = opts.joinery
+    ? normalizeJoineryConfig({
+        ...opts.joinery,
+        thickness: opts.joinery.thickness ?? t,
+      })
+    : undefined;
   const silhouette = prepareSilhouette(opts.points, width, Math.max(1, opts.minEdge ?? 5), maxSides);
 
   // The shape must accommodate the wall band + rim + a hollow interior.
@@ -1245,11 +1668,12 @@ export function shape2boxGenerator(opts: Shape2BoxOptions): Part2D[] {
 
   const shared: SharedOpts = { width, height, thickness: t, rimWidth: rim, hasLid, tabWidth, fingerCount };
   if (mode === 'hinge') {
-    return buildHingeMode(silhouette, { ...shared, bedLimit: opts.bedLimit ?? 1160, hingePitch });
+    return buildHingeMode(silhouette, { ...shared, bedLimit: opts.bedLimit ?? 1160, hingePitch }, engine);
   }
   if (mode === 'stacked') {
+    // No tabs and no mortises in stacked mode: nothing to register truthfully.
     return buildStackedMode(silhouette, shared);
   }
-  return buildFlatMode(silhouette, shared);
+  return buildFlatMode(silhouette, shared, engine);
 }
 

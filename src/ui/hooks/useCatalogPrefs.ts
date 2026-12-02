@@ -11,9 +11,18 @@ import {
   subscribeCatalogPrefs,
   type CatalogPrefs,
 } from '../../services/catalog-prefs';
+import { hydrateFavoritesFromIdb } from '../../services/favorites-store';
 
 export function useCatalogPrefs(): CatalogPrefs {
   const [prefs, setPrefs] = useState<CatalogPrefs>(() => loadCatalogPrefs());
-  useEffect(() => subscribeCatalogPrefs(() => setPrefs(loadCatalogPrefs())), []);
+  useEffect(() => {
+    const unsubscribe = subscribeCatalogPrefs(() => setPrefs(loadCatalogPrefs()));
+    // Self-healing: when this origin's localStorage has no favourites at all
+    // (cache clear, `localhost` → `127.0.0.1`, Electron file:// origin), pull
+    // the mirrored list back out of IndexedDB. Emits a prefs event on success,
+    // so the state above refreshes through the normal subscription.
+    void hydrateFavoritesFromIdb();
+    return unsubscribe;
+  }, []);
   return prefs;
 }

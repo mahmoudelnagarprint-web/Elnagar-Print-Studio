@@ -32,7 +32,14 @@
  * only genuinely moving parts (lids, drawer, hinge pin) get explicit clearance.
  */
 
-import type { Contour2D, Part2D, Point2D } from '../types';
+import type { Contour2D, JoineryConfig, JointRecord, Part2D, Point2D } from '../types';
+import {
+  attachJointRecords,
+  buildHalfLapJoint,
+  buildWorldMatingPair,
+  planEdgeIntervals,
+  resolveJoineryConfig,
+} from '../joinery-engine';
 import {
   boundsOf,
   circleHole,
@@ -42,6 +49,28 @@ import {
   subtractPolys,
   unionRects,
 } from '../variant-kit';
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ *  MOVING vs STRUCTURAL clearance — THE isolation rule of this generator
+ *  ───────────────────────────────────────────────────────────────────────────
+ *  The SmartJoineryEngine `JoineryConfig` describes FIXED wood-to-wood joints
+ *  only. Two clearances in this file are *mechanism* clearances — they exist so
+ *  a part can physically MOVE, and they must never be derived from, merged
+ *  with, or scaled by `config.clearance` / `config.kerf`:
+ *
+ *    · drawer box  → 1.0 mm on every side of the solved tissue bay (slides ±Z)
+ *    · drop-in lid → 0.6 mm (default) inset inside its deck opening (drops in)
+ *
+ *  They are declared here as named constants, used verbatim below, and asserted
+ *  by `assertServingTrayClearanceIsolation()` so a future edit cannot quietly
+ *  route the structural config into a moving fit. The hinge pin bore
+ *  (+0.15 mm) and the knob mortises (+0.1 mm) are likewise hardware fits and
+ *  stay literal.
+ * ───────────────────────────────────────────────────────────────────────────*/
+export const SERVING_TRAY_DRAWER_CLEARANCE_MM = 1.0;
+export const SERVING_TRAY_LID_CLEARANCE_MM = 0.6;
+/** Structural (fixed) fit clearance fed to the joinery engine — always 0 here. */
+export const SERVING_TRAY_STRUCTURAL_CLEARANCE_MM = 0;
 
 // ── Public option / result types ─────────────────────────────────────────────
 
@@ -97,16 +126,43 @@ export interface ServingTrayOptions {
   customTissueTopDecor?: Point2D[][];
   /** Pre-normalised decoration loops for every cell lid. */
   customLidDecor?: Point2D[][];
+  /** Artwork fill of the safe zone, 0.2–1.0 (default 1 = largest fit). */
+  sideDecorScale?: number;
+  tissueTopDecorScale?: number;
+  lidDecorScale?: number;
   /** Lid decoration: engrave (separate layer) or cut (closed holes). */
   lidDecorMode?: ServingTrayDecorMode;
   /** 3D preview: drawer / lid opening amount 0..1 (geometry unaffected). */
   mechanismPreview?: number;
+  /**
+   * SmartJoineryEngine configuration — the ONE studio-wide joinery contract.
+   *
+   * When supplied it drives every FIXED structural joint (outer-wall ↔ deck
+   * tenons, divider through-tenons, divider half-laps, wall ↔ base-plate
+   * tenons) through the engine solvers. When absent the historical hard-coded
+   * distribution is preserved byte-for-byte.
+   *
+   * It NEVER touches the moving drawer (1.0 mm) / lid (0.6 mm) clearances.
+   */
+  joinery?: Partial<JoineryConfig>;
 }
 
 export interface ServingTrayCell {
   id: string;
   /** Cross-section of the compartment opening (face offsets). */
   x0: number; x1: number; z0: number; z1: number;
+}
+
+/** One half-lap notch on a divider, sourced from `buildHalfLapJoint`. */
+export interface ServingTrayLap {
+  /** Station along the run (world mm). */
+  at: number;
+  /** Which edge the notch is cut from. */
+  from: 'top' | 'bot';
+  /** Notch width across the run — the crossing panel thickness + fit clearance. */
+  width: number;
+  /** Notch depth measured from that edge. */
+  depth: number;
 }
 
 export interface ServingTrayFence {
@@ -117,10 +173,14 @@ export interface ServingTrayFence {
   to: number;
   /** End tenons as ABSOLUTE spans along the run (each exactly t long). */
   ends: [number, number][];
-  /** Half-lap notches: [posAlongRun, edge] depth t/2. */
-  laps: { at: number; from: 'top' | 'bot' }[];
-  /** Top tenon centres along the run (each tabW wide, td tall). */
+  /** Cross-run width of every end tenon (paired with the wall through-mortise). */
+  endTabWidth: number;
+  /** Half-lap notches: station, edge, exact width and depth. */
+  laps: ServingTrayLap[];
+  /** Top tenon centres along the run (each `topTabWidths[i]` wide, td tall). */
   topTabs: number[];
+  /** Cross-run width of each top tenon (aligned with `topTabs`). */
+  topTabWidths: number[];
   role: string;
 }
 
@@ -147,8 +207,20 @@ export interface ServingTrayWallSpec {
   runLength: number;
   /** Divider mortise centres along the run, world coordinate. */
   mortises: number[];
+  /** Cross-run width of each divider mortise (aligned with `mortises`). */
+  mortiseWidths: number[];
   /** Top tenon centres along the run, world coordinate. */
   topTabs: number[];
+  /** Cross-run width of each top tenon (aligned with `topTabs`). */
+  topTabWidths: number[];
+  /**
+   * Bottom tenon centres along the run into the base plate. Emitted only when
+   * an explicit `joinery` config is supplied (the historical tray is glued to
+   * its base plate, so the default output must not grow bottom tenons).
+   */
+  bottomTabs: number[];
+  /** Cross-run width of each bottom tenon (aligned with `bottomTabs`). */
+  bottomTabWidths: number[];
 }
 
 export interface ServingTrayDrawer {
@@ -218,6 +290,8 @@ export interface ServingTrayModel {
   bay: { x0: number; x1: number; z0: number; z1: number } | null;
   openings: ServingTrayOpening[];
   deckMortises: ServingTrayDeckMortise[];
+  /** Wall ↔ base-plate mortises in the plate (joinery mode only). */
+  baseMortises: ServingTrayDeckMortise[];
   walls: ServingTrayWallSpec[];
   /** Deck footprint. */
   deck: { x0: number; x1: number; z0: number; z1: number; radius: number };
@@ -225,6 +299,10 @@ export interface ServingTrayModel {
   hinge: ServingTrayHinge | null;
   xWall: { inner: number; outer: number };
   zWall: { inner: number; outer: number };
+  /** The ONE resolved structural joinery contract for this solve. */
+  joinery: JoineryConfig;
+  /** True when the caller supplied an explicit `joinery` block. */
+  joineryEnabled: boolean;
   ok: boolean;
 }
 
@@ -372,7 +450,7 @@ export function tissueSlotPoints(
     return roundedRectPoints(cx - rx, cy - ry, L, W, Math.max(0.1, r), 10);
   }
   // wave: sinusoidal top/bottom band.
-  const amp = Math.min(W * 0.18, 3);
+  const amp = Math.min(W * 0.2, 4);
   const top: Point2D[] = [];
   const bot: Point2D[] = [];
   const n = 40;
@@ -381,8 +459,9 @@ export function tissueSlotPoints(
     const x = cx - rx + L * t;
     const env = Math.sin(Math.PI * t); // taper the ends
     const dy = amp * Math.sin(t * Math.PI * 4) * env;
-    top.push([x, cy + ry + dy]);
-    bot.push([x, cy - ry + dy]);
+    // Amplitude stays INSIDE the nominal width envelope.
+    top.push([x, cy + (ry - amp) + dy]);
+    bot.push([x, cy - (ry - amp) + dy]);
   }
   return [...top, ...bot.reverse()];
 }
@@ -417,6 +496,20 @@ function fitDecor(
   const ox = target.x0 + (tw - bw * s) / 2;
   const oy = target.y0 + (th - bh * s) / 2;
   return clean.map((l) => l.map(([x, y]) => [ox + (x - minX) * s, oy + (y - minY) * s] as Point2D));
+}
+
+/** Shrink a target rectangle about its centre by a fill fraction 0.2–1.0. */
+function shrinkBand(
+  target: { x0: number; y0: number; x1: number; y1: number },
+  fill: number | undefined
+): { x0: number; y0: number; x1: number; y1: number } {
+  const f = clamp(fill ?? 1, 0.2, 1);
+  if (f >= 0.999) return target;
+  const cx = (target.x0 + target.x1) / 2;
+  const cy = (target.y0 + target.y1) / 2;
+  const hw = ((target.x1 - target.x0) * f) / 2;
+  const hh = ((target.y1 - target.y0) * f) / 2;
+  return { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
 }
 
 /** Largest free sub-rectangle around a central obstacle (for decor placement). */
@@ -514,6 +607,78 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
   const rm = clamp(Number(options.rimMargin ?? 12), 8, 25);
   const cornerRadius = clamp(Number(options.cornerRadius ?? 10), 0, 25);
   const tabW = clamp(Number(options.tabWidth ?? 10), 8, 16);
+  // ── THE one joinery contract for this solve ────────────────────────────────
+  // Resolved exactly ONCE and carried on the model, so `solveServingTray()` and
+  // `servingTrayGenerator()` can never disagree about tab widths or counts.
+  // `clearance` is the STRUCTURAL (fixed-joint) fit clearance. The moving
+  // drawer (1.0 mm) and lid (0.6 mm) clearances are deliberately NOT routed
+  // through the config — see SERVING_TRAY_*_CLEARANCE_MM above.
+  const joineryEnabled = options.joinery != null;
+  const joinery = resolveJoineryConfig({
+    joinery: options.joinery,
+    thickness: t,
+    fingerWidth: tabW,
+    clearance: SERVING_TRAY_STRUCTURAL_CLEARANCE_MM,
+  });
+  /** Structural cross-section width for an engine-driven (non-legacy) tenon. */
+  const structuralTabWidth = (span: number): number =>
+    joineryEnabled
+      ? clamp(joinery.tabWidth, joinery.minTabWidth, Math.max(joinery.minTabWidth, Math.min(24, span / 2)))
+      : tabW;
+  /**
+   * `planEdgeIntervals()` plan for one run, kept clear of the deck / base-plate
+   * corner arcs (`cornerKeep` at each end) and of any obstacle (half-lap
+   * stations) so an engine-planned tenon can never land outside the sheet that
+   * receives it, nor on top of a crossing divider.
+   */
+  const planRun = (
+    runLength: number,
+    cornerKeep: number,
+    obstacles: readonly { start: number; end: number; reason?: string }[] = []
+  ) => {
+    const blocked: { start: number; end: number; reason?: string }[] = [...obstacles];
+    if (cornerKeep > 0.5 && cornerKeep * 2 < runLength) {
+      blocked.push({ start: 0, end: cornerKeep, reason: 'deck/base corner arc' });
+      blocked.push({ start: runLength - cornerKeep, end: runLength, reason: 'deck/base corner arc' });
+    }
+    return planEdgeIntervals(runLength, joinery, blocked, { preserveMargin: true });
+  };
+  /**
+   * Deck = base-plate footprint corner radius. Hoisted ahead of the tenon
+   * planning so engine-planned rows can stay inside the rounded sheet.
+   */
+  const plateRadius = clamp(
+    cornerRadius + t + oh,
+    0.5,
+    Math.min(W + 2 * t + 2 * oh, D + 2 * t + 2 * oh) / 2 - 2
+  );
+  /** Run-end length consumed by a rounded corner (0 when the corner is inside). */
+  const cornerKeep = Math.max(0, plateRadius - oh);
+  /**
+   * Tenon row for one run. With no explicit `joinery` block this returns the
+   * historical `legacyCentres`/`tabW` pair byte-identically; with one it follows
+   * `planEdgeIntervals()` (widths and count straight from the contract).
+   */
+  const makeTenonRow = (
+    runLength: number,
+    legacyCentres: number[],
+    cornerKeep: number,
+    obstacles: readonly { start: number; end: number; reason?: string }[] = [],
+    /** Panel-local coordinate of the run start (walls are centred, fences are absolute). */
+    origin: number = -runLength / 2
+  ): { centres: number[]; widths: number[] } => {
+    if (!joineryEnabled) {
+      return { centres: [...legacyCentres], widths: legacyCentres.map(() => tabW) };
+    }
+    const plan = planRun(runLength, cornerKeep, obstacles);
+    if (plan.tabCount === 0) {
+      return { centres: [...legacyCentres], widths: legacyCentres.map(() => tabW) };
+    }
+    return {
+      centres: plan.intervals.map((iv) => (iv.start + iv.end) / 2 + origin),
+      widths: plan.intervals.map((iv) => iv.end - iv.start),
+    };
+  };
   const layoutPreset: ServingTrayLayoutPreset = ['grid', 'quincunx_5', 'asymmetric_4'].includes(
     options.layoutPreset as ServingTrayLayoutPreset
   )
@@ -547,7 +712,14 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
   const lidMountStyle: ServingTrayLidMountStyle =
     options.lidMountStyle === 'overlay' ? 'overlay' : 'drop_in';
   const includeLidKnobs = options.includeLidKnobs !== false;
-  const lidClearance = clamp(Number(options.lidClearance ?? 0.6), 0.3, 1.5);
+  // MOVING clearance (drop-in lids). Explicitly independent of the structural
+  // joinery contract: `options.lidClearance` is the only thing that can change
+  // it, never `joinery.clearance` / `joinery.kerf`.
+  const lidClearance = clamp(
+    Number(options.lidClearance ?? SERVING_TRAY_LID_CLEARANCE_MM),
+    0.3,
+    1.5
+  );
   const lidDecorMode: ServingTrayDecorMode = options.lidDecorMode === 'cut' ? 'cut' : 'engrave';
   const mechanismPreview = clamp(Number(options.mechanismPreview ?? 0), 0, 1);
 
@@ -608,7 +780,20 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
     ends: [number, number][] = []
   ) => {
     if (to - from < 2) return;
-    fences.push({ run, at, from, to, ends, laps: [], topTabs: [], role });
+    fences.push({
+      run,
+      at,
+      from,
+      to,
+      ends,
+      // End tenons enter the single outer wall: legacy width is `tabW`, the
+      // engine contract drives it when an explicit `joinery` block is given.
+      endTabWidth: structuralTabWidth(H),
+      laps: [],
+      topTabs: [],
+      topTabWidths: [],
+      role,
+    });
   };
 
   const wallEndsZ = (): [number, number][] => [
@@ -725,27 +910,76 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
     if (zs.run !== 'Z') continue;
     for (const xs of fences) {
       if (xs.run !== 'X') continue;
-      if (crosses(zs, xs)) zs.laps.push({ at: xs.at, from: 'bot' });
+      if (crosses(zs, xs)) zs.laps.push({ at: xs.at, from: 'bot', width: t, depth: t / 2 });
     }
   }
   for (const xs of fences) {
     if (xs.run !== 'X') continue;
     for (const zs of fences) {
       if (zs.run !== 'Z') continue;
-      if (crosses(zs, xs)) xs.laps.push({ at: zs.at, from: 'top' });
+      if (crosses(zs, xs)) xs.laps.push({ at: zs.at, from: 'top', width: t, depth: t / 2 });
+    }
+  }
+  // The exact notch geometry (width across the run + depth from the chosen
+  // edge) comes from ONE `buildHalfLapJoint()` call per divider, so the two
+  // halves of a crossing can never drift apart.
+  //
+  // Depth contract: the historical tray uses a documented SHALLOW lap of t/2
+  // (see the file header) and the geometry verifier pins it, so the legacy path
+  // keeps exactly that. With an explicit `joinery` block the engine's true
+  // mid-height half-lap (H/2) is emitted — a real interlock instead of a
+  // decorative notch — and the two crossing dividers finally meet at the same
+  // height.
+  for (const f of fences) {
+    if (f.laps.length === 0) continue;
+    const lapPlan = buildHalfLapJoint({
+      length: f.to - f.from,
+      height: H,
+      config: joinery,
+      slotPositions: f.laps.map((lap) => lap.at - f.from),
+      slotFromTop: f.laps[0].from === 'top',
+      partId: fencePartId(f, fences.indexOf(f)),
+    });
+    const deepDepth = Math.min(lapPlan.slotDepth, H / 2);
+    for (const lap of f.laps) {
+      lap.width = lapPlan.slotWidth;
+      lap.depth = joineryEnabled ? deepDepth : Math.min(deepDepth, t / 2);
     }
   }
   for (const f of fences) {
     const len = f.to - f.from;
+    if (joineryEnabled) {
+      // Obstacle-aware planning: every half-lap station is a forbidden zone
+      // (padded by one material thickness so a tenon can never undercut a lap).
+      const lapBlocked = f.laps.map((lap) => ({
+        start: lap.at - f.from - lap.width / 2 - t,
+        end: lap.at - f.from + lap.width / 2 + t,
+        reason: 'half-lap station',
+      }));
+      const row = makeTenonRow(len, [], cornerKeep, lapBlocked, f.from);
+      if (row.centres.length > 0) {
+        f.topTabs = row.centres;
+        f.topTabWidths = row.widths;
+      }
+    }
+    if (f.topTabs.length > 0) continue;
     const candidates =
       len >= 2 * tabW + 4
         ? [f.from + len * 0.3, f.from + len * 0.7]
         : [f.from + len / 2];
-    f.topTabs = candidates.filter((p) => {
+    const kept = candidates.filter((p) => {
       if (p - tabW / 2 < f.from + 1e-6 || p + tabW / 2 > f.to - 1e-6) return false;
       // Keep the tenon clear of a half-lap notch at the same station.
       return !f.laps.some((lap) => Math.abs(lap.at - p) < tabW / 2 + t / 2);
     });
+    f.topTabs = kept;
+    f.topTabWidths = kept.map(() => tabW);
+    if (f.topTabs.length === 0 && len >= tabW + 2) {
+      const lo = f.from + tabW / 2 + 1e-6;
+      const hi = f.to - tabW / 2 - 1e-6;
+      f.topTabs = [clamp((f.from + f.to) / 2, lo, hi)];
+      f.topTabWidths = [tabW];
+    }
   }
 
   const lidCells = cellRects.filter((c) => c.x1 - c.x0 >= 18 && c.z1 - c.z0 >= 14);
@@ -753,11 +987,10 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
   // ── Deck footprint + compartment openings ────────────────────────────────
   const deckW = W + 2 * t + 2 * oh;
   const deckD = D + 2 * t + 2 * oh;
-  const deckRadius = clamp(
-    cornerRadius + t + oh,
-    0.5,
-    Math.min(deckW, deckD) / 2 - 2
-  );
+  // `plateRadius` (hoisted above the tenon planning) is the SAME value as the
+  // historical local `deckRadius`; one shared corner law keeps the deck, the
+  // base plate and the engine-planned tenon rows in agreement.
+  const deckRadius = plateRadius;
   const deck = { x0: -deckW / 2, x1: deckW / 2, z0: -deckD / 2, z1: deckD / 2, radius: deckRadius };
 
   // A small inset keeps every deck opening clear of the t-wide divider top
@@ -808,38 +1041,62 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
   // ── Walls: one per side, divider mortises, top tenons ─────────────────────
   const zFences = fences.filter((f) => f.run === 'Z');
   const xFences = fences.filter((f) => f.run === 'X');
+  /** Divider through-mortises on a wall = the end tenons that reach it. */
+  const wallMortises = (sel: ServingTrayFence[]) => ({
+    mortises: sel.map((f) => f.at),
+    mortiseWidths: sel.map((f) => f.endTabWidth),
+  });
+  /** Bottom tenon row of a wall into the base plate (joinery mode only). */
+  const wallBottomRow = (runLength: number) =>
+    joineryEnabled ? makeTenonRow(runLength, [], cornerKeep) : { centres: [], widths: [] };
+  const frontRow = makeTenonRow(W + 2 * t, [-W / 4, W / 4], cornerKeep);
+  const sideRow = makeTenonRow(D, [-D / 4, D / 4], cornerKeep);
+  const frontBottom = wallBottomRow(W + 2 * t);
+  const sideBottom = wallBottomRow(D);
   const walls: ServingTrayWallSpec[] = [
     {
       id: 'st-wall-front',
       side: 'front',
       at: D / 2 + t / 2,
       runLength: W + 2 * t,
-      mortises: zFences.filter((f) => f.ends.some(([a]) => a >= D / 2 - 1e-6)).map((f) => f.at),
-      topTabs: [-W / 4, W / 4],
+      ...wallMortises(zFences.filter((f) => f.ends.some(([a]) => a >= D / 2 - 1e-6))),
+      topTabs: frontRow.centres,
+      topTabWidths: frontRow.widths,
+      bottomTabs: frontBottom.centres,
+      bottomTabWidths: frontBottom.widths,
     },
     {
       id: 'st-wall-back',
       side: 'back',
       at: -(D / 2 + t / 2),
       runLength: W + 2 * t,
-      mortises: zFences.filter((f) => f.ends.some(([, b]) => b <= -D / 2 + 1e-6)).map((f) => f.at),
-      topTabs: [-W / 4, W / 4],
+      ...wallMortises(zFences.filter((f) => f.ends.some(([, b]) => b <= -D / 2 + 1e-6))),
+      topTabs: frontRow.centres,
+      topTabWidths: frontRow.widths,
+      bottomTabs: frontBottom.centres,
+      bottomTabWidths: frontBottom.widths,
     },
     {
       id: 'st-wall-left',
       side: 'left',
       at: -(W / 2 + t / 2),
       runLength: D,
-      mortises: xFences.filter((f) => f.ends.some(([a]) => a <= -W / 2 + 1e-6)).map((f) => f.at),
-      topTabs: [-D / 4, D / 4],
+      ...wallMortises(xFences.filter((f) => f.ends.some(([a]) => a <= -W / 2 + 1e-6))),
+      topTabs: sideRow.centres,
+      topTabWidths: sideRow.widths,
+      bottomTabs: sideBottom.centres,
+      bottomTabWidths: sideBottom.widths,
     },
     {
       id: 'st-wall-right',
       side: 'right',
       at: W / 2 + t / 2,
       runLength: D,
-      mortises: xFences.filter((f) => f.ends.some(([, b]) => b >= W / 2 - 1e-6)).map((f) => f.at),
-      topTabs: [-D / 4, D / 4],
+      ...wallMortises(xFences.filter((f) => f.ends.some(([, b]) => b >= W / 2 - 1e-6))),
+      topTabs: sideRow.centres,
+      topTabWidths: sideRow.widths,
+      bottomTabs: sideBottom.centres,
+      bottomTabWidths: sideBottom.widths,
     },
   ];
 
@@ -847,7 +1104,10 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
   let drawer: ServingTrayDrawer | null = null;
   if (bay && drawerBay) {
     const exit: 'front' | 'back' = tissuePosition === 'back' ? 'back' : 'front';
-    const c = 1.0;
+    // MOVING clearance (drawer slides out of the bay). Both fields below are
+    // consumed verbatim by geometry + the mechanism verifier. NOT structural:
+    // never add `joinery.clearance` / kerf here.
+    const c = SERVING_TRAY_DRAWER_CLEARANCE_MM;
     const bx0 = bay.x0 + c;
     const bx1 = bay.x1 - c;
     const bz0 = bay.z0 + c;
@@ -899,7 +1159,7 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
   // ── Hinged wooden tissue lid ──────────────────────────────────────────────
   let hinge: ServingTrayHinge | null = null;
   if (bay && !drawerBay) {
-    const k = 1.2;
+    const k = t / 2 + 0.8 + lidClearance;
     const lx0 = bay.x0 + k;
     const lx1 = bay.x1 - k;
     const lz0 = bay.z0 + k;
@@ -922,19 +1182,39 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
   }
 
   // ── Deck mortises: wall top tenons + divider top tenons ───────────────────
+  // Every slot size is copied from the EXACT tenon that enters it, so a tab and
+  // its mortise are two views of one number and can never drift apart.
   const deckMortises: ServingTrayDeckMortise[] = [];
   for (const w of walls) {
-    for (const p of w.topTabs) {
-      if (w.side === 'front') deckMortises.push({ id: `${w.id}-top-${p}`, cx: p, cz: D / 2 + t / 2, w: tabW, h: t });
-      else if (w.side === 'back') deckMortises.push({ id: `${w.id}-top-${p}`, cx: p, cz: -(D / 2 + t / 2), w: tabW, h: t });
-      else if (w.side === 'left') deckMortises.push({ id: `${w.id}-top-${p}`, cx: -(W / 2 + t / 2), cz: p, w: t, h: tabW });
-      else deckMortises.push({ id: `${w.id}-top-${p}`, cx: W / 2 + t / 2, cz: p, w: t, h: tabW });
-    }
+    w.topTabs.forEach((p, i) => {
+      const width = w.topTabWidths[i] ?? tabW;
+      if (w.side === 'front') deckMortises.push({ id: `${w.id}-top-${p}`, cx: p, cz: D / 2 + t / 2, w: width, h: t });
+      else if (w.side === 'back') deckMortises.push({ id: `${w.id}-top-${p}`, cx: p, cz: -(D / 2 + t / 2), w: width, h: t });
+      else if (w.side === 'left') deckMortises.push({ id: `${w.id}-top-${p}`, cx: -(W / 2 + t / 2), cz: p, w: t, h: width });
+      else deckMortises.push({ id: `${w.id}-top-${p}`, cx: W / 2 + t / 2, cz: p, w: t, h: width });
+    });
   }
   for (const f of fences) {
-    for (const p of f.topTabs) {
-      if (f.run === 'Z') deckMortises.push({ id: `mort-div-${f.at}-${p}`, cx: f.at, cz: p, w: t, h: tabW });
-      else deckMortises.push({ id: `mort-div-${f.at}-${p}`, cx: p, cz: f.at, w: tabW, h: t });
+    f.topTabs.forEach((p, i) => {
+      const width = f.topTabWidths[i] ?? tabW;
+      if (f.run === 'Z') deckMortises.push({ id: `mort-div-${f.at}-${p}`, cx: f.at, cz: p, w: t, h: width });
+      else deckMortises.push({ id: `mort-div-${f.at}-${p}`, cx: p, cz: f.at, w: width, h: t });
+    });
+  }
+
+  // ── Base-plate mortises: wall bottom tenons (joinery mode only) ───────────
+  const baseMortises: ServingTrayDeckMortise[] = [];
+  if (joineryEnabled) {
+    for (const w of walls) {
+      const zFacing = w.side === 'front' || w.side === 'back';
+      w.bottomTabs.forEach((p, i) => {
+        const width = w.bottomTabWidths[i] ?? tabW;
+        baseMortises.push(
+          zFacing
+            ? { id: `st-plate-${w.id}-${i}`, cx: p, cz: w.at, w: width, h: t }
+            : { id: `st-plate-${w.id}-${i}`, cx: w.at, cz: p, w: t, h: width }
+        );
+      });
     }
   }
 
@@ -959,12 +1239,15 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
     bay,
     openings,
     deckMortises,
+    baseMortises,
     walls,
     deck,
     drawer,
     hinge,
     xWall: { inner: -W / 2, outer: -W / 2 - t },
     zWall: { inner: -D / 2, outer: -D / 2 - t },
+    joinery,
+    joineryEnabled,
     ok,
   };
 }
@@ -977,15 +1260,22 @@ function fencePolygon(f: ServingTrayFence, m: ServingTrayModel): Point2D[] {
   const { t, H, tabW, td } = m;
   const pieces: Point2D[][] = [rectPts(f.from, 0, f.to - f.from, H)];
   for (const [a, b] of f.ends) {
-    if (a < f.from) pieces.push(rectPts(a, H / 2 - tabW / 2, t + 1, tabW));
-    else pieces.push(rectPts(f.to - 1, H / 2 - tabW / 2, t + 1, tabW));
+    // End tenon: exactly `endTabWidth` across the run, exactly t long outward
+    // (+1 mm boolean overcut that is trimmed at the boundary).
+    if (a < f.from) pieces.push(rectPts(a, H / 2 - f.endTabWidth / 2, t + 1, f.endTabWidth));
+    else pieces.push(rectPts(f.to - 1, H / 2 - f.endTabWidth / 2, t + 1, f.endTabWidth));
   }
-  for (const p of f.topTabs) pieces.push(rectPts(p - tabW / 2, H - 1, tabW, td + 1));
+  f.topTabs.forEach((p, i) => {
+    const width = f.topTabWidths[i] ?? tabW;
+    pieces.push(rectPts(p - width / 2, H - 1, width, td + 1));
+  });
   let poly = unionRects(pieces);
   const cuts: Point2D[][] = [];
   for (const lap of f.laps) {
-    const y0 = lap.from === 'top' ? H - t / 2 : -1;
-    cuts.push(rectPts(lap.at - t / 2, y0, t, t / 2 + 1));
+    // Notch width/depth come from `buildHalfLapJoint` (see solveServingTray);
+    // +1 mm overcut on the open edge, trimmed by the boolean.
+    const y0 = lap.from === 'top' ? H - lap.depth : -1;
+    cuts.push(rectPts(lap.at - lap.width / 2, y0, lap.width, lap.depth + 1));
   }
   if (cuts.length > 0) poly = subtractPolys(poly, cuts);
   return poly;
@@ -1027,6 +1317,192 @@ function tissueDecorHoles(
     else holes.push(circleHole(`${prefix}-${i}`, x, y, r * 0.8, 18));
   }
   return holes;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ *  SmartJoineryEngine telemetry — ONE record per structural interface
+ * ───────────────────────────────────────────────────────────────────────────*/
+
+/** Deterministic Part2D id of a solved fence (shared by the builder + telemetry). */
+function fencePartId(f: ServingTrayFence, index: number): string {
+  return f.role === 'divider'
+    ? `st-div-${index}`
+    : f.role === 'bay-side'
+      ? `st-bay-side-${index}`
+      : 'st-bay-front';
+}
+
+interface ServingTrayJointStation {
+  id: string;
+  type: JointRecord['type'];
+  malePartId: string;
+  femalePartId: string;
+  /** 3D assembly point lying on BOTH mating panel mid-planes. */
+  world: [number, number, number];
+  /** Nominal width measured along the mating edge (mm). */
+  width: number;
+  maleAxis: 'x' | 'y';
+  femaleAxis: 'x' | 'y';
+}
+
+/**
+ * Every FIXED structural interface of the tray, expressed as ONE shared 3D
+ * world point per joint. `buildWorldMatingPair()` inverse-transforms that point
+ * into both panels, so the male tab centre and the female slot centre are two
+ * views of a single number and physically coincide in assembly space (the CLI
+ * verifier proves this independently through the real assembly transforms).
+ *
+ * Moving hardware — drawer box, cell lids, knobs, hinge pin/bore — is
+ * deliberately ABSENT: those are mechanism clearances, not wood joints.
+ */
+function servingTrayJointStations(m: ServingTrayModel): ServingTrayJointStation[] {
+  const stations: ServingTrayJointStation[] = [];
+  const deckMidY = m.t + m.H + m.td / 2;
+  const plateMidY = m.t / 2;
+  const panelMidY = m.t + m.H / 2;
+
+  // 1. Outer walls ↔ continuous top deck (wall top tenons → deck mortises).
+  // 5. Outer walls ↔ base plate (joinery mode only; see solveServingTray).
+  for (const w of m.walls) {
+    const zFacing = w.side === 'front' || w.side === 'back';
+    w.topTabs.forEach((p, i) => {
+      stations.push({
+        id: `st-j-wall-deck-${w.side}-${i}`,
+        type: 'finger',
+        malePartId: w.id,
+        femalePartId: 'st-deck',
+        world: zFacing ? [p, deckMidY, w.at] : [w.at, deckMidY, p],
+        width: w.topTabWidths[i] ?? m.tabW,
+        maleAxis: 'x',
+        femaleAxis: zFacing ? 'x' : 'y',
+      });
+    });
+    if (!m.joineryEnabled) continue;
+    w.bottomTabs.forEach((p, i) => {
+      stations.push({
+        id: `st-j-wall-plate-${w.side}-${i}`,
+        type: 'finger',
+        malePartId: w.id,
+        femalePartId: 'st-plate',
+        world: zFacing ? [p, plateMidY, w.at] : [w.at, plateMidY, p],
+        width: w.bottomTabWidths[i] ?? m.tabW,
+        maleAxis: 'x',
+        femaleAxis: zFacing ? 'x' : 'y',
+      });
+    });
+  }
+
+  // 2. Dividers ↔ deck (top tenons) and 3. divider end tenons ↔ walls.
+  m.fences.forEach((f, fi) => {
+    const id = fencePartId(f, fi);
+    f.topTabs.forEach((p, i) => {
+      stations.push({
+        id: `st-j-div-deck-${fi}-${i}`,
+        type: 'finger',
+        malePartId: id,
+        femalePartId: 'st-deck',
+        // 'Z' runs have their plane at world X = f.at and their run along Z.
+        world: f.run === 'Z' ? [f.at, deckMidY, p] : [p, deckMidY, f.at],
+        width: f.topTabWidths[i] ?? m.tabW,
+        maleAxis: 'x',
+        femaleAxis: f.run === 'Z' ? 'y' : 'x',
+      });
+    });
+    f.ends.forEach(([a, b], ei) => {
+      const centre = (a + b) / 2;
+      const wallId = f.run === 'Z'
+        ? (centre > 0 ? 'st-wall-front' : 'st-wall-back')
+        : (centre > 0 ? 'st-wall-right' : 'st-wall-left');
+      stations.push({
+        id: `st-j-div-wall-${fi}-${ei}`,
+        type: 'finger',
+        malePartId: id,
+        femalePartId: wallId,
+        world: f.run === 'Z' ? [f.at, panelMidY, centre] : [centre, panelMidY, f.at],
+        width: f.endTabWidth,
+        maleAxis: 'x',
+        femaleAxis: 'y',
+      });
+    });
+  });
+
+  // 4. Divider ↔ divider half-laps (one record per crossing).
+  m.fences.forEach((zs, zi) => {
+    if (zs.run !== 'Z') return;
+    for (const lap of zs.laps) {
+      const xi = m.fences.findIndex((f) => f.run === 'X' && Math.abs(f.at - lap.at) < 1e-6);
+      if (xi < 0) continue;
+      const xs = m.fences[xi];
+      stations.push({
+        id: `st-j-lap-${zi}-${xi}`,
+        type: 'half_lap',
+        malePartId: fencePartId(zs, zi),
+        femalePartId: fencePartId(xs, xi),
+        world: [zs.at, panelMidY, xs.at],
+        width: lap.width,
+        maleAxis: 'x',
+        femaleAxis: 'x',
+      });
+    }
+  });
+
+  return stations;
+}
+
+/** Resolve the station list into engine records for the REAL emitted parts. */
+function buildServingTrayJointRecords(parts: Part2D[], m: ServingTrayModel): JointRecord[] {
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  const records: JointRecord[] = [];
+  for (const station of servingTrayJointStations(m)) {
+    const malePart = byId.get(station.malePartId);
+    const femalePart = byId.get(station.femalePartId);
+    if (!malePart || !femalePart) continue;
+    records.push(
+      buildWorldMatingPair({
+        id: station.id,
+        type: station.type,
+        malePart,
+        femalePart,
+        config: m.joinery,
+        worldMatingPoint: station.world,
+        nominalWidth: station.width,
+        // Depth is ALWAYS the material thickness of the fixed joint itself:
+        // the joinery contract exempts nothing but moving hardware.
+        maleDepth: m.t,
+        femaleDepth: m.t,
+        maleAxis: station.maleAxis,
+        femaleAxis: station.femaleAxis,
+      }).record
+    );
+  }
+  return records;
+}
+
+/**
+ * HARD ISOLATION ASSERTION — moving clearances are mechanism fits, never
+ * structural joinery. Both expected values are recomputed from the raw options
+ * (never from `JoineryConfig`), so any future edit that routes
+ * `config.clearance` / `config.kerf` into a drawer or lid fit throws here.
+ */
+export function assertServingTrayClearanceIsolation(
+  m: ServingTrayModel,
+  options: ServingTrayOptions
+): void {
+  const expectedLid = clamp(
+    Number(options.lidClearance ?? SERVING_TRAY_LID_CLEARANCE_MM),
+    0.3,
+    1.5
+  );
+  if (Math.abs(m.lidClearance - expectedLid) > 1e-12) {
+    throw new Error(
+      `ServingTray: drop-in lid clearance ${m.lidClearance} mm is not the isolated moving value ${expectedLid} mm`
+    );
+  }
+  if (m.drawer && Math.abs(m.drawer.clearance - SERVING_TRAY_DRAWER_CLEARANCE_MM) > 1e-12) {
+    throw new Error(
+      `ServingTray: drawer clearance ${m.drawer.clearance} mm is not the isolated moving value ${SERVING_TRAY_DRAWER_CLEARANCE_MM} mm`
+    );
+  }
 }
 
 /**
@@ -1102,8 +1578,13 @@ export function servingTrayGenerator(options: ServingTrayOptions): Part2D[] {
     const pd = D + 2 * t + 2 * oh;
     const r = clamp(m.cornerRadius + t + oh, 0.5, Math.min(pw, pd) / 2 - 2);
     const poly = roundedRectPoints(-pw / 2, -pd / 2, pw, pd, r, 20);
+    // Plate-local millimetres: x = world X, y = −world Z (the plate is drawn
+    // centred on the bed, exactly like the top deck).
+    const holes: Contour2D[] = m.baseMortises.map((mo) =>
+      slotHole(mo.id, mo.cx, -mo.cz, mo.w, mo.h)
+    );
     parts.push(
-      horiz('st-plate', 'Serving tray base plate', 'قاعدة صينية التقديم', poly, [], t / 2, t, [0, -1, 0])
+      horiz('st-plate', 'Serving tray base plate', 'قاعدة صينية التقديم', poly, holes, t / 2, t, [0, -1, 0])
     );
   }
 
@@ -1118,12 +1599,23 @@ export function servingTrayGenerator(options: ServingTrayOptions): Part2D[] {
     };
     const [name, nameAr] = sideName[wall.side];
     const pieces: Point2D[][] = [rectPts(-run / 2, 0, run, H)];
-    for (const p of wall.topTabs) pieces.push(rectPts(p - tabW / 2, H - 1, tabW, td + 1));
+    wall.topTabs.forEach((p, i) => {
+      const width = wall.topTabWidths[i] ?? tabW;
+      pieces.push(rectPts(p - width / 2, H - 1, width, td + 1));
+    });
+    // Joinery mode only: bottom tenons of the wall enter the base plate. The
+    // tab is exactly t deep (the plate thickness) plus 1 mm of union overlap
+    // with the wall body, trimmed at the boundary — so nothing changes for the
+    // historical (glued) tray.
+    wall.bottomTabs.forEach((p, i) => {
+      const width = wall.bottomTabWidths[i] ?? tabW;
+      pieces.push(rectPts(p - width / 2, -t, width, t + 1));
+    });
     let poly = unionRects(pieces);
     const holes: Contour2D[] = [];
-    for (const mx of wall.mortises) {
-      holes.push(slotHole(`${wall.id}-mortise-${mx.toFixed(2)}`, mx, H / 2, t, tabW));
-    }
+    wall.mortises.forEach((mx, i) => {
+      holes.push(slotHole(`${wall.id}-mortise-${mx.toFixed(2)}`, mx, H / 2, t, wall.mortiseWidths[i] ?? tabW));
+    });
     if (m.drawer && (wall.side === m.drawer.exit) && (wall.side === 'front' || wall.side === 'back')) {
       holes.push(
         slotHole(
@@ -1175,12 +1667,18 @@ export function servingTrayGenerator(options: ServingTrayOptions): Part2D[] {
       wall.side === 'front' ? [0, 0, 1] : wall.side === 'back' ? [0, 0, -1] : wall.side === 'left' ? [-1, 0, 0] : [1, 0, 0]
     );
     if ((wall.side === 'left' || wall.side === 'right') && (options.customSideDecor ?? []).length > 0) {
-      const fitted = fitDecor(options.customSideDecor!, {
-        x0: -run / 2 + 12,
-        y0: H * 0.08,
-        x1: run / 2 - 12,
-        y1: H * 0.4,
-      });
+      const fitted = fitDecor(
+        options.customSideDecor!,
+        shrinkBand(
+          {
+            x0: -run / 2 + 12,
+            y0: H * 0.08,
+            x1: run / 2 - 12,
+            y1: H * 0.4,
+          },
+          options.sideDecorScale
+        )
+      );
       fitted.forEach((loop, i) => part.contours.push(engraveFromPolygon(`${wall.id}-custom-${i}`, loop)));
     }
     parts.push(part);
@@ -1188,12 +1686,7 @@ export function servingTrayGenerator(options: ServingTrayOptions): Part2D[] {
 
   // ── Interior dividers + tissue bay fences ─────────────────────────────────
   m.fences.forEach((f, i) => {
-    const id =
-      f.role === 'divider'
-        ? `st-div-${i}`
-        : f.role === 'bay-side'
-          ? `st-bay-side-${i}`
-          : 'st-bay-front';
+    const id = fencePartId(f, i);
     const poly = fencePolygon(f, m);
     parts.push(
       vert(
@@ -1244,17 +1737,19 @@ export function servingTrayGenerator(options: ServingTrayOptions): Part2D[] {
       const bayLocal = { x0: m.bay.x0, x1: m.bay.x1, y0: -m.bay.z1, y1: -m.bay.z0 };
       if (m.drawer && m.tissueSlot) {
         holes.push(holeFromPolygon('st-deck-tissue-slot', m.tissueSlot));
-        holes.push(
-          ...tissueDecorHoles(m.sidePattern, 'st-deck-tissue-decor', m.tissueSlot, bayLocal)
-        );
+        if ((options.customTissueTopDecor ?? []).length === 0) {
+          holes.push(
+            ...tissueDecorHoles(m.sidePattern, 'st-deck-tissue-decor', m.tissueSlot, bayLocal)
+          );
+        }
         if ((options.customTissueTopDecor ?? []).length > 0) {
           const sb = boundsOf(m.tissueSlot);
           const band = freeBand(bayLocal, { x0: sb.minX - 6, x1: sb.maxX + 6, y0: sb.minY - 6, y1: sb.maxY + 6 }, 4);
-          const fitted = fitDecor(options.customTissueTopDecor!, band);
+          const fitted = fitDecor(options.customTissueTopDecor!, shrinkBand(band, options.tissueTopDecorScale));
           fitted.forEach((loop, i) => engraves.push(engraveFromPolygon(`st-deck-tissue-custom-${i}`, loop)));
         }
       } else if (!m.drawer) {
-        const g = 0.6;
+        const g = t / 2 + 0.8;
         const bx = m.bay.x0 + g;
         const bz = m.bay.z1 - g;
         const bw = m.bay.x1 - m.bay.x0 - 2 * g;
@@ -1358,7 +1853,7 @@ export function servingTrayGenerator(options: ServingTrayOptions): Part2D[] {
               }
             : null;
         const band = freeBand(target, obstacle, knobR > 0 ? 1 : 4);
-        const fitted = fitDecor(options.customLidDecor!, band);
+        const fitted = fitDecor(options.customLidDecor!, shrinkBand(band, options.lidDecorScale));
         if (m.lidDecorMode === 'cut') {
           fitted.forEach((loop, i) => holes.push(holeFromPolygon(`st-lid-${c.id}-decor-${i}`, loop)));
         } else {
@@ -1534,12 +2029,14 @@ export function servingTrayGenerator(options: ServingTrayOptions): Part2D[] {
     const lidLocal = { x0: h.lidX0, x1: h.lidX1, y0: -h.lidZ1, y1: -h.lidZ0 };
     const holes: Contour2D[] = [];
     if (m.tissueSlot) holes.push(holeFromPolygon('st-bay-lid-slot', m.tissueSlot));
-    holes.push(...tissueDecorHoles(m.sidePattern, 'st-bay-lid-decor', m.tissueSlot ?? lidPoly, lidLocal));
+    if ((options.customTissueTopDecor ?? []).length === 0) {
+      holes.push(...tissueDecorHoles(m.sidePattern, 'st-bay-lid-decor', m.tissueSlot ?? lidPoly, lidLocal));
+    }
     const engraves: Contour2D[] = [];
     if (m.tissueSlot && (options.customTissueTopDecor ?? []).length > 0) {
       const sb = boundsOf(m.tissueSlot);
       const band = freeBand(lidLocal, { x0: sb.minX - 6, x1: sb.maxX + 6, y0: sb.minY - 6, y1: sb.maxY + 6 }, 4);
-      const fitted = fitDecor(options.customTissueTopDecor!, band);
+      const fitted = fitDecor(options.customTissueTopDecor!, shrinkBand(band, options.tissueTopDecorScale));
       fitted.forEach((loop, i) => engraves.push(engraveFromPolygon(`st-bay-lid-custom-${i}`, loop)));
     }
     let knobR = 0;
@@ -1597,6 +2094,16 @@ export function servingTrayGenerator(options: ServingTrayOptions): Part2D[] {
       )
     );
   }
+
+  // ── Moving-clearance isolation gate (throws on any structural leak) ───────
+  assertServingTrayClearanceIsolation(m, options);
+
+  // ── SmartJoineryEngine telemetry ─────────────────────────────────────────
+  // Every fixed tab ↔ slot / half-lap is registered on BOTH real part ids, with
+  // both local centres and its keep-out rectangles, so the 3D viewer inspector,
+  // the decorative-cutout keep-out API and the CLI world verifier can prove the
+  // physical mating independently. Geometry is untouched by this step.
+  attachJointRecords(parts, buildServingTrayJointRecords(parts, m));
 
   return parts;
 }

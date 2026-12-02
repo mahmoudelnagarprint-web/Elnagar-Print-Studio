@@ -24,6 +24,7 @@ import {
   type DeskOrganizerSidePattern,
   type DeskOrganizerSideProfile,
 } from '../../engine-2d/generators/desk-organizer';
+import { NumberField } from './NumberField';
 
 export type DeskOrganizerUiState = Omit<DeskOrganizerOptions, 'thickness'>;
 
@@ -82,11 +83,9 @@ function Slider({
 }) {
   return (
     <div>
-      <div className="flex justify-between text-[11px] mb-1">
-        <label className="text-slate-400 font-medium">{label}</label>
-        <span className={`font-mono ${ORANGE_TXT}`}>
-          {value.toFixed(step < 1 ? 1 : 0)} {unit}
-        </span>
+      <div className="flex justify-between items-center gap-2 mb-1">
+        <label className="text-slate-400 font-medium text-[11px]">{label}</label>
+        <NumberField value={value} min={min} max={max} step={step} unit={unit} onChange={onChange} />
       </div>
       <input
         type="range"

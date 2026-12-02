@@ -35,6 +35,7 @@ import {
 import { subtractPolys } from '../engine-2d/variant-kit';
 import { cleanPolygon } from '../engine-2d/variant-kit';
 import { fingerWallCuts } from '../engine-2d/joint-export-core';
+import { resolveJoineryConfig } from '../engine-2d/joinery-engine';
 
 interface Spans {
   start: number;
@@ -89,18 +90,26 @@ export function hexagonalGenerator(params: GeneratorParams): Part2D[] {
     throw new Error('Hexagonal box dimensions must exceed six times the material thickness.');
   }
 
-  const c = Math.max(0, clearance);
+  // Live SmartJoineryEngine configuration: the resolved clearance drives every
+  // slot/seam widening below; without `joinery` the legacy parameter is used
+  // byte-identically.
+  const config = params.joinery
+    ? resolveJoineryConfig({ joinery: params.joinery, thickness: t, fingerWidth, fingerCount, clearance })
+    : null;
+  const c = config ? config.clearance : Math.max(0, clearance);
   const aC = AF / 2 - t / 2;    // wall centre-plane apothem
   const aP = AF / 2 - t;        // plate apothem (walls' inner faces)
   const s = AF / Math.sqrt(3);  // side length (= circumradius)
   const e = (t * Math.sqrt(3)) / 2;
 
   const vs = FingerJointSolver.calculateFingerSpans({
-    edgeLength: H, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: H, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const f = t / (2 * Math.sqrt(3));            // plate side shrink per end
   const hs = FingerJointSolver.calculateFingerSpans({
-    edgeLength: s - 2 * f, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: s - 2 * f, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
 
   const parts: Part2D[] = [];

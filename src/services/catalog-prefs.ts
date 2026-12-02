@@ -14,15 +14,26 @@
  * sidebar but fully visible and re-enableable inside the Catalog Manager page.
  */
 
+import {
+  FAVORITES_EVENT,
+  readFavorites as readStoredFavorites,
+  toggleFavoriteId,
+  removeFavoriteId,
+  writeFavorites as writeStoredFavorites,
+} from './favorites-store';
+
 const NAMES_KEY = 'elnagar.catalog.names.v1';
-const FAVORITES_KEY = 'elnagar.catalog.favorites.v1';
 const HIDDEN_KEY = 'elnagar_hidden_generators';
 const DISABLED_KEY = 'elnagar.catalog.disabled.v1';
 /** Custom drag-and-drop generator order (catalog entry ids). */
 const ORDER_KEY = 'elnagar_catalog_order';
 
-/** Fired on EVERY prefs write so all consumers stay in live sync. */
-export const CATALOG_PREFS_EVENT = 'elnagar:catalog-prefs';
+/**
+ * Fired on EVERY prefs write so all consumers stay in live sync. The favourites
+ * store owns the canonical value and dispatches the very same event, so a star
+ * clicked anywhere repaints every consumer identically.
+ */
+export const CATALOG_PREFS_EVENT = FAVORITES_EVENT;
 
 export interface CatalogPrefs {
   /** Catalog entry id (`native:<type>` | `python:<Name>`) → workshop name */
@@ -81,8 +92,13 @@ function readIdList(key: string): string[] {
   }
 }
 
+/**
+ * Current favourites, in the user's order. Delegates to `favorites-store`, which
+ * owns the version-safe `elnagar_studio_favorites_v1` key, the IndexedDB mirror
+ * and the legacy migration.
+ */
 function readFavorites(): string[] {
-  return readIdList(FAVORITES_KEY);
+  return readStoredFavorites();
 }
 
 function readHidden(): string[] {
@@ -136,13 +152,8 @@ export function saveCatalogName(id: string, name: string | null): CatalogPrefs {
 }
 
 export function toggleCatalogFavorite(id: string): CatalogPrefs {
-  const favorites = readFavorites();
-  const next = favorites.includes(id)
-    ? favorites.filter((f) => f !== id)
-    : [id, ...favorites];
-  writeIdList(FAVORITES_KEY, next);
-  emitPrefsChanged();
-  return snapshot({ favorites: next });
+  const favorites = toggleFavoriteId(id);
+  return snapshot({ favorites });
 }
 
 /**
@@ -152,9 +163,8 @@ export function toggleCatalogFavorite(id: string): CatalogPrefs {
 export function hideCatalogEntry(id: string): CatalogPrefs {
   const hidden = readHidden();
   if (!hidden.includes(id)) hidden.unshift(id);
-  const favorites = readFavorites().filter((f) => f !== id);
+  const favorites = removeFavoriteId(id);
   writeIdList(HIDDEN_KEY, hidden);
-  writeIdList(FAVORITES_KEY, favorites);
   emitPrefsChanged();
   return snapshot({ hidden, favorites });
 }

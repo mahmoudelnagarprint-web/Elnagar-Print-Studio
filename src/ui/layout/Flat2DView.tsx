@@ -10,7 +10,8 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { Part2D, LaserLayerType } from '../../engine-2d/types';
+import type { Part2D, LaserLayerType, JointRect } from '../../engine-2d/types';
+import { rectPolygon } from '../../engine-2d/joinery-engine';
 import {
   PX_PER_MM,
   formatMm,
@@ -26,6 +27,27 @@ export interface Flat2DViewProps {
   sheetH?: number;
   /** Exact unmodified SVG from the Python engine. Takes over the viewport. */
   rawSvg?: string | null;
+  /**
+   * Live joinery inspector (default OFF). When ON, every `JointRecord` of every
+   * generated part is drawn on top of the part geometry: male tab rects in
+   * emerald (amber when clamped/warning), female slots in cyan, with small
+   * `12.0×2.6` dimension callouts at high zoom or on hover.
+   */
+  showJoinery?: boolean;
+  /** One-click toggle rendered in the 2D toolbar (optional). */
+  onToggleJoinery?: () => void;
+}
+
+/** Screen-space hit box for one drawn joint rect (used for hover callouts). */
+interface JointHitBox {
+  key: string;
+  cx: number;
+  cy: number;
+  hw: number;
+  hh: number;
+  label: string;
+  color: string;
+  kind: 'male' | 'female';
 }
 
 export const Flat2DView: React.FC<Flat2DViewProps> = ({
@@ -34,7 +56,9 @@ export const Flat2DView: React.FC<Flat2DViewProps> = ({
   onSelectPart,
   sheetW = 600,
   sheetH = 400,
-  rawSvg = null
+  rawSvg = null,
+  showJoinery = false,
+  onToggleJoinery
 }) => {
   if (rawSvg) {
     return <RawSvgFlatView rawSvg={rawSvg} />;
@@ -46,6 +70,8 @@ export const Flat2DView: React.FC<Flat2DViewProps> = ({
       onSelectPart={onSelectPart}
       sheetW={sheetW}
       sheetH={sheetH}
+      showJoinery={showJoinery}
+      onToggleJoinery={onToggleJoinery}
     />
   );
 };
@@ -59,13 +85,18 @@ const PartsFlatView: React.FC<Omit<Flat2DViewProps, 'rawSvg'>> = ({
   selectedPartId,
   onSelectPart,
   sheetW = 600,
-  sheetH = 400
+  sheetH = 400,
+  showJoinery = false,
+  onToggleJoinery
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [layerFilter, setLayerFilter] = useState<LaserLayerType | 'all'>('all');
+  /** Joint rect under the cursor (screen-space hit test against the last draw). */
+  const [hoverJoint, setHoverJoint] = useState<string | null>(null);
+  const jointHitsRef = useRef<JointHitBox[]>([]);
   const isDragging = useRef(false);
   const lastPos = useRef({ x: 0, y: 0 });
 
@@ -104,7 +135,10 @@ const PartsFlatView: React.FC<Omit<Flat2DViewProps, 'rawSvg'>> = ({
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
     }
 
-    if (!parts || parts.length === 0) return;
+    if (!parts || parts.length === 0) {
+      jointHitsRef.current = [];
+      return;
+    }
 
     const scale = zoom;
 
@@ -122,6 +156,10 @@ const PartsFlatView: React.FC<Omit<Flat2DViewProps, 'rawSvg'>> = ({
     const startX = (W - totalW * useScale) / 2 + pan.x;
     let curX = startX;
     const startY = (H - maxH * useScale) / 2 + pan.y;
+
+    // Live joinery inspector bookkeeping for this redraw.
+    const jointHits: JointHitBox[] = [];
+    const jointCallouts: JointHitBox[] = [];
 
     parts.forEach((part) => {
       const isSelected = part.id === selectedPartId;
@@ -175,6 +213,75 @@ const PartsFlatView: React.FC<Omit<Flat2DViewProps, 'rawSvg'>> = ({
         ctx.stroke(strokePath);
       }
 
+      // ── LIVE JOINERY INSPECTOR (opt-in, default OFF) ──────────────────
+      // Draws the REAL `JointRecord` rects on top of the part geometry using
+      // the exact same transform as the contours above:
+      //   translate(curX, startY + maxY·s) · scale(s, −s)
+      // so each rect lands on the physical panel it belongs to. Male tabs are
+      // emerald (amber when the record is clamped/warning), female slots cyan.
+      if (showJoinery && part.joints && part.joints.length > 0) {
+        ctx.save();
+        // Keep every marker strictly inside the physical part outline.
+        ctx.clip(fillPath, 'evenodd');
+        for (const record of part.joints) {
+          const roles: Array<{
+            rect: JointRect;
+            color: string;
+            kind: 'male' | 'female';
+          }> = [];
+          // A record lives on BOTH parts; only draw the rect that belongs to
+          // this part's own local frame.
+          if (record.malePartId === part.id && record.maleRect) {
+            roles.push({
+              rect: record.maleRect,
+              color: record.status === 'ok' ? '#34d399' : '#fbbf24',
+              kind: 'male',
+            });
+          }
+          if (record.femalePartId === part.id && record.femaleRect) {
+            roles.push({ rect: record.femaleRect, color: '#22d3ee', kind: 'female' });
+          }
+
+          for (const role of roles) {
+            const poly = rectPolygon(role.rect);
+            const path = new Path2D();
+            path.moveTo(poly[0][0], poly[0][1]);
+            for (let i = 1; i < poly.length; i++) path.lineTo(poly[i][0], poly[i][1]);
+            path.closePath();
+
+            ctx.fillStyle = `${role.color}33`;
+            ctx.fill(path, 'evenodd');
+            ctx.strokeStyle = role.color;
+            ctx.lineWidth = (hoverJoint === `${part.id}:${record.id}:${role.kind}` ? 2.4 : 1.5) / useScale;
+            ctx.stroke(path);
+
+            // Screen-space hit box + dimension label for this rect.
+            const localCx = role.rect.x + role.rect.w / 2;
+            const localCy = role.rect.y + role.rect.h / 2;
+            const hit: JointHitBox = {
+              key: `${part.id}:${record.id}:${role.kind}`,
+              cx: curX + localCx * useScale,
+              cy: startY + (part.bounds.maxY - localCy) * useScale,
+              hw: Math.abs(role.rect.w) * useScale / 2,
+              hh: Math.abs(role.rect.h) * useScale / 2,
+              label:
+                role.kind === 'male'
+                  ? `${record.tabWidth.toFixed(1)}×${record.tabDepth.toFixed(1)}`
+                  : `${record.slotWidth.toFixed(1)}×${record.slotDepth.toFixed(1)}`,
+              color: role.color,
+              kind: role.kind,
+            };
+            jointHits.push(hit);
+            // Dimension callouts only when the marker is big enough on screen
+            // (≥ 26 px wide) or when the cursor hovers it.
+            if (Math.abs(role.rect.w) * useScale >= 26 || hoverJoint === hit.key) {
+              jointCallouts.push(hit);
+            }
+          }
+        }
+        ctx.restore();
+      }
+
       ctx.restore();
 
       // Label — two short lines, clipped to this part's column so labels never
@@ -199,7 +306,32 @@ const PartsFlatView: React.FC<Omit<Flat2DViewProps, 'rawSvg'>> = ({
 
       curX += (part.bounds.width + GAP_MM) * useScale;
     });
-  }, [parts, selectedPartId, zoom, pan, layerFilter]);
+
+    // Cache the hit boxes for the hover test, then draw the dimension callouts
+    // in SCREEN space (the part transform flips Y, so text must be drawn after
+    // restoring it).
+    jointHitsRef.current = jointHits;
+    if (jointCallouts.length > 0) {
+      ctx.save();
+      ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const callout of jointCallouts) {
+        const text = callout.label;
+        const textW = ctx.measureText(text).width;
+        const bx = callout.cx - textW / 2 - 3;
+        const by = callout.cy - callout.hh - 15;
+        ctx.fillStyle = 'rgba(9,13,19,0.9)';
+        ctx.fillRect(bx, by, textW + 6, 12);
+        ctx.strokeStyle = callout.color;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, by, textW + 6, 12);
+        ctx.fillStyle = callout.color;
+        ctx.fillText(text, callout.cx, by + 6.5);
+      }
+      ctx.restore();
+    }
+  }, [parts, selectedPartId, zoom, pan, layerFilter, showJoinery, hoverJoint]);
 
   const onWheel = (e: React.WheelEvent) => {
     e.preventDefault();
@@ -213,15 +345,33 @@ const PartsFlatView: React.FC<Omit<Flat2DViewProps, 'rawSvg'>> = ({
   };
 
   const onMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging.current) return;
-    setPan((p) => ({
-      x: p.x + (e.clientX - lastPos.current.x),
-      y: p.y + (e.clientY - lastPos.current.y)
-    }));
-    lastPos.current = { x: e.clientX, y: e.clientY };
+    if (isDragging.current) {
+      setPan((p) => ({
+        x: p.x + (e.clientX - lastPos.current.x),
+        y: p.y + (e.clientY - lastPos.current.y)
+      }));
+      lastPos.current = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    // Hover highlight for the live joinery inspector callouts.
+    if (!showJoinery) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const hit = jointHitsRef.current.find(
+      (h) => Math.abs(x - h.cx) <= h.hw + 3 && Math.abs(y - h.cy) <= h.hh + 3
+    );
+    setHoverJoint(hit ? hit.key : null);
   };
 
   const onMouseUp = () => { isDragging.current = false; };
+
+  const onMouseLeave = () => {
+    isDragging.current = false;
+    if (showJoinery) setHoverJoint(null);
+  };
 
   return (
     <div className="w-full h-full relative bg-[#090d13] flex flex-col">
@@ -253,6 +403,24 @@ const PartsFlatView: React.FC<Omit<Flat2DViewProps, 'rawSvg'>> = ({
 
         <div className="w-px h-5 bg-[#2b3547]" />
 
+        {/* Live joinery inspector toggle (2D toolbar) */}
+        {onToggleJoinery && (
+          <button
+            onClick={onToggleJoinery}
+            aria-pressed={showJoinery}
+            title="إبراز التعشيقات (Inspector) — لسان/فتحة على القطع"
+            className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer border transition ${
+              showJoinery
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                : 'bg-[#1e2633] text-slate-300 border-transparent hover:bg-[#2b3547]'
+            }`}
+          >
+            إبراز التعشيقات
+          </button>
+        )}
+
+        <div className="w-px h-5 bg-[#2b3547]" />
+
         {/* Bed size */}
         <span className="text-[10px] text-slate-500 font-mono">Bed: {sheetW}×{sheetH} mm</span>
       </div>
@@ -265,7 +433,7 @@ const PartsFlatView: React.FC<Omit<Flat2DViewProps, 'rawSvg'>> = ({
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
         onMouseUp={onMouseUp}
-        onMouseLeave={onMouseUp}
+        onMouseLeave={onMouseLeave}
       >
         <canvas ref={canvasRef} className="w-full h-full" />
       </div>

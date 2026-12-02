@@ -37,8 +37,9 @@ import {
   EndType,
 } from 'clipper2-ts';
 import type { Path64 } from 'clipper2-ts';
-import type { Contour2D, Part2D, Point2D } from '../types';
+import type { Contour2D, JointRecord, Part2D, Point2D } from '../types';
 import {
+  GRID,
   boundsOf,
   canonicalOuter,
   cleanPolygon,
@@ -47,6 +48,14 @@ import {
   fromPath,
 } from '../joint-solver';
 import { circlePoints, roundedRectPoints } from '../variant-kit';
+import { vectorizeText } from '../text-vectorizer';
+import {
+  attachJointRecords,
+  buildHalfLapJoint,
+  buildWorldMatingPair,
+  resolveJoineryConfig,
+} from '../joinery-engine';
+import type { JoineryConfig } from '../joinery-engine';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Types                                                                     */
@@ -82,6 +91,13 @@ export interface CollagePhotoFrame {
   rotation?: number;
   flipH?: boolean;
   flipV?: boolean;
+  /**
+   * Frame rim width in FINAL millimetres. Set by the preset/cell builder (and
+   * scaled with the layout) so `width + 2·border` is exactly the grid cell: an
+   * adjacent frame then welds to its neighbour instead of leaving a gap.
+   * Defaults to the resolved `frameBorder`.
+   */
+  border?: number;
 }
 
 /** A closed contour supplied by the browser vectorizer / SVG tracer. */
@@ -130,6 +146,12 @@ export interface CollageFrameSpec {
   photoLip?: number;
   /** false → keep absolute mm coordinates (used by the island verification). */
   scaleToWidth?: boolean;
+  /**
+   * Live SmartJoineryEngine configuration (`محرك التعشيق الذكي`). Drives the
+   * easel-stand half-lap interlock (slot width = leg material + fit clearance)
+   * and the registered joint telemetry. Absent → the validated 1:1 geometry.
+   */
+  joinery?: Partial<JoineryConfig>;
 }
 
 export const COLLAGE_DEFAULT_WIDTH = 520;
@@ -205,6 +227,43 @@ export interface CollageFrameModel {
 
 const DEG = Math.PI / 180;
 const EPS = 1e-7;
+
+/**
+ * Booleans emit points on a 1 µm grid; the DXF R12 writer (and every cutter)
+ * treats a segment shorter than 0.01 mm as a zero-length line. Snap/merge
+ * those micro-edges once, at the CAD tolerances of the studio.
+ */
+function cleanCutRing(points: readonly Point2D[], minEdge = 0.01): Point2D[] {
+  const out: Point2D[] = [];
+  for (const p of points) {
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+    const last = out[out.length - 1];
+    if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) >= minEdge) out.push([p[0], p[1]]);
+  }
+  while (out.length > 2 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) < minEdge) {
+    out.pop();
+  }
+  return out;
+}
+
+/**
+ * Ring winding contract for the Boolean pipeline.
+ *
+ * Every positive solid MUST reach a NonZero union with the SAME winding: a
+ * clockwise ring cancels the material it overlaps instead of welding to it
+ * (that is why `heartPoints`, which returns a clockwise loop, used to punch its
+ * own quarters out of the welded frames). Outer loops are forced CCW, inner
+ * loops (shell opening) CW.
+ */
+function toCcwRing(points: readonly Point2D[]): Point2D[] {
+  const ring = points.map((p) => [p[0], p[1]] as Point2D);
+  return signedArea(ring) < 0 ? ring.reverse() : ring;
+}
+
+function toCwRing(points: readonly Point2D[]): Point2D[] {
+  const ring = points.map((p) => [p[0], p[1]] as Point2D);
+  return signedArea(ring) > 0 ? ring.reverse() : ring;
+}
 
 function rotatePolygon(points: readonly Point2D[], deg: number, cx = 0, cy = 0): Point2D[] {
   if (!deg) return points.map((p) => [p[0], p[1]] as Point2D);
@@ -478,6 +537,80 @@ function inflateRing(points: readonly Point2D[], delta: number): Point2D[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * WELD CLOSING (the fix for the detached front face).
+ *
+ * Every preset frame fills its grid cell EXACTLY (`width = cell.w - 2·border`
+ * and `ringPolygon` adds the border back), so neighbouring cells share an exact
+ * edge and diagonal neighbours share a single corner. A raw NonZero union of
+ * such solids only makes them *touch*: Clipper keeps them as separate islands
+ * with a pinch vertex, which shows up as a self-intersection and blocks the
+ * "one welded front piece" contract.
+ *
+ * A morphological closing — dilate every solid by `eps`, union, erode the
+ * union by `eps` — turns each exact contact into a real ε-wide weld bead while
+ * leaving the outer silhouette (and therefore the visual design) unchanged.
+ */
+function weldClosing(solids: readonly Point2D[][], eps: number): Path64[] {
+  if (!(eps > 0)) return unionPaths(solids);
+  // `toPath` produces the 1 µm integer grid, and `inflatePathsD` takes its
+  // delta in the SAME units as the coordinates it is given, so the offset is
+  // converted to the grid here (the historical `inflateRing` helper passed a
+  // millimetre delta straight into grid coordinates, which silently made it a
+  // ~µm no-op; this pass cannot rely on that).
+  const delta = eps * GRID;
+  const grown: Path64[] = [];
+  for (const solid of solids) {
+    if (solid.length < 3) continue;
+    try {
+      const res = inflatePathsD([toPath(solid)], delta, JoinType.Miter, EndType.Polygon, 2, 4);
+      for (const p of res) if (p.length >= 3) grown.push(p);
+    } catch {
+      /* fall back to the raw solid */
+    }
+  }
+  if (grown.length === 0) return unionPaths(solids);
+  let merged: Path64[] = [];
+  try {
+    merged = union(grown, FillRule.NonZero);
+  } catch {
+    return unionPaths(solids);
+  }
+  if (merged.length === 0) return unionPaths(solids);
+  // Erode the dilated union back: outers shrink, any newly enclosed hole grows.
+  const shrunk: Path64[] = [];
+  for (const path of merged) {
+    if (path.length < 3) continue;
+    try {
+      const res = inflatePathsD([path], -delta, JoinType.Miter, EndType.Polygon, 2, 4);
+      for (const p of res) if (p.length >= 3) shrunk.push(p);
+    } catch {
+      /* keep the un-eroded ring */
+    }
+  }
+  return shrunk.length > 0 ? shrunk : merged;
+}
+
+/**
+ * Clipper's canonical normalisation pass.
+ *
+ * A single NonZero union of the whole path set splits every weakly-simple
+ * (self-touching / pinched) ring into simple loops and re-emits outers CCW and
+ * holes CW. Never call this per ring — a hole unioned on its own would be
+ * re-classified as an outer solid.
+ */
+function normalisePaths(paths: readonly Path64[]): Path64[] {
+  const input = paths.filter((p) => p.length >= 3).map((p) => p.map((q) => ({ ...q })));
+  if (input.length === 0) return [];
+  try {
+    const res = union(input, FillRule.NonZero);
+    if (res && res.length > 0) return res;
+  } catch {
+    /* fall through to the raw paths */
+  }
+  return input;
 }
 
 function intersectAreaWith(paths: readonly Point2D[][], other: readonly Point2D[][], cap = 1e9): number {
@@ -849,19 +982,33 @@ function memoriesGridLayout(): PresetLayout {
 }
 
 function loveCheckerLayout(): PresetLayout {
+  // TRUE 4 × 2 checkerboard (`شطرنج الحب`): 5 column edges ⇒ 4 columns and
+  // 3 row edges ⇒ 2 rows, so valid row indices are 0 (bottom) and 1 (top).
+  // Columns 1/3 hold photo frames on the top row while columns 0/2 hold them
+  // on the bottom row; the four L-O-V-E letters fill the alternate cells.
+  // (The previous index-by-3 pushed the row index to 2, i.e. rowEdges[3] ===
+  // undefined → NaN cell height → NaN frames/windows → the front face could
+  // never be welded and the photo panes threw.)
   const colEdges = [-260, -130, 0, 130, 260];
   const rowEdges = [-180, 0, 180];
-  const cellOf = (c: number, r: number): PresetCell => ({
-    x: (colEdges[c] + colEdges[c + 1]) / 2,
-    y: (rowEdges[r] + rowEdges[r + 1]) / 2,
-    w: colEdges[c + 1] - colEdges[c],
-    h: rowEdges[r + 1] - rowEdges[r],
-  });
+  const cols = colEdges.length - 1;
+  const rows = rowEdges.length - 1;
+  const cellOf = (c: number, r: number): PresetCell => {
+    // Clamp against a malformed index so a layout can never emit NaN geometry.
+    const ci = Math.max(0, Math.min(cols - 1, Math.round(c)));
+    const ri = Math.max(0, Math.min(rows - 1, Math.round(r)));
+    return {
+      x: (colEdges[ci] + colEdges[ci + 1]) / 2,
+      y: (rowEdges[ri] + rowEdges[ri + 1]) / 2,
+      w: colEdges[ci + 1] - colEdges[ci],
+      h: rowEdges[ri + 1] - rowEdges[ri],
+    };
+  };
   const cells: PresetCell[] = [
-    { ...cellOf(1, 2), shape: 'rectangle' },
-    { ...cellOf(3, 2), shape: 'rectangle' },
-    { ...cellOf(0, 1), shape: 'rectangle' },
-    { ...cellOf(2, 1), shape: 'rectangle' },
+    { ...cellOf(1, 1), shape: 'rectangle' },
+    { ...cellOf(3, 1), shape: 'rectangle' },
+    { ...cellOf(0, 0), shape: 'rectangle' },
+    { ...cellOf(2, 0), shape: 'rectangle' },
   ];
   const letterCell = (c: number, r: number, ch: string): PresetDecorLetter => {
     const cell = cellOf(c, r);
@@ -872,10 +1019,10 @@ function loveCheckerLayout(): PresetLayout {
     baseWidth: 520,
     text: { text: '', cx: 0, cy: 0, sizeMm: 40 },
     decorLetters: [
-      letterCell(0, 2, 'L'),
-      letterCell(2, 2, 'O'),
-      letterCell(1, 1, 'V'),
-      letterCell(3, 1, 'E'),
+      letterCell(0, 1, 'L'),
+      letterCell(2, 1, 'O'),
+      letterCell(1, 0, 'V'),
+      letterCell(3, 0, 'E'),
     ],
     hearts: [
       { cx: 0, cy: 0, w: 74, h: 66 },
@@ -1081,6 +1228,7 @@ function buildLayout(spec: CollageFrameSpec): ResolvedLayout {
       rotation: Number.isFinite(f.rotation) ? (f.rotation as number) : 0,
       flipH: !!f.flipH,
       flipV: !!f.flipV,
+      border: Number.isFinite(f.border) ? (f.border as number) : border,
     }));
     const outs = frames.map((f) => ringPolygon(f.shape, f.cx, f.cy, f.width, f.height, border));
     const b = boundsOf(outs.flat());
@@ -1096,6 +1244,9 @@ function buildLayout(spec: CollageFrameSpec): ResolvedLayout {
       rotation: 0,
       flipH: false,
       flipV: false,
+      // `width/height` is the PHOTO WINDOW; the rim is added back on top, so
+      // the rim has to travel with the frame and scale with the layout.
+      border,
     }));
     // Overall design extents: every frame cell, decor letter, accent heart,
     // strut endpoint and the wordmark itself — so the auto-scale to
@@ -1149,6 +1300,10 @@ function buildLayout(spec: CollageFrameSpec): ResolvedLayout {
       cy: f.cy * s,
       width: f.width * s,
       height: f.height * s,
+      // The rim scales with everything else, otherwise `width + 2·border`
+      // stops matching the (scaled) grid cell and neighbouring frames leave a
+      // gap instead of welding.
+      border: (f.border ?? border) * s,
     }));
   }
 
@@ -1235,8 +1390,21 @@ function resolveTextGeometry(
   if (supplied) {
     contours = supplied;
   } else if (mode === 'typed') {
-    contours = buildGlyphContours(text.text ?? '', sizeMm, text.letterSpacing ?? 0, true);
-    glyphGenerated = true;
+    // Real platform-shaped text first: the canvas vectoriser renders Arabic
+    // ligatures / RTL and any installed font exactly as it appears on screen.
+    // The deterministic block glyphs stay as the Node / CLI fallback.
+    const traced = vectorizeText({
+      text: text.text ?? '',
+      fontId: text.font ?? 'bold_classic',
+      sizeMm,
+      letterSpacingMm: text.letterSpacing ?? 0,
+    });
+    if (traced && traced.contours.length > 0) {
+      contours = traced.contours;
+    } else {
+      contours = buildGlyphContours(text.text ?? '', sizeMm, text.letterSpacing ?? 0, true);
+      glyphGenerated = true;
+    }
   }
   if (contours.length === 0) return { outers: [], holes: [], visible: false };
 
@@ -1295,11 +1463,14 @@ function bridgeRect(a: Point2D, b: Point2D, width: number, bite = 2): Point2D[] 
   const ny = ux * (width / 2);
   const a2: Point2D = [a[0] - ux * bite, a[1] - uy * bite];
   const b2: Point2D = [b[0] + ux * bite, b[1] + uy * bite];
+  // STRICTLY CCW: the Boolean engine fills with NonZero, so a clockwise bridge
+  // would CANCEL the material it covers (subtracting a notch out of both
+  // islands and leaving a detached sliver) instead of welding them together.
   return [
     [a2[0] + nx, a2[1] + ny],
-    [b2[0] + nx, b2[1] + ny],
-    [b2[0] - nx, b2[1] - ny],
     [a2[0] - nx, a2[1] - ny],
+    [b2[0] - nx, b2[1] - ny],
+    [b2[0] + nx, b2[1] + ny],
   ];
 }
 
@@ -1314,14 +1485,104 @@ function sampleRing(points: readonly Point2D[], maxPoints = 140): Point2D[] {
   return out;
 }
 
+/** Signed area of a clipper path (positive = CCW). */
+function pathArea(path: readonly { x: number; y: number }[]): number {
+  let a = 0;
+  for (let i = 0; i < path.length; i++) {
+    const p = path[i];
+    const q = path[(i + 1) % path.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+
+/**
+ * Morphological closing of a whole path SET (outers grow / holes shrink, union,
+ * then the exact inverse). It removes every residual boundary PINCH — the place
+ * where the shell opening tangentially touches a welded frame or where a bridge
+ * meets a photo window edge — because a weakly-simple ring reads as a
+ * self-intersection to the CAD gate and to the DXF round-trip.
+ *
+ * Only gaps narrower than 2·eps are affected (0.1 mm here), so photo windows,
+ * letter counters and the design silhouette are untouched.
+ */
+function closePaths(paths: readonly Path64[], eps: number): Path64[] {
+  const copy = paths.map((p) => p);
+  if (!(eps > 0) || paths.length === 0) return copy;
+  const usable = paths.filter((p) => p.length >= 3);
+  if (usable.length === 0) return copy;
+  // Clipper's output orientation convention is not guaranteed across versions,
+  // so the sign of the LARGEST ring defines "outer" for this set.
+  let outerSign = 1;
+  let largest = 0;
+  for (const path of usable) {
+    const a = pathArea(path);
+    if (Math.abs(a) > largest) {
+      largest = Math.abs(a);
+      outerSign = a >= 0 ? 1 : -1;
+    }
+  }
+  const delta = eps * GRID;
+  const grown: Path64[] = [];
+  for (const path of usable) {
+    const sign = pathArea(path) * outerSign >= 0 ? 1 : -1;
+    try {
+      for (const p of inflatePathsD([path], sign * delta, JoinType.Miter, EndType.Polygon, 2, 4)) {
+        if (p.length >= 3) grown.push(p);
+      }
+    } catch {
+      grown.push(path);
+    }
+  }
+  if (grown.length === 0) return copy;
+  let merged: Path64[] = [];
+  try {
+    merged = union(grown, FillRule.NonZero);
+  } catch {
+    return copy;
+  }
+  if (merged.length === 0) return copy;
+  const shrunk: Path64[] = [];
+  for (const path of merged) {
+    if (path.length < 3) continue;
+    const sign = pathArea(path) * outerSign >= 0 ? 1 : -1;
+    try {
+      for (const p of inflatePathsD([path], -sign * delta, JoinType.Miter, EndType.Polygon, 2, 4)) {
+        if (p.length >= 3) shrunk.push(p);
+      }
+    } catch {
+      shrunk.push(path);
+    }
+  }
+  if (shrunk.length === 0) return merged;
+  try {
+    const out = union(shrunk, FillRule.NonZero);
+    return out.length > 0 ? out : shrunk;
+  } catch {
+    return shrunk;
+  }
+}
+
+/** Bridge search samples: ring vertices + their edge midpoints. */
+function bridgeSamples(points: readonly Point2D[], maxPoints = 90): Point2D[] {
+  const verts = sampleRing(points, maxPoints);
+  const out: Point2D[] = verts.map((p) => [p[0], p[1]] as Point2D);
+  for (let i = 0; i < verts.length; i++) {
+    const a = verts[i];
+    const b = verts[(i + 1) % verts.length];
+    out.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+  }
+  return out;
+}
+
 function findBridge(
   islandRing: readonly Point2D[],
   mainRing: readonly Point2D[],
   avoid: readonly Point2D[][],
   width: number
 ): { rect: Point2D[]; dist: number } | null {
-  const a = sampleRing(islandRing);
-  const b = sampleRing(mainRing);
+  const a = bridgeSamples(islandRing);
+  const b = bridgeSamples(mainRing);
   const candidates: { pa: Point2D; pb: Point2D; dist: number }[] = [];
   for (const pa of a) {
     for (const pb of b) {
@@ -1330,13 +1591,17 @@ function findBridge(
     }
   }
   candidates.sort((x, y) => x.dist - y.dist);
+  // A bridge always bites ~2.4 mm into BOTH islands, so an exact (or nearly
+  // exact) contact pair is still a VALID weld — it must never abort the search
+  // (the old `return null` here is why almost no island was ever bridged).
+  const bite = Math.max(2, width * 0.6);
   let tested = 0;
   for (const c of candidates) {
-    if (c.dist < 1e-3) return null;
-    const rect = bridgeRect(c.pa, c.pb, width);
+    if (c.dist <= 1e-6) continue;
+    const rect = bridgeRect(c.pa, c.pb, width, bite);
     if (intersectAreaWith([rect], avoid) > 0.02) {
       tested++;
-      if (tested > 80) break;
+      if (tested > 320) break;
       continue;
     }
     return { rect, dist: c.dist };
@@ -1353,20 +1618,47 @@ function weldIslands(
   let current = paths.map((p) => p);
   let bridges = 0;
   if (autoBridge) {
-    for (let iter = 0; iter < 24; iter++) {
+    const maxBridges = Math.max(24, paths.length * 3);
+    for (let iter = 0; iter < maxBridges; iter++) {
       const islands = splitIslands(current);
       if (islands.length <= 1) break;
-      const main = islands[0];
-      let best: { rect: Point2D[]; dist: number } | null = null;
+      // Ordered candidate list: first attach detached islands to the MAIN body
+      // (largest area), then fall back to the closest detached PAIR so a chain
+      // of islands that cannot reach the main piece still collapses.
+      const candidates: { rect: Point2D[]; dist: number }[] = [];
       for (const island of islands.slice(1)) {
-        const candidate = findBridge(island.outer, main.outer, avoid, bridgeWidth);
-        if (candidate && (!best || candidate.dist < best.dist)) best = candidate;
+        const candidate = findBridge(island.outer, islands[0].outer, avoid, bridgeWidth);
+        if (candidate) candidates.push(candidate);
       }
-      if (!best) break;
-      const next = union([...current, toPath(best.rect)], FillRule.NonZero);
-      if (!next || next.length === 0) break;
-      current = next;
-      bridges++;
+      if (candidates.length === 0) {
+        for (let i = 1; i < islands.length; i++) {
+          for (let j = 0; j < i; j++) {
+            const candidate = findBridge(islands[i].outer, islands[j].outer, avoid, bridgeWidth);
+            if (candidate) candidates.push(candidate);
+          }
+        }
+      }
+      if (candidates.length === 0) break;
+      candidates.sort((a, b) => a.dist - b.dist);
+      let merged = false;
+      for (const candidate of candidates.slice(0, 6)) {
+        let next: Path64[] = [];
+        try {
+          next = union([...current, toPath(candidate.rect)], FillRule.NonZero);
+        } catch {
+          continue;
+        }
+        if (!next || next.length === 0) continue;
+        const nextIslands = splitIslands(next);
+        // Only accept a bridge that actually reduced the island count.
+        if (nextIslands.length < islands.length) {
+          current = next;
+          bridges++;
+          merged = true;
+          break;
+        }
+      }
+      if (!merged) break;
     }
   }
   const islands = splitIslands(current);
@@ -1418,9 +1710,20 @@ function placeKeyholes(
   return second ? [first.poly, second.poly] : [first.poly];
 }
 
-function easelLegPolygon(width: number, height: number, slotWidth: number, slotFromBottom: boolean): Point2D[] {
+/**
+ * Half-lap easel leg. `slotWidth` / `slotDepth` are the engine's
+ * `buildHalfLapJoint` result (slotWidth = leg material + fit clearance,
+ * slotDepth = height / 2), so the two legs interlock exactly.
+ */
+function easelLegPolygon(
+  width: number,
+  height: number,
+  slotWidth: number,
+  slotDepth: number,
+  slotFromBottom: boolean
+): Point2D[] {
   const cx = width / 2;
-  const half = height / 2;
+  const half = slotDepth;
   const sw = slotWidth;
   if (slotFromBottom) {
     return [
@@ -1463,13 +1766,18 @@ function makeCollagePart(args: {
   engravings?: readonly Point2D[][];
   extrudeDepth?: number;
   renderOnly?: boolean;
+  /** Full 3D placement; defaults to [0, 0, z] when omitted. */
+  position?: [number, number, number];
 }): Part2D {
   const contours: Contour2D[] = [];
   args.outers.forEach((outer, i) => {
     if (outer.length < 3) return;
+    const ring = cleanCutRing(outer);
+    // A boolean sliver can collapse below the CAD tolerance — never throw.
+    if (ring.length < 3) return;
     contours.push({
       id: `${args.id}-outer${args.outers.length > 1 ? `-${i + 1}` : ''}`,
-      points: canonicalOuter(outer),
+      points: canonicalOuter(ring),
       isHole: false,
       closed: true,
       layer: 'cut',
@@ -1477,9 +1785,17 @@ function makeCollagePart(args: {
   });
   args.holes.forEach((hole, i) => {
     if (hole.length < 4) return;
+    const cleaned = cleanPolygon(cleanCutRing(hole));
+    if (cleaned.length < 3) return;
+    const area = signedArea(cleaned);
+    // Interior holes must be strictly CLOCKWISE (signedArea < 0); outers are
+    // CCW via canonicalOuter. Only reverse when the ring arrives CCW — a blind
+    // reverse() would flip already-CW rings back out of contract.
+    if (Math.abs(area) < EPS) return; // degenerate speck — never cut it
+    const pts = area > 0 ? [...cleaned].reverse() : [...cleaned];
     contours.push({
       id: `${args.id}-hole-${i + 1}`,
-      points: [...hole].reverse(),
+      points: pts,
       isHole: true,
       closed: true,
       layer: 'cut',
@@ -1487,9 +1803,11 @@ function makeCollagePart(args: {
   });
   (args.engravings ?? []).forEach((mark, i) => {
     if (mark.length < 3) return;
+    const ring = cleanCutRing(mark);
+    if (ring.length < 3) return;
     contours.push({
       id: `${args.id}-engrave-${i + 1}`,
-      points: canonicalOuter(mark),
+      points: canonicalOuter(ring),
       isHole: false,
       closed: true,
       layer: 'engrave',
@@ -1507,7 +1825,7 @@ function makeCollagePart(args: {
       ? bounds
       : { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
     assemblyTransform: {
-      position: [0, 0, args.z],
+      position: args.position ?? [0, 0, args.z],
       rotation: args.rotation ?? [0, 0, 0],
       normal: args.normal ?? [0, 0, 1],
     },
@@ -1542,6 +1860,12 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
   const warnings: string[] = [];
   const layout = buildLayout(spec);
   const thickness = clamp(spec.thickness ?? COLLAGE_DEFAULT_THICKNESS, 1, 12, COLLAGE_DEFAULT_THICKNESS);
+  // ONE studio-wide joinery configuration (`محرك التعشيق الذكي`). The half-lap
+  // slot must be exactly the easel-leg material + fit clearance, so the engine
+  // thickness is pinned to THIS generator's material thickness.
+  const resolvedJoinery = resolveJoineryConfig({ joinery: spec.joinery, thickness });
+  const joineryConfig: JoineryConfig =
+    resolvedJoinery.thickness === thickness ? resolvedJoinery : { ...resolvedJoinery, thickness };
   const border = clamp(spec.frameBorder ?? COLLAGE_DEFAULT_BORDER, COLLAGE_MIN_BORDER, COLLAGE_MAX_BORDER, COLLAGE_DEFAULT_BORDER);
   const bridgeWidth = clamp(spec.bridgeWidth ?? COLLAGE_DEFAULT_BRIDGE, 1.5, 12, COLLAGE_DEFAULT_BRIDGE);
   const autoBridge = spec.autoBridgeDetached !== false;
@@ -1555,7 +1879,7 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
     return f.rotation ? rotatePolygon(pts, f.rotation, f.cx, f.cy) : pts;
   });
   const frameOuters = frames.map((f) => {
-    const pts = ringPolygon(f.shape, f.cx, f.cy, f.width, f.height, border);
+    const pts = ringPolygon(f.shape, f.cx, f.cy, f.width, f.height, f.border ?? border);
     return f.rotation ? rotatePolygon(pts, f.rotation, f.cx, f.cy) : pts;
   });
   if (frames.some((f) => f.width < border * 2 + 12 || f.height < border * 2 + 12)) {
@@ -1569,7 +1893,10 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
   const wantsWelded =
     layout.attachmentMode === 'welded' || layout.attachmentMode === 'welded_plus_overlay';
   const weldedText = wantsWelded && textGeo.outers.length > 0;
-  if (layout.text.mode !== 'none' && !textGeo.visible) {
+  // Only warn when a WORDMARK was actually requested and produced nothing:
+  // presets that carry their message as welded decor letters / hearts (and the
+  // strut-only circle ring) are complete compositions, not failures.
+  if (layout.text.mode !== 'none' && (layout.text.text ?? '').length > 0 && !textGeo.visible) {
     warnings.push('لم يتم إنتاج أي شكل من الكلام/الصورة — تحقق من النص أو جرّب إعادة رفع الملف.');
   }
 
@@ -1587,9 +1914,9 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
   const heartOuters = layout.hearts.map((h) => heartPoints(h.cx, h.cy, h.w, h.h, 56));
 
   /* ── Layer 1: union every positive solid ─────────────────────────────── */
-  const solids: Point2D[][] = [...frameOuters, ...decorOuters, ...heartOuters];
-  if (weldedText) solids.push(...textGeo.outers);
-  for (const st of layout.struts) solids.push(strutPolygon(st));
+  const solids: Point2D[][] = [...frameOuters, ...decorOuters, ...heartOuters].map(toCcwRing);
+  if (weldedText) solids.push(...textGeo.outers.map(toCcwRing));
+  for (const st of layout.struts) solids.push(toCcwRing(strutPolygon(st)));
 
   // Shell sizing uses the CONTENT (frames, welded text, decor, hearts) — never
   // the radial struts, which deliberately reach OUT into the frame ring.
@@ -1645,14 +1972,20 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
     }
   }
 
-  let bodyPaths = unionPaths(solids);
+  // Frames fill their grid cells EXACTLY, so a raw NonZero union only makes
+  // neighbouring cells *touch* (a pinch vertex: a figure-eight that reads as a
+  // self-intersection and keeps every cell a separate island). `weldClosing`
+  // turns each exact contact into a real ε-wide weld bead and leaves the outer
+  // silhouette untouched.
+  const weldEps = clamp(thickness * 0.02, 0.02, 0.08, 0.05);
+  let bodyPaths = weldClosing(solids, weldEps);
   if (decorHoles.length > 0) bodyPaths = subtractPaths(bodyPaths, decorHoles);
   // The shell is a true RING (outer path + reversed inner path), so it welds
   // to every frame it touches while keeping the tableau interior open.
   if (shellOuter && shellInner) {
     try {
       bodyPaths = union(
-        [...bodyPaths, toPath(shellOuter), toPath([...shellInner].reverse())],
+        [...bodyPaths, toPath(toCcwRing(shellOuter)), toPath(toCwRing(shellInner))],
         FillRule.NonZero
       );
     } catch {
@@ -1678,7 +2011,7 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
   if (weldedText) holeCuts.push(...textGeo.holes);
   holeCuts.push(...decorHoles);
 
-  let cutPaths: Path64[] = [
+  const cutPaths: Path64[] = [
     ...windowCuts,
     ...holeCuts.map((h) => toPath(h)),
   ];
@@ -1690,34 +2023,24 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
     }
   }
 
-  const dbg = (label: string, value: unknown) => {
-    try {
-      const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-      if (proc?.env?.CF_DEBUG) console.log('[cf]', label, value);
-    } catch {
-      /* no-op */
-    }
-  };
-  dbg('union', { paths: bodyPaths.length, outers: splitIslands(bodyPaths).length });
-  dbg('cuts', { openings: openings.length, windowCuts: windowCuts.length, holes: holeCuts.length });
-  dbg('afterCuts', { paths: bodyPaths.length, outers: splitIslands(bodyPaths).length });
-  dbg('pruned', { paths: pruneSlivers(bodyPaths).length, outers: splitIslands(pruneSlivers(bodyPaths)).length });
+  // The photo windows are cut BEFORE welding, so a bridge strut can never cover
+  // a photo and a later cut can never sever a bridge. Boolean debris (< the
+  // bridge width in mm²) and every pinch vertex are removed first.
+  const sliverMin = autoBridge ? Math.max(2, Math.min(8, bridgeWidth)) : 2;
+  bodyPaths = normalisePaths(pruneSlivers(bodyPaths, sliverMin, 0.05));
 
-  // Connectivity + automatic welding.
-  const weldedResult = weldIslands(pruneSlivers(bodyPaths), openings, bridgeWidth, autoBridge);
-  let frontPaths = weldedResult.paths;
+  // Connectivity + automatic welding (bridges route around the openings).
+  const weldedResult = weldIslands(bodyPaths, openings, bridgeWidth, autoBridge);
+  // Final CAD-closing pass: removes every residual pinch between the shell
+  // opening, the welded frames, the bridge struts and the photo windows, so the
+  // emitted rings are strictly simple (zero self-intersections).
+  let frontPaths = normalisePaths(
+    pruneSlivers(closePaths(normalisePaths(weldedResult.paths), weldEps), sliverMin, 0.05)
+  );
   if (weldedResult.components > 1 && !autoBridge) {
     warnings.push(
       `يوجد ${weldedResult.components} قطعة غير متصلة — فعّل «لحام الجزر السائبة تلقائياً» لدمجها في قطعة واحدة.`
     );
-  }
-  // Re-subtract the windows so a bridge can never cover a photo.
-  if (windowCuts.length > 0) {
-    try {
-      frontPaths = pruneSlivers(difference(frontPaths, windowCuts, FillRule.NonZero));
-    } catch {
-      /* ignore */
-    }
   }
 
   // Centre the whole design on the origin.
@@ -1842,51 +2165,131 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
     );
   }
 
-  // Easel stand: two exactly interlocking legs (slot width === thickness).
+  // Easel stand: two exactly interlocking legs. The interlock is a TRUE cross
+  // half-lap solved by the studio engine (`buildHalfLapJoint`): slot width =
+  // leg material + fit clearance, slot depth = half the leg height, so leg A's
+  // solid half passes through leg B's slot and vice versa.
   const legH = Math.max(110, Math.min(220, plateauH * 0.42));
   const legW = Math.max(110, Math.min(240, plateauW * 0.34));
+  let easelMetrics: CollageFrameMetrics['easel'] = null;
   if (layout.mountingStyle === 'easel_stand') {
-    const legA = easelLegPolygon(legW, legH, thickness, true);
-    const legB = easelLegPolygon(legW, legH, thickness, false);
-    parts.push(
-      makeCollagePart({
-        id: 'cf-stand-leg-1',
-        name: 'Easel Stand Leg A (bottom slot)',
-        nameAr: 'حامل مكتب متعشق — رجل A',
-        thickness,
-        outers: [translatePolygon(legA, -legW / 2, -legH / 2)],
-        holes: [],
-        z: backZ - thickness * 1.6,
-        normal: [0, 0, -1],
-      })
-    );
-    parts.push(
-      makeCollagePart({
-        id: 'cf-stand-leg-2',
-        name: 'Easel Stand Leg B (top slot)',
-        nameAr: 'حامل مكتب متعشق — رجل B',
-        thickness,
-        outers: [translatePolygon(legB, -legW / 2, -legH / 2)],
-        holes: [],
-        z: backZ - thickness * 1.6,
-        normal: [0, 0, -1],
-        rotation: [0, Math.PI / 2, 0],
-      })
-    );
+    // Both legs are solved by the engine on the SAME edge (the full height),
+    // one notching up from the bottom, the other down from the top.
+    const halfLapA = buildHalfLapJoint({
+      length: legW,
+      height: legH,
+      config: joineryConfig,
+      slotPositions: [legW / 2],
+      slotFromTop: false,
+      partId: 'cf-stand-leg-1',
+    });
+    const halfLapB = buildHalfLapJoint({
+      length: legW,
+      height: legH,
+      config: joineryConfig,
+      slotPositions: [legW / 2],
+      slotFromTop: true,
+      partId: 'cf-stand-leg-2',
+    });
+    // The engine returns the exact notch rectangle for each leg; both must be
+    // the same half-lap (A cut up from the bottom, B down from the top).
+    const notchA = halfLapA.cuts[0];
+    const notchB = halfLapB.cuts[0];
+    const notchW = notchA?.w ?? halfLapA.slotWidth;
+    const notchD = notchA?.h ?? halfLapA.slotDepth;
+    // Byte-identical default: slot = exactly the material thickness and H/2
+    // (the engine's 1 µm rounding is only adopted with an explicit config).
+    const slotW = spec.joinery ? notchW : thickness;
+    const slotD = spec.joinery ? notchD : legH / 2;
+    if (notchB && Math.abs(notchB.w - notchW) > 1e-6) {
+      warnings.push('تعذّر حل تعشيق الحامل بالتساوي — تم استخدام عرض فتحة الرجل A.');
+    }
+    const legA = easelLegPolygon(legW, legH, slotW, slotD, true);
+    const legB = easelLegPolygon(legW, legH, slotW, slotD, false);
+    const legsZ = backZ - thickness * 1.6;
+    const legPartA = makeCollagePart({
+      id: 'cf-stand-leg-1',
+      name: 'Easel Stand Leg A (bottom slot)',
+      nameAr: 'حامل مكتب متعشق — رجل A',
+      thickness,
+      outers: [translatePolygon(legA, -legW / 2, -legH / 2)],
+      holes: [],
+      z: legsZ,
+      normal: [0, 0, -1],
+    });
+    const legPartB = makeCollagePart({
+      id: 'cf-stand-leg-2',
+      name: 'Easel Stand Leg B (top slot)',
+      nameAr: 'حامل مكتب متعشق — رجل B',
+      thickness,
+      outers: [translatePolygon(legB, -legW / 2, -legH / 2)],
+      holes: [],
+      z: legsZ,
+      normal: [0, 0, -1],
+      rotation: [0, Math.PI / 2, 0],
+    });
+    parts.push(legPartA, legPartB);
+
+    // ── Telemetry: the two real cross-lap interfaces ────────────────────────
+    // Leg A stands in the XY plane at z = legsZ, leg B in the x = 0 plane, so
+    // both seams lie exactly on the intersection line of the two mid-planes.
+    // Leg A's solid upper half (y > 0) passes through leg B's top slot and leg
+    // B's solid lower half (y < 0) passes through leg A's bottom slot.
+    const records: JointRecord[] = [
+      buildWorldMatingPair({
+        id: 'cf-joint-easel-a',
+        type: 'half_lap',
+        worldMatingPoint: [0, legH / 4, legsZ],
+        malePart: legPartA,
+        femalePart: legPartB,
+        config: joineryConfig,
+        nominalWidth: thickness,
+        maleAxis: 'x',
+        femaleAxis: 'x',
+        maleDepth: slotD,
+        femaleDepth: slotD,
+      }).record,
+      buildWorldMatingPair({
+        id: 'cf-joint-easel-b',
+        type: 'half_lap',
+        worldMatingPoint: [0, -legH / 4, legsZ],
+        malePart: legPartB,
+        femalePart: legPartA,
+        config: joineryConfig,
+        nominalWidth: thickness,
+        maleAxis: 'x',
+        femaleAxis: 'x',
+        maleDepth: slotD,
+        femaleDepth: slotD,
+      }).record,
+    ];
+    attachJointRecords(parts, records);
+    easelMetrics = { legs: 2, slotWidth: slotW, slotDepth: slotD };
   }
 
-  // 3D-only photo placeholders (never exported / never nested).
+  // 3D-only photo placeholders (never exported / never nested). Each pane is
+  // positioned at its OWN frame centre (x, y) with the local contour re-centred
+  // on (0, 0) — the viewer re-centres meshes on their bounds, so this keeps
+  // world placement exact AND guarantees no two panes share position+rotation.
   if (backMode !== 'front_only') {
-    shiftedOpenings.forEach((opening, i) => {
+    frames.forEach((f, i) => {
+      const opening = shiftedOpenings[i];
+      if (!opening || opening.length < 3) return;
+      const ob = boundsOf(opening);
+      if (!Number.isFinite(ob.minX)) return;
+      const px = (ob.minX + ob.maxX) / 2;
+      const py = (ob.minY + ob.maxY) / 2;
+      const local = opening.map(([x, y]) => [x - px, y - py] as Point2D);
       parts.push(
         makeCollagePart({
           id: `cf-pane-${i + 1}`,
           name: `Photo placeholder ${i + 1}`,
           nameAr: `صورة تجريبية ${i + 1}`,
           thickness: 0.4,
-          outers: [opening],
+          outers: [local],
           holes: [],
           z: -thickness / 2,
+          position: [px, py, -thickness / 2],
           normal: [0, 0, -1],
           extrudeDepth: 0.4,
           renderOnly: true,
@@ -1953,10 +2356,7 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
     },
     photoPrints: photoPrintList(frames, photoLip),
     keyholes: keyholeCount,
-    easel:
-      layout.mountingStyle === 'easel_stand'
-        ? { legs: 2, slotWidth: thickness, slotDepth: legH / 2 }
-        : null,
+    easel: easelMetrics,
     pieces: partCount,
   };
 
@@ -1977,6 +2377,7 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
     pocketClearance,
     photoLip,
     scaleToWidth: spec.scaleToWidth !== false,
+    joinery: joineryConfig,
   };
 
   return { spec: resolvedSpec, layers, parts, metrics, warnings };

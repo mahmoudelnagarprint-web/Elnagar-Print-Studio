@@ -401,3 +401,16 @@ export function exportPartsToDxfR12(kerfCompensatedParts: Part2D[], options: Exp
 export function exportPartsToSvg(kerfCompensatedParts: Part2D[], options: ExportOptions = {}): string {
   return CadExporter.exportToSvg(kerfCompensatedParts, options);
 }
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  5. SmartJoineryEngine — the studio-wide authoritative joinery core        */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The unified parametric joinery brain. `joint-export-core` remains the single
+ * import surface for CAD/export code: everything below (JoineryConfig, the
+ * five universal solvers, the JointPair telemetry registry and the keep-out
+ * zone API) lives in `joinery-engine.ts` and is re-exported here so the whole
+ * studio shares ONE definition of a wood-to-wood joint.
+ */
+export * from './joinery-engine';

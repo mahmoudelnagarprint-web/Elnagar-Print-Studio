@@ -27,6 +27,7 @@ import {
   type QuadLanternOverrideMode,
 } from '../../engine-2d/generators/quad-lantern';
 import { traceFileToContours } from '../../engine-2d/shape-tracer';
+import { NumberField } from './NumberField';
 
 export type QuadLanternUiState = Omit<QuadLanternOptions, 'thickness'>;
 
@@ -70,11 +71,9 @@ interface SliderProps {
 function Slider({ label, unit, value, min, max, step, onChange }: SliderProps) {
   return (
     <div>
-      <div className="flex justify-between text-[11px] mb-1">
-        <label className="text-slate-400 font-medium">{label}</label>
-        <span className="font-mono text-orange-400">
-          {value.toFixed(step < 1 ? 1 : 0)} {unit}
-        </span>
+      <div className="flex justify-between items-center gap-2 mb-1">
+        <label className="text-slate-400 font-medium text-[11px]">{label}</label>
+        <NumberField value={value} min={min} max={max} step={step} unit={unit} onChange={onChange} />
       </div>
       <input
         type="range"

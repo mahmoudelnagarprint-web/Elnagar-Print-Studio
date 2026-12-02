@@ -5,6 +5,7 @@
  */
 
 import type { Part2D } from '../engine-2d/types';
+import type { JoineryConfig } from '../engine-2d/joinery-engine';
 import { boxGenerator } from './box-generator';
 import { dividersGenerator } from './dividers-generator';
 import { lettersGenerator } from './letters-generator';
@@ -60,6 +61,13 @@ export interface GeneratorParams {
   /** 0 / undefined = derive the count from the tab width. */
   fingerCount?: number;
   clearance: number;
+  /**
+   * SmartJoineryEngine live configuration (`محرك التعشيق الذكي`).
+   * When present it is the AUTHORITATIVE source for tab distribution and fit
+   * clearance on every native generator; the legacy fingerWidth / fingerCount /
+   * clearance fields are only used when this block is absent (CLI/legacy path).
+   */
+  joinery?: Partial<JoineryConfig>;
   hasLid: boolean;
   gridRows: number;
   gridCols: number;
@@ -141,6 +149,9 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
       height: params.height,
       thickness: params.thickness,
       hasLid: params.hasLid,
+      // Live SmartJoineryEngine contract: when present it is authoritative for
+      // tab distribution / margins / gap ratio on every silhouette wall.
+      ...(params.joinery ? { joinery: params.joinery } : {}),
       // Global Joints controls drive Shape2Box tabs/slots too (manual count
       // wins; otherwise the tab width fixes the count).
       tabWidth: params.shape2box?.tabWidth ?? params.fingerWidth,
@@ -153,9 +164,14 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
       height: 280,
       ...(params.deskOrganizer ?? {}),
       thickness: params.thickness,
+      ...(params.joinery ? { joinery: params.joinery } : {}),
     }),
   'collage-frame': (params) =>
-    collageFrameGenerator({ ...(params.collageFrame ?? {}), thickness: params.thickness }),
+    collageFrameGenerator({
+      ...(params.collageFrame ?? {}),
+      thickness: params.thickness,
+      ...(params.joinery ? { joinery: params.joinery } : {}),
+    }),
   'quad-lantern': (params) =>
     quadLanternGenerator({
       ...(params.quadLantern ?? {
@@ -175,6 +191,7 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
         includeLEDOpening: true,
       }),
       thickness: params.thickness,
+      ...(params.joinery ? { joinery: params.joinery } : {}),
     }),
   'serving-tray': (params) =>
     servingTrayGenerator({
@@ -183,6 +200,7 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
       height: params.height,
       ...(params.servingTray ?? {}),
       thickness: params.thickness,
+      ...(params.joinery ? { joinery: params.joinery } : {}),
     }),
 };
 

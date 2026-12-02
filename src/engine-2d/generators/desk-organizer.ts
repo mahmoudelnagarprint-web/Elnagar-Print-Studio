@@ -44,8 +44,16 @@
  *   fixed 0 mm, plus the selected handle parts.
  */
 
-import type { Contour2D, Part2D, Point2D } from '../types';
+import type { Contour2D, JoineryConfig, JointRecord, Part2D, Point2D } from '../types';
 import { canonicalOuter, cleanPolygon } from '../joint-solver';
+import {
+  attachJointRecords,
+  buildAngledAndSlopedJoints,
+  buildWorldMatingPair,
+  partLocalToWorld,
+  planEdgeIntervals,
+  resolveJoineryConfig,
+} from '../joinery-engine';
 import { makePart, subtractRects, unionRects } from '../variant-kit';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -94,6 +102,19 @@ export interface DeskOrganizerOptions {
   drawerPreview?: number;
 
   tabWidth?: number;
+
+  /**
+   * SmartJoineryEngine configuration — the ONE studio-wide joinery contract.
+   *
+   * When supplied it drives every FIXED structural joint (base ↔ wall, back ↔
+   * wall, wall ↔ divider, wall ↔ shelf, slanted pen slats) through the engine
+   * solvers. When absent the historical hard-coded finger distribution is
+   * preserved byte-for-byte.
+   *
+   * It NEVER touches `DESK_ORGANIZER_DRAWER_CLEARANCES`: those 1.0 / 1.5 / 2.0
+   * mm values are MOVING clearances for a sliding drawer, not wood joints.
+   */
+  joinery?: Partial<JoineryConfig>;
 }
 
 /** Explicit running clearances — the ONLY non-zero clearances in the model. */
@@ -745,10 +766,12 @@ function zFacingAssembly(
 
 /** Vertical plate facing ±X. Part-local px = worldZ − z0, py = worldY − y0. */
 function xFacingAssembly(
-  xCentre: number, y0: number, y1: number, z0: number, z1: number, normalX: number
+  xCentre: number, y0: number, y1: number, z0: number, z1: number, normalX: number,
+  /** Explicit world-Z centre (defaults to the z0/z1 midpoint). */
+  zCentre: number = (z0 + z1) / 2
 ): Assembly {
   return {
-    position: [xCentre, (y0 + y1) / 2, (z0 + z1) / 2],
+    position: [xCentre, (y0 + y1) / 2, zCentre],
     rotation: [0, -Math.PI / 2, 0],
     normal: [normalX, 0, 0],
   };
@@ -970,6 +993,10 @@ export interface DeskOrganizerSolution {
   tabs: DeskOrganizerTabRecord[];
   cutouts: DeskOrganizerCutoutRecord[];
   metrics: DeskOrganizerMetrics;
+  /** The ONE resolved structural joinery contract for this generation. */
+  joinery: JoineryConfig;
+  /** True when the caller supplied an explicit `joinery` block. */
+  joineryEnabled: boolean;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1030,6 +1057,80 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
   const parts: Part2D[] = [];
   const tabs: DeskOrganizerTabRecord[] = [];
   const cutouts: DeskOrganizerCutoutRecord[] = [];
+
+  // ── THE one structural joinery contract for this generation ───────────────
+  // `clearance` is the FIXED wood-to-wood fit clearance (0). The moving drawer
+  // clearances (1.0 / 1.5 / 2.0 mm) live in DESK_ORGANIZER_DRAWER_CLEARANCES
+  // and are deliberately NOT routed through this config.
+  const joineryEnabled = options.joinery != null;
+  const joinery = resolveJoineryConfig({
+    joinery: options.joinery,
+    thickness: t,
+    fingerWidth: tabW,
+    clearance: DESK_ORGANIZER_FIXED_CLEARANCE_MM,
+  });
+  /**
+   * Structural tab cross-section width. Legacy → the validated `tabW`; with an
+   * explicit `joinery` block → the contract's `tabWidth`, clamped so a tenon can
+   * always fit the run it is cut on.
+   */
+  const fingerW = (span: number): number =>
+    joineryEnabled
+      ? clamp(joinery.tabWidth, joinery.minTabWidth, Math.max(joinery.minTabWidth, Math.min(span / 2, 24)))
+      : tabW;
+  /** The single structural width used by every multi-tenon row below. */
+  const rowWidth = fingerW(Math.min(D, W, H));
+  /**
+   * `planEdgeIntervals()` row for one edge: symmetric, obstacle aware, and
+   * guaranteed to stay inside the span. The legacy path returns the historical
+   * hard-coded fractions so the validated output is untouched.
+   */
+  const planRow = (
+    span: number,
+    legacyFractions: readonly number[],
+    obstacles: readonly { start: number; end: number; reason?: string }[] = []
+  ): { offsets: number[]; widths: number[] } => {
+    if (!joineryEnabled) {
+      return {
+        offsets: legacyFractions.map((f) => f * span),
+        widths: legacyFractions.map(() => tabW),
+      };
+    }
+    const plan = planEdgeIntervals(span, joinery, obstacles, { preserveMargin: true });
+    if (plan.tabCount === 0) {
+      return {
+        offsets: legacyFractions.map((f) => f * span),
+        widths: legacyFractions.map(() => tabW),
+      };
+    }
+    return {
+      offsets: plan.intervals.map((iv) => (iv.start + iv.end) / 2),
+      widths: plan.intervals.map((iv) => iv.end - iv.start),
+    };
+  };
+  /**
+   * Oblique joinery for the 18° pen grid: `projectedDepth = t / cos θ` is the
+   * exact slot height a tilted slat needs in a plumb wall plane, and
+   * `dihedralInset = (t/2)·cot(β/2)` is the mitre relief at the slat/divider
+   * corner. Only computed when an explicit `joinery` block is supplied.
+   */
+  const slatJoints = joineryEnabled
+    ? buildAngledAndSlopedJoints(tabW, SLANT, Math.PI / 2 - SLANT, joinery)
+    : null;
+  const slatSlotDepth = slatJoints ? slatJoints.projectedDepth : t;
+  const slatDihedralInset = slatJoints ? slatJoints.dihedralInset : 0;
+  /**
+   * Local tilt (rad from vertical) of the sloped side-wall front edge at height
+   * `y`. 0 on a plateau/tread, > 0 on a riser — the oblique notch projection.
+   */
+  const edgeTiltAt = (y: number): number => {
+    const d = 0.5;
+    const lo = clamp(y - d, 0, H);
+    const hi = clamp(y + d, 0, H);
+    if (hi - lo < 1e-9) return 0;
+    const slope = (profile.depthAtZ(hi) - profile.depthAtZ(lo)) / (hi - lo);
+    return Math.atan(Math.abs(slope));
+  };
 
   const { side: sideClear, top: topClear, back: backClear } =
     DESK_ORGANIZER_DRAWER_CLEARANCES;
@@ -1110,12 +1211,24 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
   const hostAtFace = (worldX: number): VerticalSpecLocal | null =>
     verticals.find((v) => Math.abs(v.x1 - worldX) < 0.01 || Math.abs(v.x0 - worldX) < 0.01) ?? null;
 
-  /** Bottom-tab cross-section of a vertical panel on a horizontal host plate. */
-  const verticalBottomTabs = (v: VerticalSpecLocal) =>
-    [0.13, 0.5, 0.87].map((f) => {
-      const worldZ = -D / 2 + f * D;
-      return { worldZ };
-    });
+  /** Bottom-tab row of a vertical panel on a horizontal host plate. */
+  const verticalBottomTabs = (v: VerticalSpecLocal) => {
+    // The outer walls can be cut with two decorative feet arches; a bottom
+    // tenon can never sit inside an arch (it would be a disconnected island),
+    // so those spans are passed to the planner as forbidden zones.
+    const feet = v.kind === 'outer' && opts.includeFeet;
+    const obstacles = feet
+      ? [
+          { start: 0.26 * D, end: 0.4 * D, reason: 'feet arch' },
+          { start: 0.6 * D, end: 0.74 * D, reason: 'feet arch' },
+        ]
+      : [];
+    const row = planRow(D, [0.13, 0.5, 0.87], obstacles);
+    return row.offsets.map((offset, i) => ({
+      worldZ: -D / 2 + offset,
+      width: row.widths[i],
+    }));
+  };
 
   const pushVerticalSlot = (
     host: VerticalSpecLocal, slot: VerticalSlot,
@@ -1141,7 +1254,7 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
   for (const v of verticals) {
     if (v.bottomHost !== 'deck') continue;
     verticalBottomTabs(v).forEach((b, i) => {
-      deckSlots.push({ id: `${v.id}-deck-${i}`, worldX: v.xCentre, worldZ: b.worldZ, wX: t, wZ: tabW });
+      deckSlots.push({ id: `${v.id}-deck-${i}`, worldX: v.xCentre, worldZ: b.worldZ, wX: t, wZ: b.width });
     });
   }
 
@@ -1165,8 +1278,14 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
     layout.shelfColumnSpans.forEach((col, ci) => {
       const id = `shelf-${level.index}-${ci + 1}`;
       const cw = col.x1 - col.x0;
-      const body = rectPts(0, t, cw, totalZ - t);
-      const rearTab = rectPts(cw / 2 - tabW / 2, 0, tabW, t + TAB_ROOT);
+      // DO-3 (fixed): the plate spans the CLEAR depth — from the back wall's
+      // inner face (worldZ = −D/2 + t, i.e. py = bodyDepth) to the profile front
+      // edge (py = 0) — and its rear tongue protrudes through the back wall
+      // (py = bodyDepth + t == the wall's outer face). The outline height stays
+      // exactly `bodyDepth + t` (pinned by the verifier); the tongue simply
+      // moved from the front edge to the seam it mortises into.
+      const body = rectPts(0, 0, cw, bodyDepth);
+      const rearTab = rectPts(cw / 2 - tabW / 2, bodyDepth - TAB_ROOT, tabW, t + TAB_ROOT);
 
       // Shared column divider: the two neighbours' tabs sit at different
       // depths so each occupies its own mortise (a single slab cannot host two
@@ -1226,8 +1345,10 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
     const frontZ = -D / 2 + totalZ;
     const cw = deck.x1 - deck.x0;
     const yc = deck.deckY0 + t / 2;
-    const body = rectPts(0, t, cw, totalZ - t);
-    const rearTab = rectPts(cw / 2 - tabW / 2, 0, tabW, t + TAB_ROOT);
+    // DO-3 (fixed): same seam contract as the shelves — clear-depth plate with
+    // its rear tongue through the back wall, `bodyDepth + t` outline height.
+    const body = rectPts(0, 0, cw, bodyDepth);
+    const rearTab = rectPts(cw / 2 - tabW / 2, bodyDepth - TAB_ROOT, tabW, t + TAB_ROOT);
     const tabPy = frontZ - (-D / 2 + (t + bodyDepth) / 2);
     const leftTab = rectPts(-t, tabPy - tabW / 2, t + TAB_ROOT, tabW);
     const rightTab = rectPts(cw - TAB_ROOT, tabPy - tabW / 2, t + TAB_ROOT, tabW);
@@ -1273,14 +1394,22 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
     });
 
     // Bottom tab -> base plate notch on the front edge.
-    const px = bay.x0 + w / 2 + W / 2;
+    // DO-1 (fixed): the notch lives at plate-local x = worldX (the plate is a
+    // centred sheet); `+ W/2` put every lip notch 170 mm off the sheet.
+    const px = bay.x0 + w / 2;
     baseNotches.push(rectPts(px - tabW / 2, -DESK_ORGANIZER_NOTCH_OVERCUT_MM, tabW, t + DESK_ORGANIZER_NOTCH_OVERCUT_MM));
     recordTab(`joint-lip-${bi + 1}-bottom`, `front-lip-${bi + 1}`, 'base-plate', tabW, t, {
       cx: px, cy: t / 2, w: tabW, h: t,
     }, true);
 
-    // End tabs -> notches at the neighbours' front edge.
+    // End tabs -> notches at the neighbours' front edge. The notch opens on the
+    // SLOPED side-wall edge, so its through-wall depth comes from the angled
+    // solver: `t / cos φ` at the local edge tilt φ (φ = 0 on the plateau, so the
+    // validated flat-edge geometry is unchanged).
     const lipSlotCx = profile.depthAtZ(tabY) - t / 2;
+    const lipNotchDepth = joineryEnabled
+      ? buildAngledAndSlopedJoints(tabW, edgeTiltAt(tabY), Math.PI / 2, joinery).projectedDepth
+      : t;
     for (const [face, key] of [[bay.x0, 'left'], [bay.x1, 'right']] as const) {
       const host = hostAtFace(face);
       if (!host) continue;
@@ -1288,7 +1417,7 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
         host,
         {
           id: `front-lip-${bi + 1}-${key}-slot`,
-          cx: lipSlotCx, cy: tabY, w: t, h: tabW,
+          cx: lipSlotCx, cy: tabY, w: lipNotchDepth, h: tabW,
           notch: true, notchDir: 1, notchOvercut: DESK_ORGANIZER_NOTCH_OVERCUT_MM,
         },
         { id: `joint-lip-${bi + 1}-${key}`, partId: `front-lip-${bi + 1}`, tabW: t, tabD: tabW }
@@ -1304,6 +1433,11 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
   const penShelfId = `shelf-${layout.shelfLevels.length}-1`;
   const penTop = layout.shelfLevels[layout.shelfLevels.length - 1];
   const penMode = opts.penStorageMode;
+  /** Pen-shelf local millimetres (cx = worldX − x0, cy = frontZ − worldZ). */
+  const penShelfLocal = (worldX: number, worldZ: number) => ({
+    cx: worldX - penZone.x0,
+    cy: (-D / 2 + penTop.bodyDepth + t) - worldZ,
+  });
 
   if (penMode !== 'none' && penZone && penTop.bayHeight > 2 * t) {
     const zoneX0 = penZone.x0;
@@ -1337,14 +1471,18 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
       // Bottom mortises in the top shelf.
       bottomTabs.forEach((_, i) => {
         const f = [0.22, 0.5, 0.78][i];
+        const worldX = zoneX0 + f * zoneW;
         addShelfMortise(penShelfId, {
           id: `pen-baffle-bottom-${i}`,
-          worldX: zoneX0 + f * zoneW,
+          worldX,
           worldZ: baffleZ0 + t / 2,
           wX: tabW, wZ: t,
         });
+        // The shelf is a HORIZONTAL plate: its slot centre must be expressed in
+        // that plate's own local millimetres, not in world (X, Z).
+        const local = penShelfLocal(worldX, baffleZ0 + t / 2);
         recordTab(`joint-pen-baffle-bottom-${i}`, 'pen-baffle', penShelfId, tabW, t, {
-          cx: zoneX0 + f * zoneW, cy: baffleZ0 + t / 2, w: tabW, h: t,
+          cx: local.cx, cy: local.cy, w: tabW, h: t,
         });
       });
       // End mortises on the surrounding verticals (closed holes).
@@ -1396,14 +1534,16 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
           ),
         });
         // Bottom mortise in the top shelf.
+        const botWorldZ = layout.zBackInner + divDepth / 2 + t / 2;
         addShelfMortise(penShelfId, {
           id: `pen-divider-${k + 1}-bot`,
           worldX: xd + t / 2,
-          worldZ: layout.zBackInner + divDepth / 2 + t / 2,
+          worldZ: botWorldZ,
           wX: t, wZ: tabW,
         });
+        const botLocal = penShelfLocal(xd + t / 2, botWorldZ);
         recordTab(`joint-pen-divider-${k + 1}-bot`, `pen-divider-${k + 1}`, penShelfId, t, tabW, {
-          cx: xd + t / 2, cy: layout.zBackInner + divDepth / 2 + t / 2, w: t, h: tabW,
+          cx: botLocal.cx, cy: botLocal.cy, w: t, h: tabW,
         });
       }
       // Emit the baffle now that its divider mortises are known.
@@ -1470,8 +1610,9 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
           worldZ: zBack + cupDepth / 2,
           wX: t, wZ: tabW,
         });
+        const cupBotLocal = penShelfLocal(xd + t / 2, zBack + cupDepth / 2);
         recordTab(`joint-pen-cup-divider-${k + 1}-bot`, `pen-cup-divider-${k + 1}`, penShelfId, t, tabW, {
-          cx: xd + t / 2, cy: zBack + cupDepth / 2, w: t, h: tabW,
+          cx: cupBotLocal.cx, cy: cupBotLocal.cy, w: t, h: tabW,
         });
       }
     } else if (penMode === 'slanted_grid') {
@@ -1511,8 +1652,9 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
           worldZ: layout.zBackInner + divDepth / 2,
           wX: t, wZ: tabW,
         });
+        const gridBotLocal = penShelfLocal(xd + t / 2, layout.zBackInner + divDepth / 2);
         recordTab(`joint-pen-grid-divider-${c + 1}-bot`, `pen-grid-divider-${c + 1}`, penShelfId, t, tabW, {
-          cx: xd + t / 2, cy: layout.zBackInner + divDepth / 2, w: t, h: tabW,
+          cx: gridBotLocal.cx, cy: gridBotLocal.cy, w: t, h: tabW,
         });
       }
 
@@ -1529,7 +1671,13 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
         const body = rectPts(0, 0, zoneW, La);
         const leftTab = rectPts(-t, tabLocalY, t + TAB_ROOT, tabW);
         const rightTab = rectPts(zoneW - TAB_ROOT, tabLocalY, t + TAB_ROOT, tabW);
-        const notchDepth = Math.min(La - 4, divDepth / Math.cos(SLANT) + t * 1.5);
+        // Notch depth: the divider's depth projected onto the 18° slat axis
+        // (`divDepth / cos θ`) plus the mitre relief at the slat/divider
+        // dihedral — supplied by the angled solver in joinery mode.
+        const notchDepth = Math.min(
+          La - 4,
+          divDepth / Math.cos(SLANT) + (joineryEnabled ? slatDihedralInset : t * 1.5)
+        );
 
         const notches = Array.from({ length: cols - 1 }, (_, c) => {
           const xd = zoneX0 + (zoneW * (c + 1)) / cols - t / 2;
@@ -1558,7 +1706,10 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
             host,
             {
               id: `pen-grid-slat-${k}-${key}`,
-              cx: pxSlot, cy: pySlot, w: tabW, h: t,
+              // Oblique slot projection: the 18° slat crosses the plumb wall
+              // plane as a `t / cos θ` band, so the through-slot must be that
+              // tall and rotated by the storage angle (engine angled solver).
+              cx: pxSlot, cy: pySlot, w: tabW, h: slatSlotDepth,
               angleDeg: DESK_ORGANIZER_PEN_GRID_ANGLE_DEG,
             },
             { id: `joint-pen-slat-${k}-${key}`, partId: `pen-grid-slat-${k}`, tabW, tabD: t }
@@ -1569,35 +1720,67 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
   }
 
   // ── 5. Base plate ────────────────────────────────────────────────────────
+  // Plate-local millimetres: x = worldX, y = D/2 − worldZ  (the plate is a
+  // centred W × D sheet: x ∈ [−W/2, W/2], y ∈ [0, D], y = 0 at the FRONT edge).
+  // DO-1 (fixed): every bottom-mortise below used to be authored in a
+  // worldX + W/2 / D − worldZ frame, which put half of them outside the sheet
+  // and left the other half in the wrong place.
+  /** Back-wall bottom tenon row (shared by both back-wall build passes). */
+  const backBottomRow = planRow(backWidth, [0.16, 0.38, 0.62, 0.84]);
+  /** Back-wall side-nib row measured up the wall height. */
+  const backSideRow = planRow(H, [0.22, 0.5, 0.78]);
+  /** Back-wall bottom tenons as { rect, worldX }. */
+  const backBottomTabs = () =>
+    backBottomRow.offsets.map((off, i) => {
+      const w = backBottomRow.widths[i];
+      return { rect: rectPts(off - w / 2, 0, w, t + TAB_ROOT), worldX: backX0 + off, width: w };
+    });
+  /** Back-wall side nibs (one per side) as { rect, yCentre, width }. */
+  const backSideTabs = () =>
+    [-1, 1].map((sign) => {
+      const rects: { rect: Point2D[]; yCentre: number; width: number }[] = [];
+      backSideRow.offsets.forEach((off, i) => {
+        const w = backSideRow.widths[i];
+        const yc = clamp(off, w, H - w);
+        rects.push({
+          rect: sign < 0
+            ? rectPts(-t, yc - w / 2, t + TAB_ROOT, w)
+            : rectPts(backWidth - TAB_ROOT, yc - w / 2, t + TAB_ROOT, w),
+          yCentre: yc,
+          width: w,
+        });
+      });
+      return { sign, rects };
+    });
+
   // Bottom tabs of base-mounted verticals.
   for (const v of verticals) {
     if (v.bottomHost !== 'base') continue;
     verticalBottomTabs(v).forEach((b, i) => {
       if (v.kind === 'outer') {
-        const py = D - (-D / 2 + b.worldZ) - 0;
+        // The outer wall's bottom tenon opens on the plate's left/right edge.
+        const py = D / 2 - b.worldZ;
         baseNotches.push(
           v.normalX > 0
-            ? rectPts(W - t, py - tabW / 2, t + DESK_ORGANIZER_NOTCH_OVERCUT_MM, tabW)
-            : rectPts(-DESK_ORGANIZER_NOTCH_OVERCUT_MM, py - tabW / 2, t + DESK_ORGANIZER_NOTCH_OVERCUT_MM, tabW)
+            ? rectPts(W / 2 - t, py - b.width / 2, t + DESK_ORGANIZER_NOTCH_OVERCUT_MM, b.width)
+            : rectPts(-W / 2 - DESK_ORGANIZER_NOTCH_OVERCUT_MM, py - b.width / 2, t + DESK_ORGANIZER_NOTCH_OVERCUT_MM, b.width)
         );
-        recordTab(`joint-${v.id}-bottom-${i}`, v.id, 'base-plate', t, tabW, {
-          cx: v.normalX > 0 ? W - t / 2 : t / 2, cy: py, w: t, h: tabW,
+        recordTab(`joint-${v.id}-bottom-${i}`, v.id, 'base-plate', t, b.width, {
+          cx: v.normalX > 0 ? W / 2 - t / 2 : -W / 2 + t / 2, cy: py, w: t, h: b.width,
         }, true);
       } else {
-        baseSlots.push({ id: `${v.id}-base-${i}`, worldX: v.xCentre, worldZ: b.worldZ, wX: t, wZ: tabW });
-        recordTab(`joint-${v.id}-bottom-${i}`, v.id, 'base-plate', t, tabW, {
-          cx: v.xCentre + W / 2, cy: D - b.worldZ, w: t, h: tabW,
+        baseSlots.push({ id: `${v.id}-base-${i}`, worldX: v.xCentre, worldZ: b.worldZ, wX: t, wZ: b.width });
+        recordTab(`joint-${v.id}-bottom-${i}`, v.id, 'base-plate', t, b.width, {
+          cx: v.xCentre, cy: D / 2 - b.worldZ, w: t, h: b.width,
         });
       }
     });
   }
   // Back wall bottom tabs -> rear-edge notches.
-  const backTabXs = [0.16, 0.38, 0.62, 0.84].map((f) => backX0 + f * backWidth);
-  backTabXs.forEach((worldX, i) => {
-    const px = worldX + W / 2;
-    baseNotches.push(rectPts(px - tabW / 2, D - t, tabW, t + DESK_ORGANIZER_NOTCH_OVERCUT_MM));
-    recordTab(`joint-back-wall-bottom-${i}`, 'back-wall', 'base-plate', tabW, t, {
-      cx: px, cy: D - t / 2, w: tabW, h: t,
+  backBottomTabs().forEach((b, i) => {
+    baseNotches.push(rectPts(b.worldX - b.width / 2, D - t, b.width, t + DESK_ORGANIZER_NOTCH_OVERCUT_MM));
+    recordTab(`joint-back-wall-bottom-${i}`, 'back-wall', 'base-plate', b.width, t, {
+      cx: b.worldX, cy: D - t / 2, w: b.width, h: t,
     }, true);
   });
 
@@ -1608,7 +1791,7 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
       notches: baseNotches,
       holes: baseSlots.map((s) => ({
         id: s.id,
-        pts: rectPts(s.worldX + W / 2 - s.wX / 2, D - s.worldZ - s.wZ / 2, s.wX, s.wZ),
+        pts: rectPts(s.worldX - s.wX / 2, D / 2 - s.worldZ - s.wZ / 2, s.wX, s.wZ),
       })),
       assembly: horizontalAssembly(-W / 2, W / 2, -D / 2, D / 2, t / 2, -1),
     })
@@ -1617,27 +1800,20 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
   // ── 6. Back wall ─────────────────────────────────────────────────────────
   {
     const bodyPts = rectPts(0, t, backWidth, H - t);
-    const bottomTabs = [0.16, 0.38, 0.62, 0.84].map((f) =>
-      rectPts(f * backWidth - tabW / 2, 0, tabW, t + TAB_ROOT)
-    );
+    const bottomTabs = backBottomTabs().map((b) => b.rect);
     const sideTabs: Point2D[][] = [];
-    for (const sign of [-1, 1] as const) {
-      for (const f of [0.22, 0.5, 0.78]) {
-        const yc = clamp(f * H, tabW, H - tabW);
-        sideTabs.push(
-          sign < 0
-            ? rectPts(-t, yc - tabW / 2, t + TAB_ROOT, tabW)
-            : rectPts(backWidth - TAB_ROOT, yc - tabW / 2, t + TAB_ROOT, tabW)
-        );
+    for (const { sign, rects } of backSideTabs()) {
+      for (const nib of rects) {
+        sideTabs.push(nib.rect);
         const wall = sign < 0 ? leftWall : rightWall;
         pushVerticalSlot(
           wall,
           {
-            id: `${wall.id}-back-${sign < 0 ? 'l' : 'r'}-${f}`,
-            cx: t / 2, cy: yc, w: t, h: tabW,
+            id: `${wall.id}-back-${sign < 0 ? 'l' : 'r'}-${nib.yCentre.toFixed(2)}`,
+            cx: t / 2, cy: nib.yCentre, w: t, h: nib.width,
             notch: true, notchDir: -1, notchOvercut: DESK_ORGANIZER_NOTCH_OVERCUT_MM,
           },
-          { id: `joint-back-${sign < 0 ? 'left' : 'right'}-${f}`, partId: 'back-wall', tabW: t, tabD: tabW }
+          { id: `joint-back-${sign < 0 ? 'left' : 'right'}-${nib.yCentre.toFixed(2)}`, partId: 'back-wall', tabW: t, tabD: nib.width }
         );
       }
     }
@@ -1701,27 +1877,34 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
     const body = profileOutline(profile, v.bodyY0, v.bodyY1, D, v.backX, feet);
 
     const boxBottom = v.bottomHost === 'deck' ? v.bodyY0 - t : 0;
-    const bottomTabs = [0.13, 0.5, 0.87].map((f) =>
-      rectPts(f * D - tabW / 2, boxBottom, tabW, v.bodyY0 - boxBottom + TAB_ROOT)
+    const bottomRow = verticalBottomTabs(v);
+    const bottomTabs = bottomRow.map((b, i) =>
+      rectPts(b.worldZ + D / 2 - b.width / 2, boxBottom, b.width, v.bodyY0 - boxBottom + TAB_ROOT)
     );
+    // Rear tenon row: engine-planned in joinery mode, historical fractions else.
+    const rearSpan = Math.max(rowWidth * 3, v.bodyY1 - v.bodyY0);
+    const rearRow = planRow(rearSpan, [0.22, 0.5, 0.78]);
     const rearTabs = v.kind === 'outer'
       ? []
-      : [0.22, 0.5, 0.78].map((f) => {
-          const spanY = Math.max(tabW * 3, v.bodyY1 - v.bodyY0);
+      : rearRow.offsets.map((off, i) => {
+          const w = rearRow.widths[i];
           const yc = clamp(
-            v.bodyY0 + f * spanY,
-            v.bodyY0 + tabW * 1.6,
-            Math.max(v.bodyY0 + tabW * 1.7, v.bodyY1 - tabW * 1.6)
+            v.bodyY0 + off,
+            v.bodyY0 + w * 1.6,
+            Math.max(v.bodyY0 + w * 1.7, v.bodyY1 - w * 1.6)
           );
-          return { rect: rectPts(0, yc - tabW / 2, t + TAB_ROOT, tabW), yCentre: yc };
+          return { rect: rectPts(0, yc - w / 2, t + TAB_ROOT, w), yCentre: yc, width: w };
         });
 
     // Rear tabs -> back-wall mortises.
+    // DO-2 (fixed): the back-wall mortise used to be emitted as tabW × t while
+    // the tenon is t (across X) × tabW (up Y) — a 90° swap that no tab can
+    // enter. The mortise now matches the tenon it was always meant to receive.
     rearTabs.forEach((r, i) => {
       const bx = backLocalX(v.xCentre);
-      backSlots.push({ id: `${v.id}-rear-${i}`, cx: bx, cy: r.yCentre, w: tabW, h: t });
-      recordTab(`joint-${v.id}-rear-${i}`, v.id, 'back-wall', tabW, t, {
-        cx: bx, cy: r.yCentre, w: tabW, h: t,
+      backSlots.push({ id: `${v.id}-rear-${i}`, cx: bx, cy: r.yCentre, w: t, h: r.width });
+      recordTab(`joint-${v.id}-rear-${i}`, v.id, 'back-wall', t, r.width, {
+        cx: bx, cy: r.yCentre, w: t, h: r.width,
       });
     });
 
@@ -1763,7 +1946,12 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
         id: v.id, name: v.name, nameAr: v.nameAr, thickness: t,
         body, tabs: [...bottomTabs, ...rearTabs.map((r) => r.rect)],
         notches, holes,
-        assembly: xFacingAssembly(v.xCentre, v.bodyY0, v.bodyY1, -D / 2, D / 2, v.normalX),
+        // DO-5 (fixed): `partLocalToWorld` centres a part on its BOUNDS, so the
+        // assembly Y must be the bounds centre. The panel's outline spans
+        // [boxBottom, bodyY1] (bottom tenons included); passing the BODY centre
+        // placed every vertical panel exactly t/2 (1.3 mm) off its own
+        // mortises. Upright panels are now bit-exact in 3D assembly space.
+        assembly: xFacingAssembly(v.xCentre, boxBottom, v.bodyY1, -D / 2, D / 2, v.normalX),
       })
     );
   }
@@ -1774,19 +1962,10 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
   {
     const idx = parts.findIndex((p) => p.id === 'back-wall');
     const bodyPts = rectPts(0, t, backWidth, H - t);
-    const bottomTabs = [0.16, 0.38, 0.62, 0.84].map((f) =>
-      rectPts(f * backWidth - tabW / 2, 0, tabW, t + TAB_ROOT)
-    );
+    const bottomTabs = backBottomTabs().map((b) => b.rect);
     const sideTabs: Point2D[][] = [];
-    for (const sign of [-1, 1] as const) {
-      for (const f of [0.22, 0.5, 0.78]) {
-        const yc = clamp(f * H, tabW, H - tabW);
-        sideTabs.push(
-          sign < 0
-            ? rectPts(-t, yc - tabW / 2, t + TAB_ROOT, tabW)
-            : rectPts(backWidth - TAB_ROOT, yc - tabW / 2, t + TAB_ROOT, tabW)
-        );
-      }
+    for (const { rects } of backSideTabs()) {
+      for (const nib of rects) sideTabs.push(nib.rect);
     }
     // Side notches are cut into the SIDE WALLS (they receive the back wall's
     // side nibs); the back wall itself only carries its bottom tabs.
@@ -1826,7 +2005,67 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
     })),
   };
 
-  return { options: opts, layout, parts, tabs, cutouts, metrics };
+  // ── SmartJoineryEngine telemetry ─────────────────────────────────────────
+  // One record per structural interface, on both REAL part ids, with both local
+  // centres + keep-out rects. Pure telemetry: it never changes geometry.
+  attachJointRecords(parts, buildDeskOrganizerJointRecords(parts, tabs, joinery, t));
+
+  return { options: opts, layout, parts, tabs, cutouts, metrics, joinery, joineryEnabled };
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ *  SmartJoineryEngine telemetry
+ * ───────────────────────────────────────────────────────────────────────────*/
+
+/**
+ * Turn the joint ledger into SmartJoineryEngine records.
+ *
+ * EVERY structural ledger row is registered — there are no phantom rows: DO-3
+ * (shelf / drawer-deck rear tongue) and DO-6 (drawer back panel side nibs) were
+ * repaired in the geometry, so each row now describes a real, physically
+ * mating interface.
+ *
+ * Every ledger row already names BOTH real emitted parts and the host slot in
+ * the host panel's local millimetres, so the 3D world seam point is obtained
+ * straight from the host's assembly transform and then inverse-transformed into
+ * both panels by `buildWorldMatingPair()` — the male tab centre and female slot
+ * centre are consequently two views of one number (exact world-space mating).
+ *
+ * `tabWidth` is the tab cross-section measured ALONG its edge (the larger of the
+ * two ledger dimensions) and the depth is ALWAYS the material thickness of the
+ * fixed joint. Moving drawer clearances never appear here.
+ */
+function buildDeskOrganizerJointRecords(
+  parts: Part2D[],
+  ledger: readonly DeskOrganizerTabRecord[],
+  config: JoineryConfig,
+  t: number
+): JointRecord[] {
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  const records: JointRecord[] = [];
+  for (const j of ledger) {
+    const malePart = byId.get(j.tabPartId);
+    const femalePart = byId.get(j.hostPartId);
+    if (!malePart || !femalePart) continue;
+    const world = partLocalToWorld(femalePart, [j.hostSlot.cx, j.hostSlot.cy]);
+    const width = Math.max(j.tabWidthMm, j.tabDepthMm);
+    records.push(
+      buildWorldMatingPair({
+        id: j.id,
+        type: j.hostSlot.angleDeg ? 'angled' : 'finger',
+        malePart,
+        femalePart,
+        config,
+        worldMatingPoint: world,
+        nominalWidth: width,
+        maleDepth: t,
+        femaleDepth: t,
+        maleAxis: 'x',
+        femaleAxis: j.hostSlot.w >= j.hostSlot.h ? 'x' : 'y',
+      }).record
+    );
+  }
+  return records;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1862,7 +2101,14 @@ function buildDrawer(
   const botZ1 = bz1 - t;
   const botW = botX1 - botX0;
   const botD = botZ1 - botZ0;
-  const sideLen = Dd - 2 * t;
+  // DO-6 (fixed): the side panels run the FULL box depth from the rear face
+  // (worldZ = bz0) to the front panel's rear face (bz1 − t), so the back panel
+  // (worldZ ∈ [bz0, bz0 + t]) now nests BETWEEN them and its side nibs land in
+  // the side panels' rear notches — one physical interface instead of two
+  // surfaces one material thickness apart. The box's outer footprint is
+  // unchanged, so the drawer's 1.0 / 1.5 / 2.0 mm running clearances are not
+  // affected.
+  const sideLen = Dd - t;
 
   // ── Bottom plate (between the side walls, front/back panels inside it) ───
   {
@@ -2025,8 +2271,9 @@ function buildDrawer(
   for (const side of ['left', 'right'] as const) {
     const x0 = side === 'left' ? bx0 : bx1 - t;
     const body = rectPts(0, 0, sideLen, Hd);
-    // Bottom mortise for the bottom plate's side tab (py = t/2).
-    const botSlot = rectPts(sideLen / 2 - tabW / 2, t / 2 - t / 2, tabW, t);
+    // Bottom mortise for the bottom plate's side tab, at the bottom plate's
+    // mid-depth (drawing px = Dd/2  ↔  worldZ = bz0 + Dd/2).
+    const botSlot = rectPts(Dd / 2 - tabW / 2, t / 2 - t / 2, tabW, t);
     // Front tab (+Z) into the front panel; rear notch for the back panel's nib.
     const frontTab = rectPts(sideLen - TAB_ROOT, frontTabY - tabW / 2, t + TAB_ROOT, tabW);
     const rearNotch = rectPts(-DESK_ORGANIZER_NOTCH_OVERCUT_MM, frontTabY - tabW / 2, t + TAB_ROOT + DESK_ORGANIZER_NOTCH_OVERCUT_MM, tabW);
@@ -2040,7 +2287,15 @@ function buildDrawer(
         tabs: [frontTab],
         notches: [rearNotch],
         holes: [{ id: `${pfx}-${side}-bottom-slot`, pts: botSlot }],
-        assembly: xFacingAssembly(x0 + t / 2, by0, by0 + Hd, bz0 + t, bz1 - t, side === 'left' ? -1 : 1),
+        // DO-5 (fixed): `partLocalToWorld` centres a part on its BOUNDS, so the
+        // assembly Z centre must be the bounds centre. The outline runs
+        // [0, sideLen + t] (front tenon protruding), hence
+        // centre = (sideLen + t)/2, and px = 0 must map to worldZ = bz0 (the
+        // box's rear face) — the exact local↔world map is `worldZ = px + bz0`.
+        assembly: xFacingAssembly(
+          x0 + t / 2, by0, by0 + Hd, bz0, bz1 - t, side === 'left' ? -1 : 1,
+          (sideLen + t) / 2 + bz0
+        ),
       })
     );
   }
@@ -2062,9 +2317,10 @@ function buildDrawer(
   // Ledger entries for the drawer's own fixed joints.
   // Bottom plate tabs: side tabs enter the side walls (cross-section tabW along
   // Z × t along Y), front/back tabs enter the front/back panels (tabW along X
-  // × t along Y).
-  recordTab(`${pfx}-bottom-left`, `${pfx}-bottom`, `${pfx}-side-left`, tabW, t, { cx: botD / 2, cy: t / 2, w: tabW, h: t });
-  recordTab(`${pfx}-bottom-right`, `${pfx}-bottom`, `${pfx}-side-right`, tabW, t, { cx: botD / 2, cy: t / 2, w: tabW, h: t });
+  // × t along Y). The side mortises sit at the bottom plate's mid-depth, i.e.
+  // at drawing px = Dd/2 of the side panel (DO-6 fix).
+  recordTab(`${pfx}-bottom-left`, `${pfx}-bottom`, `${pfx}-side-left`, tabW, t, { cx: Dd / 2, cy: t / 2, w: tabW, h: t });
+  recordTab(`${pfx}-bottom-right`, `${pfx}-bottom`, `${pfx}-side-right`, tabW, t, { cx: Dd / 2, cy: t / 2, w: tabW, h: t });
   recordTab(`${pfx}-bottom-front`, `${pfx}-bottom`, `${pfx}-front`, tabW, t, { cx: Wd / 2, cy: t / 2, w: tabW, h: t });
   recordTab(`${pfx}-bottom-rear`, `${pfx}-bottom`, `${pfx}-back`, tabW, t, { cx: botW / 2, cy: t / 2, w: tabW, h: t });
   // Side-wall front tabs protrude +Z into the front panel (t along X × tabW along Y).

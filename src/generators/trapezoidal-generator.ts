@@ -28,6 +28,7 @@ import {
 } from '../engine-2d/joint-solver';
 import { subtractPolys } from '../engine-2d/variant-kit';
 import { fingerWallCuts } from '../engine-2d/joint-export-core';
+import { resolveJoineryConfig } from '../engine-2d/joinery-engine';
 
 type Span = { start: number; end: number };
 
@@ -97,18 +98,28 @@ export function trapezoidalGenerator(params: GeneratorParams): Part2D[] {
   const alpha = Math.atan2(dH, D);
 
   const xs = FingerJointSolver.calculateFingerSpans({
-    edgeLength: W, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: W, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const ys = FingerJointSolver.calculateFingerSpans({
-    edgeLength: D, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: D, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const zsF = FingerJointSolver.calculateFingerSpans({
-    edgeLength: Hf, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: Hf, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const zsB = FingerJointSolver.calculateFingerSpans({
-    edgeLength: Hb, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: Hb, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
-  const c = Math.max(0, clearance);
+  // Live SmartJoineryEngine configuration: the resolved clearance drives every
+  // slot/seam widening below; without `joinery` the legacy parameter is used
+  // byte-identically.
+  const config = params.joinery
+    ? resolveJoineryConfig({ joinery: params.joinery, thickness: t, fingerWidth, fingerCount, clearance })
+    : null;
+  const c = config ? config.clearance : Math.max(0, clearance);
 
   const parts: Part2D[] = [];
 

@@ -39,6 +39,20 @@ export interface SavedProject {
   notes?: string;
 }
 
+/**
+ * One durable workshop preference (favourites order, custom names…). Stored in
+ * IndexedDB as a mirror of the matching `localStorage` key so preferences
+ * survive a localStorage wipe, a cache clear, or a dev-server host switch
+ * (`localhost` vs `127.0.0.1` are different origins — and therefore different
+ * localStorage stores — while pointing at the same IndexedDB-capable app).
+ */
+export interface StoredPref {
+  /** The localStorage key this row mirrors (e.g. `elnagar_studio_favorites_v1`). */
+  key: string;
+  value: unknown;
+  updatedAt: number;
+}
+
 interface ElnagarDB extends DBSchema {
   projects: {
     key: string;
@@ -48,10 +62,15 @@ interface ElnagarDB extends DBSchema {
       'by-type': string;
     };
   };
+  prefs: {
+    key: string;
+    value: StoredPref;
+  };
 }
 
 const DB_NAME = 'elnagar-print-studio-db';
-const DB_VERSION = 1;
+/** v2 adds the `prefs` mirror store; v1 databases upgrade in place. */
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<ElnagarDB>> | null = null;
 
@@ -63,6 +82,9 @@ function getDb(): Promise<IDBPDatabase<ElnagarDB>> {
           const store = db.createObjectStore('projects', { keyPath: 'id' });
           store.createIndex('by-date', 'updatedAt');
           store.createIndex('by-type', 'generatorType');
+        }
+        if (!db.objectStoreNames.contains('prefs')) {
+          db.createObjectStore('prefs', { keyPath: 'key' });
         }
       }
     });
@@ -113,5 +135,56 @@ export class ProjectStorage {
   public static async clearAll(): Promise<void> {
     const db = await getDb();
     await db.clear('projects');
+  }
+}
+
+/**
+ * Generic workshop-preference mirror on top of IndexedDB.
+ *
+ * Every method swallows storage errors: a browser with IndexedDB disabled (or a
+ * private window) must still run the app — the `localStorage` copy simply stays
+ * authoritative. Nothing here is ever destructive: only the exact key it is
+ * given is written or removed.
+ */
+export class PrefsStorage {
+  /** Read one mirrored preference, or `undefined` when absent / unavailable. */
+  public static async get<T>(key: string): Promise<T | undefined> {
+    try {
+      const db = await getDb();
+      const row = await db.get('prefs', key);
+      return row ? (row.value as T) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Write (or overwrite) one mirrored preference. */
+  public static async set(key: string, value: unknown): Promise<void> {
+    try {
+      const db = await getDb();
+      await db.put('prefs', { key, value, updatedAt: Date.now() });
+    } catch {
+      /* IndexedDB unavailable — the localStorage copy stays authoritative. */
+    }
+  }
+
+  /** Delete one mirrored preference (never touches other keys). */
+  public static async remove(key: string): Promise<void> {
+    try {
+      const db = await getDb();
+      await db.delete('prefs', key);
+    } catch {
+      /* IndexedDB unavailable — nothing to do. */
+    }
+  }
+
+  /** Every mirrored preference, newest write last. */
+  public static async getAll(): Promise<StoredPref[]> {
+    try {
+      const db = await getDb();
+      return await db.getAll('prefs');
+    } catch {
+      return [];
+    }
   }
 }

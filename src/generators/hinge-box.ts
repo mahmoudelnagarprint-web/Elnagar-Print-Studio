@@ -42,6 +42,7 @@ import {
 import { subtractPolys } from '../engine-2d/variant-kit';
 import { circleHole, circlePoints, makePart } from '../engine-2d/variant-kit';
 import { fingerWallCuts } from '../engine-2d/joint-export-core';
+import { resolveJoineryConfig } from '../engine-2d/joinery-engine';
 
 export type HingeStyle = 'eye' | 'finger';
 
@@ -57,7 +58,13 @@ export function buildHingeBox(params: GeneratorParams, style: HingeStyle): Part2
     throw new Error(`Hinge box dimensions must be large enough for a ${t} mm hinge.`);
   }
 
-  const c = Math.max(0, clearance);
+  // Live SmartJoineryEngine configuration: the resolved clearance drives every
+  // slot/seam widening below; without `joinery` the legacy parameter is used
+  // byte-identically.
+  const config = params.joinery
+    ? resolveJoineryConfig({ joinery: params.joinery, thickness: t, fingerWidth, fingerCount, clearance })
+    : null;
+  const c = config ? config.clearance : Math.max(0, clearance);
   const axle = 2.5 * t;
   const rPin = axle / 2 - c / 2;      // pin radius
   const rBore = axle / 2 + c / 2;     // 1.25t: clevis + bearing bores
@@ -75,13 +82,16 @@ export function buildHingeBox(params: GeneratorParams, style: HingeStyle): Part2
   const mortiseHalfW = t / 2 + c / 2;       // tab is t thick along X
 
   const xs = FingerJointSolver.calculateFingerSpans({
-    edgeLength: W, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: W, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const ys = FingerJointSolver.calculateFingerSpans({
-    edgeLength: D, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: D, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const zs = FingerJointSolver.calculateFingerSpans({
-    edgeLength: H, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: H, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
 
   const buildPlate = (): Point2D[] => {

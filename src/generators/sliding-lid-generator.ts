@@ -23,6 +23,7 @@ import {
 import { subtractPolys } from '../engine-2d/variant-kit';
 import { circleHole } from '../engine-2d/variant-kit';
 import { fingerWallCuts } from '../engine-2d/joint-export-core';
+import { resolveJoineryConfig } from '../engine-2d/joinery-engine';
 
 interface Spans {
   start: number;
@@ -36,20 +37,29 @@ export function slidingLidGenerator(params: GeneratorParams): Part2D[] {
     throw new Error('Sliding lid box dimensions must exceed four times the material thickness.');
   }
 
-  const c = Math.max(0, clearance);
+  // Live SmartJoineryEngine configuration: the resolved clearance drives every
+  // slot/seam widening below; without `joinery` the legacy parameter is used
+  // byte-identically.
+  const config = params.joinery
+    ? resolveJoineryConfig({ joinery: params.joinery, thickness: t, fingerWidth, fingerCount, clearance })
+    : null;
+  const c = config ? config.clearance : Math.max(0, clearance);
   const grooveDepth = t + 2 * c; // vertical depth of the lid channel
   const ext = 2 * t;             // lid grip overhang each side
   const lidL = W + 2 * ext;      // lid size along the slide direction
   const lidD = D - t;            // lid size across, edges centred in the grooves
 
   const xs = FingerJointSolver.calculateFingerSpans({
-    edgeLength: W, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: W, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const ys = FingerJointSolver.calculateFingerSpans({
-    edgeLength: D, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: D, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const zs = FingerJointSolver.calculateFingerSpans({
-    edgeLength: H, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: H, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
 
   const buildPlate = (): Point2D[] => {

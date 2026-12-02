@@ -276,6 +276,30 @@ function DeskOrganizerThumb() {
   );
 }
 
+function CollageFrameThumb() {
+  return (
+    <Frame>
+      <g stroke={ORANGE} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" fill={FILL_PANEL}>
+        {/* outer tableau frame */}
+        <rect x="14" y="14" width="92" height="62" rx="3" />
+        {/* inner photo grid — 6 frames in 3×2 */}
+        <rect x="20" y="21" width="24" height="18" rx="1.5" stroke={SLATE} strokeWidth="1.2" />
+        <rect x="48" y="21" width="24" height="18" rx="1.5" stroke={SLATE} strokeWidth="1.2" />
+        <rect x="76" y="21" width="24" height="18" rx="1.5" stroke={SLATE} strokeWidth="1.2" />
+        <rect x="20" y="43" width="24" height="18" rx="1.5" stroke={SLATE} strokeWidth="1.2" />
+        <rect x="48" y="43" width="24" height="18" rx="1.5" stroke={SLATE} strokeWidth="1.2" />
+        <rect x="76" y="43" width="24" height="18" rx="1.5" stroke={SLATE} strokeWidth="1.2" />
+        {/* central wordmark strip */}
+        <path d="M30 64 H90" stroke={AMBER} strokeWidth="1.6" />
+        <path d="M34 64 h4 m6 0 h4 m6 0 h4 m6 0 h4 m6 0 h4 m6 0 h4" fill="none" stroke={AMBER} strokeWidth="1.4" />
+        {/* mounting hint — keyholes top corners */}
+        <circle cx="19" cy="19" r="2" fill={AMBER} stroke="none" />
+        <circle cx="101" cy="19" r="2" fill={AMBER} stroke="none" />
+      </g>
+    </Frame>
+  );
+}
+
 const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   box: BoxThumb,
   dividers: DividersThumb,
@@ -292,6 +316,7 @@ const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   'quad-lantern': QuadLanternThumb,
   'serving-tray': ServingTrayThumb,
   'desk-organizer': DeskOrganizerThumb,
+  'collage-frame': CollageFrameThumb,
 };
 
 export function NativeThumb({ type }: { type: GeneratorType }) {

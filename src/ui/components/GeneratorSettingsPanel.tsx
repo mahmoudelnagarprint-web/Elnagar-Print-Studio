@@ -34,6 +34,7 @@ import {
 } from '../i18n/boxes-params-ar';
 import { translations, type Language } from '../layout/i18n';
 import type { EngineGeneratorSession } from '../hooks/useEngineGeneratorSession';
+import { NumberField } from './NumberField';
 
 // ─── Props ───────────────────────────────────────────────────────────────────
 
@@ -409,14 +410,12 @@ function ParamControl({ param, value, onChange, lang }: ParamControlProps) {
             onChange={(e) => onChange(e.target.value)}
             className="flex-1 h-1.5 bg-[#232c3b] rounded-lg appearance-none cursor-pointer accent-orange-500"
           />
-          <input
-            type="number"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-14 px-1 py-0.5 bg-[#0d1117] border border-[#21262d] rounded text-[9px] text-slate-200 text-center font-mono focus:outline-none focus:border-orange-500"
-            step={step}
+          <NumberField
+            value={numValue}
             min={min}
             max={max}
+            step={step}
+            onChange={(v) => onChange(String(v))}
           />
         </div>
       ) : (

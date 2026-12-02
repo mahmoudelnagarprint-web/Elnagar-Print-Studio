@@ -32,7 +32,7 @@
  * World up is Y. Azimuth of side k is φk = 2πk/N with outward (sin φk, 0, cos φk).
  */
 
-import type { Contour2D, Part2D, Point2D } from '../types';
+import type { Contour2D, JointRecord, Part2D, Point2D } from '../types';
 import {
   arcPoints,
   boundsOf,
@@ -41,6 +41,16 @@ import {
   makePart,
   unionRects,
 } from '../variant-kit';
+import {
+  attachJointRecords,
+  buildAngledAndSlopedJoints,
+  buildPairedTabAndMortise,
+  buildWorldMatingPair,
+  planEdgeIntervals,
+  resolveJoineryConfig,
+  slotWidthFor,
+} from '../joinery-engine';
+import type { AngledJointResult, JoineryConfig, JointType } from '../joinery-engine';
 
 export type QuadLanternCutoutStyle = 'classic_ramadan' | 'windows' | 'plain';
 export type QuadLanternCrownStyle = 'ogee' | 'straight';
@@ -92,8 +102,14 @@ export interface QuadLanternOptions {
   customBasePlate?: QuadLanternCustomOverride | null;
   /** Material thickness in mm (default 2.6). */
   thickness: number;
-  /** Mortise/tab width along the panel (default 10 mm). */
+  /** Mortise/tab width along the panel (default 10 mm) — legacy target. */
   tabWidth?: number;
+  /**
+   * Live SmartJoineryEngine configuration (`محرك التعشيق الذكي`). When present
+   * it is the AUTHORITATIVE source for the tenon width: `tabWidth` above is then
+   * only forwarded as the engine's legacy `fingerWidth` adapter input.
+   */
+  joinery?: Partial<JoineryConfig>;
 }
 
 type V3 = [number, number, number];
@@ -625,10 +641,55 @@ export interface QuadLanternTier {
   hwTop: number;
 }
 
+export type QuadLanternTierName = 'skirt' | 'body' | 'dome';
+
+/**
+ * Engine-proven angled / sloped joinery math for one tapered tier.
+ *
+ * `buildAngledAndSlopedJoints` solves exactly the two closed forms this
+ * generator has always used:
+ *   dihedralInset  = (t/2) · cot(β/2)     → the corner (butt-seam) inset
+ *   projectedDepth = t / cos θ            → the oblique through-wall projection
+ * Both numbers are kept side by side so a probe (or the live inspector) can
+ * prove the engine and the validated geometry agree; the default path always
+ * emits the historical closed-form value so the cut files stay byte-identical.
+ */
+export interface QuadLanternTierAngled {
+  /** Wall tilt from vertical (rad). 0 = plumb tier. */
+  tilt: number;
+  /** True dihedral angle between two neighbouring wall panels (rad). */
+  dihedral: number;
+  /** Raw `buildAngledAndSlopedJoints` result (thickness pinned to the tier's t). */
+  engine: AngledJointResult;
+  /** Engine `dihedralInset` = (t/2)·cot(β/2). */
+  dihedralInset: number;
+  /** Closed-form (t/2)·cot(β/2) — the byte-identical legacy value. */
+  closedFormInset: number;
+  /** |engine − closed form| in mm (bounded by the engine's 1e-6 rounding). */
+  agreementMm: number;
+  /** Engine `projectedDepth` = t / cos θ. */
+  projectedDepth: number;
+  /** Engine `miterInset` = t·tan(θ/2) + dihedralInset. */
+  miterInset: number;
+  /**
+   * true → the engine values drive the emitted geometry. Requires a supplied
+   * `joinery` block AND engine/closed-form agreement to 1 µm: for n ≥ 8 the
+   * engine clamps the dihedral to 0.85π as a solver safety limit, and that
+   * clamp is not a physical model change, so the validated closed form wins.
+   */
+  usesEngine: boolean;
+}
+
 export interface QuadLanternModel {
   n: number;
   t: number;
   tabWidth: number;
+  /** Resolved studio-wide joinery configuration used for this lantern. */
+  joinery: JoineryConfig;
+  /** Female through-slot width = nominal tenon + fit clearance (mm). */
+  slotWidth: number;
+  /** true → the geometric safety clamp reduced the engine-planned tenon width. */
+  tabWidthClamped: boolean;
   H: number;
   rBase: number;
   rWaist: number;
@@ -655,6 +716,14 @@ export interface QuadLanternModel {
   skirtMortiseApothem: number;
   domeMortiseApothem: number;
   cornerInset: (tier: QuadLanternTier) => number;
+  /** Engine-proven angled/sloped math per tapered tier (see QuadLanternTierAngled). */
+  angled: Record<QuadLanternTierName, QuadLanternTierAngled>;
+  /**
+   * Wall mid-surface apothem at a *world* height, following the tier's linear
+   * taper (extrapolated past the panel edges — used to locate the exact 3D
+   * mating point of every plate ↔ wall joint).
+   */
+  tierMidApothem: (tier: QuadLanternTierName, worldY: number) => number;
   ringOuterR: number;
   ringInnerR: number;
   ringStrap: number;
@@ -702,6 +771,15 @@ export function solveQuadLantern(options: QuadLanternOptions): QuadLanternModel 
   const rDomeTop = clamp(Number(options.domeTopDiameter) || 54, 20, 600) / 2;
   const crownStyle = options.crownStyle ?? 'ogee';
 
+  // ── ONE studio-wide joinery configuration ──────────────────────────────────
+  // The legacy `tabWidth` option is only the engine's `fingerWidth` adapter
+  // input; when `options.joinery` is present the engine config is authoritative.
+  const config = resolveJoineryConfig({
+    joinery: options.joinery,
+    thickness: t,
+    fingerWidth: Number(options.tabWidth) || 10,
+  });
+
   // Tier height ratios (advanced section) — always normalised to 100 %.
   let sr = clamp(Number(options.skirtRatio ?? 0.22), 0.08, 0.5);
   let br = clamp(Number(options.bodyRatio ?? 0.52), 0.2, 0.7);
@@ -744,11 +822,55 @@ export function solveQuadLantern(options: QuadLanternOptions): QuadLanternModel 
 
   const dome = makeTier(Hdome, rDomeBase, rDomeTop, t, n);
 
-  const tabWidth = clamp(
-    Number(options.tabWidth) || 10,
-    3,
-    Math.max(4, Math.min(26, 0.24 * Math.min(rBase, rWaist, rCrown, rDomeTop) * 2))
-  );
+  // ── Engine-proven angled / sloped joinery math ─────────────────────────────
+  // `buildAngledAndSlopedJoints` is the authority for the two formulas this
+  // generator has always hand-rolled: the dihedral corner inset
+  // `(t/2)·cot(β/2)` and the oblique through-wall projection `t / cos θ`.
+  const dihedralOf = (tier: QuadLanternTier): number => {
+    const dot = tier.cosTheta * tier.cosTheta * Math.cos(TAU / n) + tier.sinTheta * tier.sinTheta;
+    return Math.acos(clamp(-dot, -1, 1));
+  };
+  const tierAngled = (tier: QuadLanternTier): QuadLanternTierAngled => {
+    const dihedral = dihedralOf(tier);
+    const tilt = Math.atan2(Math.abs(tier.sinTheta), tier.cosTheta);
+    const span = Math.max(1e-6, 2 * Math.min(tier.hwBottom, tier.hwTop));
+    const engine = buildAngledAndSlopedJoints(span, tilt, dihedral, {
+      ...config,
+      // The panel's own material thickness is authoritative for the mitre math.
+      thickness: t,
+    });
+    const closedFormInset = (t / 2) * (Math.cos(dihedral / 2) / Math.sin(dihedral / 2));
+    return {
+      tilt,
+      dihedral,
+      engine,
+      dihedralInset: engine.dihedralInset,
+      closedFormInset,
+      agreementMm: Math.abs(engine.dihedralInset - closedFormInset),
+      projectedDepth: engine.projectedDepth,
+      miterInset: engine.miterInset,
+      usesEngine: !!options.joinery && Math.abs(engine.dihedralInset - closedFormInset) <= 1e-6,
+    };
+  };
+  const angled: Record<QuadLanternTierName, QuadLanternTierAngled> = {
+    skirt: tierAngled(skirt),
+    body: tierAngled(body),
+    dome: tierAngled(dome),
+  };
+  const angledOf = (tier: QuadLanternTier): QuadLanternTierAngled =>
+    tier === skirt ? angled.skirt : tier === body ? angled.body : tier === dome ? angled.dome : tierAngled(tier);
+
+  /**
+   * Slant projection of a vertical distance for a tilted tier.
+   * Engine path: `across · projectedDepth / t` == `across / cos θ`.
+   * Legacy path: the exact historical `across / cosTheta` expression (the
+   * engine value is rounded to 1 µm, so mixing it in would perturb the
+   * byte-identical cut files).
+   */
+  const projectAlongPanel = (tier: QuadLanternTier, across: number): number => {
+    const a = angledOf(tier);
+    return a.usesEngine ? (across * a.projectedDepth) / t : across / tier.cosTheta;
+  };
 
   // ── Vertical levels ────────────────────────────────────────────────────────
   // Bottom plate sits above the scalloped feet, inside the skirt's taper.
@@ -766,7 +888,11 @@ export function solveQuadLantern(options: QuadLanternOptions): QuadLanternModel 
   // Waist plate level: high enough above the skirt's top edge for the body's
   // lower slot, and high enough that the skirt tenon's mortise fits the plate.
   const slotInsetBody = t / 2 + 2.5 * body.cosTheta;
-  const mortiseHalfSkirt = (t / 2) * (1 / skirt.cosTheta + Math.abs(skirt.tanTheta));
+  // Radial half-length of the plate mortise: the through-wall projection of a
+  // half thickness plus the mitre drift of the sloped wall over that half.
+  const mortiseHalfSkirt = angled.skirt.usesEngine
+    ? angled.skirt.projectedDepth / 2 + (t / 2) * Math.abs(skirt.tanTheta)
+    : (t / 2) * (1 / skirt.cosTheta + Math.abs(skirt.tanTheta));
   const needW =
     (rSkirtTop +
       (t / 2) * Math.abs(skirt.tanTheta) -
@@ -797,25 +923,65 @@ export function solveQuadLantern(options: QuadLanternOptions): QuadLanternModel 
   const rPlateCrown = bodyOuterAt(zCrownPlate) - t / body.cosTheta;
   const rCap = domeOuterAt(zCap) - t / dome.cosTheta;
 
+  // ── Effective tenon width from the ONE joinery engine ─────────────────────
+  // The engine plans a symmetric tab layout on the TIGHTEST structural edge of
+  // the lantern (the narrowest panel edge or plate edge a tenon/slot sits on),
+  // and the historical geometric clamp stays as the manufacturing safety net.
+  const maxProportion = Math.max(
+    4,
+    Math.min(26, 0.24 * Math.min(rBase, rWaist, rCrown, rDomeTop) * 2)
+  );
+  const edgeSpans = [
+    2 * skirt.hwBottom,
+    2 * skirt.hwTop,
+    2 * body.hwBottom,
+    2 * body.hwTop,
+    2 * dome.hwBottom,
+    2 * dome.hwTop,
+    ...(edgeN > 0
+      ? [rPlateBottom, rPlateWaist, rPlateCrown, rCap].map((apothem) => 2 * apothem * edgeN)
+      : []),
+  ].filter((span) => Number.isFinite(span) && span > 0);
+  const tightestEdgeSpan = edgeSpans.length > 0 ? Math.min(...edgeSpans) : 0;
+  const edgePlan = planEdgeIntervals(tightestEdgeSpan, config);
+  const plannedTabWidth = edgePlan.tabWidth > 0 ? edgePlan.tabWidth : config.tabWidth;
+  const engineTabWidth = clamp(plannedTabWidth, 3, maxProportion);
+  const legacyTabWidth = clamp(Number(options.tabWidth) || 10, 3, maxProportion);
+  // Byte-identical guarantee: with no `joinery` block the engine width is only
+  // adopted when it agrees with the validated legacy clamp (it does for every
+  // practical lantern; sub-3 mm edges are the only divergence).
+  const tabWidth =
+    options.joinery || Math.abs(engineTabWidth - legacyTabWidth) <= 1e-9
+      ? engineTabWidth
+      : legacyTabWidth;
+  /** Female through-slot width: nominal tenon + engine fit clearance (mm). */
+  const slotWidth = slotWidthFor(tabWidth, config);
+  /** true → the geometric safety clamp reduced the engine-planned width. */
+  const tabWidthClamped =
+    !!options.joinery && Math.abs(tabWidth - plannedTabWidth) > 1e-9;
+
   // Radial position of each inner mortise ring (= tenon mid-surface apothem).
   const skirtMortiseApothem =
     skirtOuterAt(Math.min(zWaistPlate, Hskirt)) -
     (zWaistPlate > Hskirt ? (zWaistPlate - Hskirt) * Math.abs(skirt.tanTheta) : 0) -
     t / (2 * skirt.cosTheta);
   const domeMortiseApothem = domeOuterAt(zCrownPlate) - t / (2 * dome.cosTheta);
-  const mortiseHalfDome = (t / 2) * (1 / dome.cosTheta + Math.abs(dome.tanTheta));
+  const mortiseHalfDome = angled.dome.usesEngine
+    ? angled.dome.projectedDepth / 2 + (t / 2) * Math.abs(dome.tanTheta)
+    : (t / 2) * (1 / dome.cosTheta + Math.abs(dome.tanTheta));
 
-  // Protruding tenons.
-  const skirtTenonLen = (zWaistPlate + t / 2 + 1.5 - Hskirt) / skirt.cosTheta;
-  const domeTenonLen = (t / 2 + 1.5 + t / 2) / dome.cosTheta;
+  // Protruding tenons — true oblique projections of a vertical distance.
+  const skirtTenonLen = projectAlongPanel(skirt, zWaistPlate + t / 2 + 1.5 - Hskirt);
+  const domeTenonLen = projectAlongPanel(dome, t / 2 + 1.5 + t / 2);
 
   // Corner relief: each panel's side edges are inset so neighbouring walls
   // never collide at the lateral edges (butt seam, locked by the plates).
+  // The inset IS the engine's `dihedralInset` — `buildAngledAndSlopedJoints`
+  // solves the same (t/2)·cot(β/2); the closed form is emitted on the default
+  // path so the cut files stay byte-identical.
   const cornerInset = (tier: QuadLanternTier): number => {
-    const dot =
-      tier.cosTheta * tier.cosTheta * Math.cos(TAU / n) + tier.sinTheta * tier.sinTheta;
-    const betaInt = Math.acos(clamp(-dot, -1, 1));
-    return (t / 2) * (Math.cos(betaInt / 2) / Math.sin(betaInt / 2));
+    const a = angledOf(tier);
+    return a.usesEngine ? a.dihedralInset : a.closedFormInset;
   };
 
   // Horseshoe hanging ring.
@@ -856,6 +1022,15 @@ export function solveQuadLantern(options: QuadLanternOptions): QuadLanternModel 
     skirtMortiseApothem,
     domeMortiseApothem,
     cornerInset,
+    joinery: config,
+    slotWidth,
+    tabWidthClamped,
+    angled,
+    tierMidApothem: (tier, worldY) => {
+      if (tier === 'skirt') return skirtOuterAt(worldY) - t / (2 * skirt.cosTheta);
+      if (tier === 'body') return bodyOuterAt(worldY) - t / (2 * body.cosTheta);
+      return domeOuterAt(worldY) - t / (2 * dome.cosTheta);
+    },
     ringOuterR,
     ringInnerR,
     ringStrap,
@@ -871,6 +1046,9 @@ export function solveQuadLantern(options: QuadLanternOptions): QuadLanternModel 
 export function quadLanternGenerator(options: QuadLanternOptions): Part2D[] {
   const m = solveQuadLantern(options);
   const { n, t, tabWidth } = m;
+  /** Female through-slots open by the engine fit clearance (0 by default). */
+  const slotWidth = m.slotWidth;
+  const config = m.joinery;
   const style = options.cutoutStyle ?? 'classic_ramadan';
   const crownStyle = options.crownStyle ?? 'ogee';
   const includeRing = options.includeHangingRing !== false;
@@ -938,7 +1116,7 @@ export function quadLanternGenerator(options: QuadLanternOptions): Part2D[] {
         holes.push(
           holeFromPolygon(
             `${id}-mortise-${k}`,
-            rotatedRect(centre, dir, mortiseHalfLen * 2, tabWidth)
+            rotatedRect(centre, dir, mortiseHalfLen * 2, slotWidth)
           )
         );
       }
@@ -1106,7 +1284,7 @@ export function quadLanternGenerator(options: QuadLanternOptions): Part2D[] {
 
   for (let k = 0; k < n; k++) {
     const holes: Contour2D[] = [];
-    holes.push(slotHole(`ql-skirt-${k + 1}-slot-base`, 0, skirtSlotY, tabWidth, skirtSlotH));
+    holes.push(slotHole(`ql-skirt-${k + 1}-slot-base`, 0, skirtSlotY, slotWidth, skirtSlotH));
 
     const custom = options.customBaseSkirt ?? null;
     if (custom && custom.mode === 'inner') {
@@ -1176,8 +1354,8 @@ export function quadLanternGenerator(options: QuadLanternOptions): Part2D[] {
 
   for (let k = 0; k < n; k++) {
     const holes: Contour2D[] = [];
-    holes.push(slotHole(`ql-body-${k + 1}-slot-lower`, 0, bodyLowY, tabWidth, bodySlotH));
-    holes.push(slotHole(`ql-body-${k + 1}-slot-upper`, 0, bodyUpY, tabWidth, bodySlotH));
+    holes.push(slotHole(`ql-body-${k + 1}-slot-lower`, 0, bodyLowY, slotWidth, bodySlotH));
+    holes.push(slotHole(`ql-body-${k + 1}-slot-upper`, 0, bodyUpY, slotWidth, bodySlotH));
 
     const custom = options.customMainBody ?? null;
     if (custom && custom.mode === 'inner') {
@@ -1251,7 +1429,7 @@ export function quadLanternGenerator(options: QuadLanternOptions): Part2D[] {
 
   for (let k = 0; k < n; k++) {
     const holes: Contour2D[] = [];
-    holes.push(slotHole(`ql-dome-${k + 1}-slot-cap`, 0, domeSlotY, tabWidth, domeSlotH));
+    holes.push(slotHole(`ql-dome-${k + 1}-slot-cap`, 0, domeSlotY, slotWidth, domeSlotH));
 
     if (style !== 'plain') {
       const winH = Math.min(0.5 * domeWinSpan, 0.42 * dome.slant);
@@ -1349,7 +1527,13 @@ export function quadLanternGenerator(options: QuadLanternOptions): Part2D[] {
     const halfSpan = (m.ringInnerR + m.ringOuterR) / 2;
     for (const s of [-1, 1]) {
       capHoles.push(
-        slotHole(`ql-cap-prong-slot-${s < 0 ? 'a' : 'b'}`, s * halfSpan, 0, strap, t)
+        slotHole(
+          `ql-cap-prong-slot-${s < 0 ? 'a' : 'b'}`,
+          s * halfSpan,
+          0,
+          slotWidthFor(strap, config),
+          t
+        )
       );
     }
     parts.push(
@@ -1406,6 +1590,194 @@ export function quadLanternGenerator(options: QuadLanternOptions): Part2D[] {
     }
   }
 
+  // ── 9. SmartJoineryEngine telemetry ───────────────────────────────────────
+  // Every pair registered below is a REAL physical interface of the assembly.
+  // The shared 3D mid-surface seam is derived from this generator's OWN panel
+  // frames (the `sideOutward` azimuth and `tierMidApothem` of the wall at the
+  // plate's exact world level), and `buildWorldMatingPair` inverse-transforms
+  // that ONE point into both part-local frames through the engine's exact
+  // viewer transform, so a record can never describe two different physical
+  // points. N-gon plates are rotated by the edge azimuth inside their own 2D
+  // frame, so the keep-out rectangles are emitted through
+  // `buildPairedTabAndMortise` carrying that rotation — the centres still come
+  // from the single world point the engine resolved.
+  const partById = new Map(parts.map((part) => [part.id, part]));
+  const records: JointRecord[] = [];
+  /** `angled` for a sloped tier (its slots are oblique), `finger` otherwise. */
+  const jointTypeFor = (tier: QuadLanternTier): JointType =>
+    Math.abs(tier.sinTheta) > 1e-9 ? 'angled' : 'finger';
+  const jointStatus = m.tabWidthClamped ? ('clamped' as const) : ('ok' as const);
+  const jointWarning = m.tabWidthClamped
+    ? { warningReason: 'geometric safety clamp reduced the engine-planned tenon width' }
+    : {};
+
+  const registerJoint = (args: {
+    id: string;
+    type: JointType;
+    maleId: string;
+    femaleId: string;
+    /** Rotation of the male keep-out rect inside its own panel (rad). */
+    maleAngle: number;
+    /** Rotation of the female keep-out rect inside its own panel (rad). */
+    femaleAngle: number;
+    /** Exact 3D seam where the tab mid-surface meets the slot mid-surface. */
+    worldMatingPoint: V3;
+    nominalWidth: number;
+    /** Male protrusion length measured across the mating material (mm). */
+    maleDepth: number;
+    /** Female through-slot depth — the material it passes through (mm). */
+    femaleDepth: number;
+  }): void => {
+    const malePart = partById.get(args.maleId);
+    const femalePart = partById.get(args.femaleId);
+    if (!malePart || !femalePart) return;
+    // ONE engine call resolves the shared 3D seam into BOTH local frames.
+    const world = buildWorldMatingPair({
+      id: args.id,
+      type: args.type,
+      worldMatingPoint: args.worldMatingPoint,
+      malePart,
+      femalePart,
+      config,
+      nominalWidth: args.nominalWidth,
+      maleAxis: 'x',
+      femaleAxis: 'x',
+      maleDepth: args.maleDepth,
+      femaleDepth: args.femaleDepth,
+      status: jointStatus,
+      ...jointWarning,
+    });
+    // An N-gon plate is rotated by the edge azimuth inside its own 2D frame, so
+    // a keep-out rectangle that must stay parallel to the real tab/slot needs
+    // that rotation. The CENTRES stay exactly the ones the world seam produced.
+    const rotatable = Math.abs(args.maleAngle) > 1e-9 || Math.abs(args.femaleAngle) > 1e-9;
+    if (!rotatable) {
+      records.push(world.record);
+      return;
+    }
+    records.push(
+      buildPairedTabAndMortise({
+        id: args.id,
+        type: args.type,
+        config,
+        malePartId: world.record.malePartId,
+        femalePartId: world.record.femalePartId,
+        maleCenter: world.record.maleLocalCenter,
+        femaleCenter: world.record.femaleLocalCenter,
+        maleAxis: 'x',
+        femaleAxis: 'x',
+        maleAngle: args.maleAngle,
+        femaleAngle: args.femaleAngle,
+        nominalWidth: args.nominalWidth,
+        maleDepth: args.maleDepth,
+        femaleDepth: args.femaleDepth,
+        status: jointStatus,
+        ...jointWarning,
+      }).record
+    );
+  };
+
+  // (a) Plate outward tabs → wall through-slots.
+  //     bottom plate → skirt lower slot · waist plate → body lower slot
+  //     crown plate → body upper slot · top cap → dome upper slot
+  const plateTabJoints: {
+    plateId: string;
+    tier: QuadLanternTierName;
+    tierModel: QuadLanternTier;
+    level: number;
+    panelPrefix: string;
+  }[] = [
+    { plateId: 'ql-plate-bottom', tier: 'skirt', tierModel: skirt, level: m.zBase, panelPrefix: 'ql-skirt' },
+    { plateId: 'ql-plate-waist', tier: 'body', tierModel: body, level: m.zWaistPlate, panelPrefix: 'ql-body' },
+    { plateId: 'ql-plate-crown', tier: 'body', tierModel: body, level: m.zCrownPlate, panelPrefix: 'ql-body' },
+    { plateId: 'ql-cap', tier: 'dome', tierModel: dome, level: m.zCap, panelPrefix: 'ql-dome' },
+  ];
+  for (const j of plateTabJoints) {
+    if (!partById.has(j.plateId)) continue;
+    const type = jointTypeFor(j.tierModel);
+    // The plate tab protrudes exactly t / cos θ so it clears the tilted wall.
+    const maleDepth = t / j.tierModel.cosTheta;
+    for (let k = 0; k < n; k++) {
+      const az = (TAU * k) / n;
+      const out = sideOutward(k, n);
+      const rMid = m.tierMidApothem(j.tier, j.level);
+      registerJoint({
+        id: `ql-joint-${j.plateId.replace(/^ql-/, '')}-${k + 1}`,
+        type,
+        maleId: j.plateId,
+        femaleId: `${j.panelPrefix}-${k + 1}`,
+        maleAngle: az,
+        femaleAngle: 0,
+        worldMatingPoint: [out[0] * rMid, j.level, out[2] * rMid],
+        nominalWidth: tabWidth,
+        maleDepth,
+        femaleDepth: t,
+      });
+    }
+  }
+
+  // (b) Wall tenons → plate inner mortises (skirt → waist, dome → crown).
+  const tenonJoints = [
+    {
+      plateId: 'ql-plate-waist',
+      panelPrefix: 'ql-skirt',
+      tierModel: skirt,
+      level: m.zWaistPlate,
+      apothem: m.skirtMortiseApothem,
+      tenonLen: m.skirtTenonLen,
+    },
+    {
+      plateId: 'ql-plate-crown',
+      panelPrefix: 'ql-dome',
+      tierModel: dome,
+      level: m.zCrownPlate,
+      apothem: m.domeMortiseApothem,
+      tenonLen: m.domeTenonLen,
+    },
+  ];
+  for (const j of tenonJoints) {
+    if (!partById.has(j.plateId)) continue;
+    const type = jointTypeFor(j.tierModel);
+    for (let k = 0; k < n; k++) {
+      const az = (TAU * k) / n;
+      const out = sideOutward(k, n);
+      registerJoint({
+        id: `ql-joint-${j.plateId.replace(/^ql-/, '')}-mortise-${k + 1}`,
+        type,
+        maleId: `${j.panelPrefix}-${k + 1}`,
+        femaleId: j.plateId,
+        maleAngle: 0,
+        femaleAngle: az,
+        worldMatingPoint: [out[0] * j.apothem, j.level, out[2] * j.apothem],
+        nominalWidth: tabWidth,
+        maleDepth: j.tenonLen,
+        femaleDepth: t,
+      });
+    }
+  }
+
+  // (c) Top cap central prong slots ↔ the horseshoe ring's two legs. The ring
+  //     stands in the world XY plane at z = 0 and its legs pass through the
+  //     cap's through-slots; the seam is the cap mid-plane at each slot centre.
+  if (includeCap && includeRing && partById.has('ql-cap') && partById.has('ql-ring')) {
+    const halfSpan = (m.ringInnerR + m.ringOuterR) / 2;
+    for (const s of [-1, 1] as const) {
+      registerJoint({
+        id: `ql-joint-cap-prong-${s < 0 ? 'a' : 'b'}`,
+        type: 'finger',
+        maleId: 'ql-ring',
+        femaleId: 'ql-cap',
+        maleAngle: 0,
+        femaleAngle: 0,
+        worldMatingPoint: [s * halfSpan, m.zCap, 0],
+        nominalWidth: m.ringStrap,
+        maleDepth: t,
+        femaleDepth: t,
+      });
+    }
+  }
+
+  attachJointRecords(parts, records);
   return parts;
 }
 

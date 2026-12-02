@@ -28,6 +28,7 @@ import {
 import { subtractPolys } from '../engine-2d/variant-kit';
 import { roundedRectPoints } from '../engine-2d/variant-kit';
 import { fingerWallCuts, seamCuts } from '../engine-2d/joint-export-core';
+import { resolveJoineryConfig } from '../engine-2d/joinery-engine';
 
 interface Spans {
   start: number;
@@ -73,7 +74,13 @@ export function flexBoxGenerator(params: GeneratorParams): Part2D[] {
     throw new Error('Flex box dimensions must exceed eight times the material thickness.');
   }
 
-  const c = Math.max(0, clearance);
+  // Live SmartJoineryEngine configuration: the resolved clearance drives every
+  // slot/seam widening below; without `joinery` the legacy parameter is used
+  // byte-identically.
+  const config = params.joinery
+    ? resolveJoineryConfig({ joinery: params.joinery, thickness: t, fingerWidth, fingerCount, clearance })
+    : null;
+  const c = config ? config.clearance : Math.max(0, clearance);
   const r = 6 * t;                    // corner radius (strip centre plane)
   const wallW = W - t - 2 * r;        // front/back wall width
   const wallD = D - t - 2 * r;        // left/right wall width
@@ -83,13 +90,16 @@ export function flexBoxGenerator(params: GeneratorParams): Part2D[] {
   const L = (r * Math.PI) / 2;        // strip length: exactly r·θ with θ = π/2
 
   const ws = FingerJointSolver.calculateFingerSpans({
-    edgeLength: wallW, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: wallW, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const ds = FingerJointSolver.calculateFingerSpans({
-    edgeLength: wallD, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: wallD, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
   const vs = FingerJointSolver.calculateFingerSpans({
-    edgeLength: H, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true
+    edgeLength: H, materialThickness: t, targetFingerWidth: fingerWidth, fingerCount, maleStarts: true,
+    joinery: params.joinery
   });
 
   const parts: Part2D[] = [];

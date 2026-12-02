@@ -15,7 +15,7 @@
  * the shared 3D / 2D / editor / sheet-nesting views via the parent App.
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search,
   Box,
@@ -37,6 +37,7 @@ import {
   Check,
   X,
   Trash2,
+  GripVertical,
 } from 'lucide-react';
 import { listEngineGenerators, isEngineAvailable } from '../../services/engine-client';
 import type { EngineCategory } from '../../services/engine-types';
@@ -62,6 +63,7 @@ import {
   restoreAllCatalogEntries,
   sortItemsByOrder,
 } from '../../services/catalog-prefs';
+import { migrateFavorites, moveFavorite } from '../../services/favorites-store';
 
 // ─── Props ───────────────────────────────────────────────────────────────────
 
@@ -112,6 +114,12 @@ export function UnifiedCatalog({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [restoreOpen, setRestoreOpen] = useState(false);
+
+  // Which sidebar tab is showing. The favourites tab is ALWAYS present — even
+  // with zero stars — so the «المفضلة» list can never silently disappear.
+  const [tab, setTab] = useState<'all' | 'favorites'>('all');
+  // Id of the favourite card currently being dragged (favourites tab only).
+  const [dragId, setDragId] = useState<string | null>(null);
 
   // ── Load the Python engine catalog on mount ──────────────────────────────
   useEffect(() => {
@@ -167,13 +175,40 @@ export function UnifiedCatalog({
 
   const filtered = useMemo(() => filterEntries(displayEntries, search), [displayEntries, search]);
   const grouped = useMemo(() => groupByCategory(filtered), [filtered]);
+
+  /**
+   * Favourites in the user's stored order. Derived from `displayEntries` — NOT
+   * from the already-search-filtered list — so the tab badge always reports the
+   * true count while the search box still narrows the visible cards.
+   */
   const favoriteEntries = useMemo(() => {
-    const byId = new Map(filtered.map((entry) => [entry.id, entry]));
+    const byId = new Map(displayEntries.map((entry) => [entry.id, entry]));
     return prefs.favorites
       .map((id) => byId.get(id))
       .filter((entry): entry is CatalogEntry => !!entry);
-  }, [filtered, prefs.favorites]);
+  }, [displayEntries, prefs.favorites]);
+
+  /** Favourites after the active search query (searching works in both tabs). */
+  const filteredFavorites = useMemo(
+    () => filterEntries(favoriteEntries, search),
+    [favoriteEntries, search]
+  );
   const searching = search.trim().length > 0;
+
+  // ── One-time favourites restoration ──────────────────────────────────────
+  // Runs as soon as the live catalog is known (native entries immediately, the
+  // Python engine list once it settles). Merges every legacy key + the
+  // IndexedDB mirror + the confirmed production favourites, keeps only ids that
+  // really exist, and never re-adds anything the user removed afterwards.
+  const migratedRef = useRef(false);
+  useEffect(() => {
+    if (migratedRef.current || listLoading) return;
+    migratedRef.current = true;
+    migrateFavorites(
+      entries.map((entry) => entry.id),
+      { pythonCatalogReady: engineCats.length > 0 }
+    );
+  }, [entries, listLoading, engineCats.length]);
 
   // ── Handlers ─────────────────────────────────────────────────────────────
   const handleSelectEntry = (entry: CatalogEntry) => {
@@ -216,6 +251,14 @@ export function UnifiedCatalog({
 
   const starEntry = (id: string) => {
     toggleCatalogFavorite(id);
+  };
+
+  /** Drag-and-drop reordering inside the ★ tab — persisted immediately. */
+  const handleDropOn = (targetId: string) => {
+    const from = prefs.favorites.indexOf(dragId ?? '');
+    const to = prefs.favorites.indexOf(targetId);
+    if (from >= 0 && to >= 0 && from !== to) moveFavorite(from, to);
+    setDragId(null);
   };
 
   /**
@@ -263,8 +306,16 @@ export function UnifiedCatalog({
     [entries]
   );
 
-  /** One catalog row: select + rename + favourite. Shared by Favourites and categories. */
-  const renderEntry = (entry: CatalogEntry) => {
+  /**
+   * One catalog row: select + rename + favourite. Shared by BOTH tabs — the
+   * star works identically in «الكل» and «المفضلة ★», so a generator can be
+   * added or removed in one click without switching tabs.
+   *
+   * `dnd.draggable` is only set for rows in the favourites tab: there the whole
+   * card becomes a drag handle for reordering, and the new order is persisted
+   * by `handleDropOn` the moment it is dropped.
+   */
+  const renderEntry = (entry: CatalogEntry, dnd?: { draggable: boolean }) => {
     const renamed = !!prefs.names[entry.id];
     const starred = prefs.favorites.includes(entry.id);
     const active = activeId === entry.id;
@@ -313,12 +364,51 @@ export function UnifiedCatalog({
     return (
       <div
         key={entry.id}
+        draggable={dnd?.draggable || undefined}
+        onDragStart={
+          dnd?.draggable
+            ? (e) => {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', entry.id);
+                setDragId(entry.id);
+              }
+            : undefined
+        }
+        onDragOver={
+          dnd?.draggable
+            ? (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+              }
+            : undefined
+        }
+        onDrop={
+          dnd?.draggable
+            ? (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleDropOn(entry.id);
+              }
+            : undefined
+        }
+        onDragEnd={dnd?.draggable ? () => setDragId(null) : undefined}
         className={`group flex items-start border-s-2 transition ${
           active
             ? 'bg-orange-500/15 border-orange-500'
             : 'border-transparent hover:bg-[#1a212d]'
+        } ${dnd?.draggable ? 'cursor-grab active:cursor-grabbing' : ''} ${
+          dragId === entry.id ? 'opacity-40' : ''
         }`}
       >
+        {dnd?.draggable && (
+          <span
+            className="pt-2 ps-1 text-slate-600 group-hover:text-slate-400 shrink-0"
+            title={lang === 'ar' ? 'اسحب لإعادة الترتيب' : 'Drag to reorder'}
+            aria-hidden="true"
+          >
+            <GripVertical size={11} />
+          </span>
+        )}
         <button
           onClick={() => handleSelectEntry(entry)}
           disabled={entry.underMaintenance}
@@ -432,6 +522,41 @@ export function UnifiedCatalog({
         />
       </div>
 
+      {/* Segmented tabs — «الكل» / «المفضلة ★». The favourites tab is rendered
+          UNCONDITIONALLY: even at zero stars it stays visible and clickable and
+          shows a helpful empty state, so the favourites list can never vanish. */}
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#0d1117] border border-[#21262d] shrink-0">
+        <button
+          onClick={() => setTab('all')}
+          aria-pressed={tab === 'all'}
+          className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
+            tab === 'all'
+              ? 'bg-orange-500/15 text-orange-300 ring-1 ring-orange-500/40'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-[#161b24]'
+          }`}
+        >
+          <LayoutGrid size={11} />
+          {lang === 'ar' ? 'الكل' : 'All'}
+          <span className="font-mono text-[9px] opacity-70">({displayEntries.length})</span>
+        </button>
+        <button
+          onClick={() => setTab('favorites')}
+          aria-pressed={tab === 'favorites'}
+          className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
+            tab === 'favorites'
+              ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-[#161b24]'
+          }`}
+        >
+          <Star
+            size={11}
+            className={favoriteEntries.length > 0 ? 'fill-amber-400 text-amber-400' : ''}
+          />
+          {lang === 'ar' ? 'المفضلة' : 'Favorites'}
+          <span className="font-mono text-[9px] opacity-70">({favoriteEntries.length})</span>
+        </button>
+      </div>
+
       {/* Engine offline notice */}
       {!engineOnline && (
         <div className="px-2.5 py-2 bg-amber-500/10 border border-amber-500/20 rounded-lg shrink-0">
@@ -443,54 +568,74 @@ export function UnifiedCatalog({
         </div>
       )}
 
-      {/* Pinned favourites — instant one-click access */}
-      {favoriteEntries.length > 0 && (
-        <div className="rounded-lg border border-amber-500/25 bg-[#141017] overflow-hidden shrink-0">
-          <div className="px-2.5 py-1.5 flex items-center justify-between border-b border-amber-500/15 bg-[#1a1410]">
-            <span className="text-[10px] font-bold text-amber-300 flex items-center gap-1.5">
-              <Star size={11} className="fill-amber-400 text-amber-400" />
-              {lang === 'ar' ? '⭐ المفضلة' : '⭐ Favorites'}
-            </span>
-            <span className="text-[9px] font-mono text-amber-500/70">{favoriteEntries.length}</span>
-          </div>
-          <div className="max-h-44 overflow-y-auto">{favoriteEntries.map(renderEntry)}</div>
-        </div>
-      )}
-
-      {/* Categorized generator list */}
+      {/* Generator list — the categorized library, or the ★ favourites tab */}
       <div className="flex flex-col flex-1 min-h-0 overflow-y-auto rounded-lg border border-[#232c3b] bg-[#10151d]">
-        {listLoading && (
-          <div className="flex items-center justify-center gap-2 py-6 text-[10px] text-slate-500">
-            <Loader2 size={14} className="animate-spin text-orange-400" />
-            {t.catalogLoading}
-          </div>
+        {tab === 'all' && (
+          <>
+            {listLoading && (
+              <div className="flex items-center justify-center gap-2 py-6 text-[10px] text-slate-500">
+                <Loader2 size={14} className="animate-spin text-orange-400" />
+                {t.catalogLoading}
+              </div>
+            )}
+            {!listLoading && filtered.length === 0 && (
+              <div className="py-6 text-center text-[10px] text-slate-500">{t.catalogNoResults}</div>
+            )}
+            {!listLoading && CATEGORY_ORDER.map((cat) => {
+              const catEntries = grouped.get(cat) ?? [];
+              if (catEntries.length === 0) return null;
+              const isOpen = searching || expanded.has(cat);
+              return (
+                <div key={cat}>
+                  <button
+                    onClick={() => toggleCategory(cat)}
+                    className="w-full px-2.5 py-1.5 flex items-center justify-between text-[11px] font-bold text-slate-300 hover:bg-[#1a212d] transition border-b border-[#1e2633]/50 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5 text-slate-400">
+                      {CATEGORY_ICONS[cat]}
+                      {CATEGORY_LABELS[cat][lang]}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <span className="text-[9px] text-slate-600 font-mono">{catEntries.length}</span>
+                      {isOpen ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                    </span>
+                  </button>
+                  {isOpen && <div className="py-0.5">{catEntries.map((entry) => renderEntry(entry))}</div>}
+                </div>
+              );
+            })}
+          </>
         )}
-        {!listLoading && filtered.length === 0 && (
-          <div className="py-6 text-center text-[10px] text-slate-500">{t.catalogNoResults}</div>
+
+        {tab === 'favorites' && (
+          <>
+            {filteredFavorites.length === 0 ? (
+              <div className="px-4 py-10 flex flex-col items-center gap-2 text-center">
+                <Star size={22} className="text-amber-500/40" />
+                <p className="text-[10px] leading-relaxed text-slate-500 max-w-[220px]">
+                  {searching
+                    ? lang === 'ar'
+                      ? 'لا توجد نتائج في المفضلة'
+                      : 'No favourites match your search'
+                    : lang === 'ar'
+                      ? 'لا توجد مولدات في المفضلة — اضغط على ★ بجانب أي مولد لإضافته'
+                      : 'No favourites yet — press ★ next to any generator to add it'}
+                </p>
+              </div>
+            ) : (
+              <>
+                {filteredFavorites.map((entry) => renderEntry(entry, { draggable: !searching }))}
+                {!searching && filteredFavorites.length > 1 && (
+                  <p className="px-3 py-2 text-[9px] text-slate-600 text-center border-t border-[#1e2633]/60">
+                    {lang === 'ar'
+                      ? 'اسحب أي مولد لإعادة ترتيب المفضلة'
+                      : 'Drag any generator to reorder your favourites'}
+                  </p>
+                )}
+              </>
+            )}
+          </>
         )}
-        {!listLoading && CATEGORY_ORDER.map((cat) => {
-          const catEntries = grouped.get(cat) ?? [];
-          if (catEntries.length === 0) return null;
-          const isOpen = searching || expanded.has(cat);
-          return (
-            <div key={cat}>
-              <button
-                onClick={() => toggleCategory(cat)}
-                className="w-full px-2.5 py-1.5 flex items-center justify-between text-[11px] font-bold text-slate-300 hover:bg-[#1a212d] transition border-b border-[#1e2633]/50 cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5 text-slate-400">
-                  {CATEGORY_ICONS[cat]}
-                  {CATEGORY_LABELS[cat][lang]}
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="text-[9px] text-slate-600 font-mono">{catEntries.length}</span>
-                  {isOpen ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-                </span>
-              </button>
-              {isOpen && <div className="py-0.5">{catEntries.map(renderEntry)}</div>}
-            </div>
-          );
-        })}
       </div>
 
       {/* Footer — restore removed generators (only shown when at least one is hidden) */}

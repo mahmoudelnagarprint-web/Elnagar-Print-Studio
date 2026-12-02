@@ -13,7 +13,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { Box, Layers } from 'lucide-react';
-import type { Contour2D, Part2D, Point2D } from '../engine-2d/types';
+import type { Contour2D, Part2D, Point2D, JointRect } from '../engine-2d/types';
+import { partLocalToWorld, rectPolygon } from '../engine-2d/joinery-engine';
 import { countSvgParts, formatMm, getSvgSizeMm } from '../engine-2d/raw-svg';
 
 export interface Viewer3DProps {
@@ -35,6 +36,83 @@ export interface Viewer3DProps {
   showLid?: boolean;
   /** Exact unmodified SVG from the Python engine (flat sheet preview). */
   rawSvg?: string | null;
+  /**
+   * LIVE JOINERY INSPECTOR (default OFF). When ON, every `JointRecord` rect is
+   * baked into thin emerald (male tab) / cyan (female slot) seam lines attached
+   * to the real panel meshes, so they follow the exploded view and the lid
+   * hinge automatically.
+   */
+  showJoinery?: boolean;
+  /**
+   * Mating guides (only meaningful while `showJoinery` is ON **and** the
+   * exploded view is active): dashed lines connecting each male tab world
+   * centre to its mating female slot world centre.
+   */
+  showJointGuides?: boolean;
+  /** One-click toggle rendered in the 3D navigation HUD (optional). */
+  onToggleJoinery?: () => void;
+}
+
+/* ── Joinery inspector constants / helpers ──────────────────────────────── */
+
+const JOINT_MALE_COLOR = 0x34d399;
+const JOINT_MALE_WARN_COLOR = 0xfbbf24;
+const JOINT_FEMALE_COLOR = 0x22d3ee;
+const JOINT_GUIDE_COLOR = 0x94a3b8;
+
+/** One dashed male-tab → female-slot mating guide. */
+interface JointSeamGuide {
+  line: THREE.Line;
+  maleGroup: THREE.Object3D | null;
+  femaleGroup: THREE.Object3D | null;
+  /** Tab/slot centre in the male/female panel's own mesh-local frame (mm). */
+  maleLocal: THREE.Vector3;
+  femaleLocal: THREE.Vector3;
+  malePart: Part2D;
+  femalePart: Part2D;
+  maleCentre: Point2D;
+  femaleCentre: Point2D;
+}
+
+/**
+ * Panel mesh that owns the part-local millimetre frame. For plain panels the
+ * group itself is the mesh; for hinge pivots the mesh is nested inside.
+ */
+function panelHostFor(group: THREE.Object3D): THREE.Object3D {
+  if ((group as THREE.Mesh).isMesh) return group;
+  let host: THREE.Object3D | null = null;
+  group.traverse((child) => {
+    if (!host && (child as THREE.Mesh).isMesh) host = child;
+  });
+  return host ?? group;
+}
+
+/**
+ * One closed seam line for a joint rect, expressed in the panel's mesh-local
+ * frame (bounds-centred, millimetres) and lifted to the front cap plane.
+ */
+function jointRectLine(
+  rect: JointRect,
+  cx: number,
+  cy: number,
+  z: number,
+  color: number
+): THREE.LineLoop {
+  const verts: number[] = [];
+  for (const point of rectPolygon(rect)) verts.push(point[0] - cx, point[1] - cy, z);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  const material = new THREE.LineBasicMaterial({
+    color,
+    linewidth: 1,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false
+  });
+  const line = new THREE.LineLoop(geometry, material);
+  line.frustumCulled = false;
+  line.userData.isJointSeam = true;
+  return line;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -140,6 +218,9 @@ function pointInPolygon2D(point: Point2D, polygon: Point2D[]): boolean {
 function shapesFromContours(part: Part2D): THREE.Shape[] {
   const outers: { contour: Contour2D; points: Point2D[]; area: number }[] = [];
   for (const contour of part.contours) {
+    // Engrave contours are decorative scribe lines, not through-cuts: skip them
+    // during extrusion so they never punch holes in the 3D model.
+    if (contour.layer === 'engrave') continue;
     if (contour.isHole || contour.points.length < 3) continue;
     const points = cleanContour(contour.points);
     if (points.length < 3) continue;
@@ -162,6 +243,7 @@ function shapesFromContours(part: Part2D): THREE.Shape[] {
   }));
 
   for (const hole of part.contours) {
+    if (hole.layer === 'engrave') continue;
     if (!hole.isHole || hole.points.length < 3) continue;
     const holePoints = cleanContour(hole.points);
     if (holePoints.length < 3) continue;
@@ -847,7 +929,10 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   selectedPartId = null,
   onSelectPart,
   showLid = true,
-  rawSvg = null
+  rawSvg = null,
+  showJoinery = false,
+  showJointGuides = false,
+  onToggleJoinery
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -859,6 +944,10 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   const gridRef = useRef<THREE.GridHelper | null>(null);
   const meshesMapRef = useRef<Map<string, PlacedPart>>(new Map());
   const lidFrameRef = useRef<{ position: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  /** Scene-level group holding the dashed mating guides of the inspector. */
+  const jointOverlayRef = useRef<THREE.Group | null>(null);
+  /** Male-tab → female-slot pairs whose guides must follow the render state. */
+  const jointGuidesRef = useRef<JointSeamGuide[]>([]);
 
   const [activeCameraView, setActiveCameraView] = useState<'iso' | 'top' | 'front'>('iso');
 
@@ -947,6 +1036,44 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * Refresh the inspector's dashed mating guides from the LIVE world matrices,
+   * so they follow the exploded view and the lid hinge. Only visible while the
+   * inspector is ON and the assembly is actually exploded (`separation > 0`).
+   */
+  const syncJointGuides = useCallback(
+    (sep: number) => {
+      const guides = jointGuidesRef.current;
+      if (guides.length === 0) return;
+      const visible = sep > 0.001 && showJoinery && showJointGuides;
+      if (!visible) {
+        for (const guide of guides) guide.line.visible = false;
+        return;
+      }
+      sceneRef.current?.updateMatrixWorld(true);
+      for (const guide of guides) {
+        // `partLocalToWorld` is the documented viewer convention and is used
+        // when a part has no placed group (e.g. a hidden lid).
+        const maleWorld = guide.maleGroup
+          ? guide.maleGroup.localToWorld(guide.maleLocal.clone())
+          : new THREE.Vector3(...partLocalToWorld(guide.malePart, guide.maleCentre));
+        const femaleWorld = guide.femaleGroup
+          ? guide.femaleGroup.localToWorld(guide.femaleLocal.clone())
+          : new THREE.Vector3(...partLocalToWorld(guide.femalePart, guide.femaleCentre));
+        const position = guide.line.geometry.getAttribute(
+          'position'
+        ) as THREE.BufferAttribute;
+        position.setXYZ(0, maleWorld.x, maleWorld.y, maleWorld.z);
+        position.setXYZ(1, femaleWorld.x, femaleWorld.y, femaleWorld.z);
+        position.needsUpdate = true;
+        guide.line.geometry.computeBoundingSphere();
+        guide.line.computeLineDistances();
+        guide.line.visible = true;
+      }
+    },
+    [showJoinery, showJointGuides]
+  );
+
   // Rebuild meshes for the current design.
   useEffect(() => {
     const scene = sceneRef.current;
@@ -969,6 +1096,15 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       (rawBedRef.current.material as THREE.Material).dispose();
       rawBedRef.current = null;
     }
+
+    // Drop the previous joinery inspector guides (scene-level overlay). Seam
+    // lines attached to part meshes are disposed with those meshes above.
+    if (jointOverlayRef.current) {
+      scene.remove(jointOverlayRef.current);
+      disposeObject(jointOverlayRef.current);
+      jointOverlayRef.current = null;
+    }
+    jointGuidesRef.current = [];
 
     // Python-engine source of truth: exact raw SVG → flat wood sheet.
     if (rawSvg) {
@@ -1090,9 +1226,122 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         });
       }
     });
+    // ── LIVE JOINERY INSPECTOR — engagement seams + mating guides ──────────
+    // Baking the seams per toggle is intentional (deps below). Every rect is
+    // attached as a child of its own panel mesh, so explosion / hinge / drawer
+    // kinematics move it for free. Guides live at scene level and are refreshed
+    // by `syncJointGuides`.
+    if (showJoinery && !rawSvg) {
+      const overlay = new THREE.Group();
+      overlay.name = 'joinery-mating-guides';
+      scene.add(overlay);
+      jointOverlayRef.current = overlay;
+
+      const partsById = new Map(parts.map((part) => [part.id, part] as const));
+      const guides: JointSeamGuide[] = [];
+      const seenRecords = new Set<string>();
+
+      parts.forEach((part) => {
+        const records = part.joints;
+        if (!records || records.length === 0) return;
+        // Wrapped living-hinge shells use their own swept frame — skip.
+        if (part.assemblyTransform?.shell) return;
+        const placed = meshesMapRef.current.get(part.id);
+        if (!placed) return;
+
+        const host = panelHostFor(placed.group);
+        const cx = (part.bounds.minX + part.bounds.maxX) / 2;
+        const cy = (part.bounds.minY + part.bounds.maxY) / 2;
+        const depth = Math.max(part.extrudeDepth ?? materialThickness, 0.1);
+        const frontZ = depth / 2 + Math.max(0.15, depth * 0.012);
+
+        for (const record of records) {
+          // Draw ONLY the rect that lives in this panel's own local frame.
+          if (record.malePartId === part.id && record.maleRect) {
+            host.add(
+              jointRectLine(
+                record.maleRect,
+                cx,
+                cy,
+                frontZ,
+                record.status === 'ok' ? JOINT_MALE_COLOR : JOINT_MALE_WARN_COLOR
+              )
+            );
+          }
+          if (record.femalePartId === part.id && record.femaleRect) {
+            host.add(
+              jointRectLine(record.femaleRect, cx, cy, frontZ, JOINT_FEMALE_COLOR)
+            );
+          }
+
+          // Guide: one per mating record, created from the male side.
+          if (part.id !== record.malePartId) continue;
+          if (record.malePartId === record.femalePartId) continue;
+          if (seenRecords.has(record.id)) continue;
+          const femalePart = partsById.get(record.femalePartId);
+          if (!femalePart) continue;
+          seenRecords.add(record.id);
+
+          const femalePlaced = meshesMapRef.current.get(record.femalePartId);
+          const femaleHost = femalePlaced ? panelHostFor(femalePlaced.group) : null;
+          const femaleCx = (femalePart.bounds.minX + femalePart.bounds.maxX) / 2;
+          const femaleCy = (femalePart.bounds.minY + femalePart.bounds.maxY) / 2;
+          const femaleDepth = Math.max(femalePart.extrudeDepth ?? materialThickness, 0.1);
+          const femaleFrontZ = femaleDepth / 2 + Math.max(0.15, femaleDepth * 0.012);
+
+          const maleCentre: Point2D = record.maleRect
+            ? [record.maleRect.x + record.maleRect.w / 2, record.maleRect.y + record.maleRect.h / 2]
+            : record.maleLocalCenter;
+          const femaleCentre: Point2D = record.femaleRect
+            ? [
+                record.femaleRect.x + record.femaleRect.w / 2,
+                record.femaleRect.y + record.femaleRect.h / 2
+              ]
+            : record.femaleLocalCenter;
+
+          const material = new THREE.LineDashedMaterial({
+            color: JOINT_GUIDE_COLOR,
+            dashSize: Math.max(1.5, materialThickness * 0.8),
+            gapSize: Math.max(1, materialThickness * 0.55),
+            transparent: true,
+            opacity: 0.55,
+            depthWrite: false
+          });
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute(
+            'position',
+            new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3)
+          );
+          const line = new THREE.Line(geometry, material);
+          line.visible = false;
+          line.frustumCulled = false;
+          overlay.add(line);
+
+          guides.push({
+            line,
+            maleGroup: host,
+            femaleGroup: femaleHost,
+            maleLocal: new THREE.Vector3(maleCentre[0] - cx, maleCentre[1] - cy, frontZ),
+            femaleLocal: new THREE.Vector3(
+              femaleCentre[0] - femaleCx,
+              femaleCentre[1] - femaleCy,
+              femaleFrontZ
+            ),
+            malePart: part,
+            femalePart,
+            maleCentre,
+            femaleCentre
+          });
+        }
+      });
+
+      jointGuidesRef.current = guides;
+      syncJointGuides(separation);
+    }
+
     // Selection is handled by the lightweight recolour effect below; it must
     // never be a dependency here or picking a part would rebuild every mesh.
-  }, [parts, rawSvg, boxDimensions, materialThickness, showLid]);
+  }, [parts, rawSvg, boxDimensions, materialThickness, showLid, showJoinery, showJointGuides, syncJointGuides]);
 
   // Recolour only, on selection changes.
   useEffect(() => {
@@ -1133,7 +1382,9 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         else lidPivot.rotation.x = angle;
       }
     });
-  }, [separation, lidOpening, drawerPreview, boxDimensions.width, boxDimensions.depth, boxDimensions.height, materialThickness, parts, rawSvg]);
+    // Keep the joinery mating guides glued to the exploded tab/slot centres.
+    syncJointGuides(separation);
+  }, [separation, lidOpening, drawerPreview, boxDimensions.width, boxDimensions.depth, boxDimensions.height, materialThickness, parts, rawSvg, syncJointGuides]);
 
   // Frame the native assembly whenever its dimensions change.
   useEffect(() => {
@@ -1261,12 +1512,39 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
             <span>سُمك الخامة: {materialThickness} mm</span>
             <span className="text-slate-500">|</span>
             <span className="text-emerald-400 font-bold">{parts.length} قطع مصنعية</span>
+            {showJoinery && (
+              <>
+                <span className="text-slate-500">|</span>
+                <span className="flex items-center gap-1">
+                  <span className="inline-block w-2 h-2 rounded-sm bg-emerald-400" />
+                  <span className="text-emerald-300">لسان</span>
+                  <span className="inline-block w-2 h-2 rounded-sm bg-cyan-400" />
+                  <span className="text-cyan-300">فتحة</span>
+                </span>
+              </>
+            )}
           </>
         )}
       </div>
 
       {/* Floating Right Navigation Controls */}
       <div className="absolute top-4 right-4 flex flex-col gap-1.5 bg-[#161b22]/90 backdrop-blur-md p-1.5 rounded-xl border border-[#30363d] shadow-xl">
+        {/* Live joinery inspector toggle (3D toolbar) */}
+        {onToggleJoinery && (
+          <button
+            onClick={onToggleJoinery}
+            aria-pressed={showJoinery}
+            title="إبراز التعشيقات (Inspector) — لسان ذكري أخضر / فتحة أنثوية سماوية"
+            className={`px-2 py-2 rounded-lg text-[10px] font-bold transition ${
+              showJoinery
+                ? 'bg-emerald-500 text-slate-950'
+                : 'bg-[#21262d] hover:bg-[#30363d] text-slate-200'
+            }`}
+          >
+            تعشيق
+          </button>
+        )}
+
         <button
           onClick={() => setCameraView('iso')}
           title="Isometric 3D View"

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Elnagar Print Laser Studio - Finger & Half-Lap Joint Solver
  * Algorithmic generation of laser-cut interlocking tabs and mortise/tenon joints.
  *
@@ -25,7 +25,18 @@
 import { union, difference, FillRule } from 'clipper2-ts';
 import type { Path64 } from 'clipper2-ts';
 import { fingerWallCuts } from './joint-export-core';
+import {
+  attachJointRecords,
+  buildPairedTabAndMortise,
+  distributeTabs,
+  normalizeJoineryConfig,
+  planEdgeIntervals,
+  resolveJoineryConfig,
+  type EdgePlan,
+  type JoineryConfig,
+} from './joinery-engine';
 import type {
+  JointRecord,
   Point2D,
   Contour2D,
   Part2D,
@@ -46,6 +57,8 @@ interface ResolvedSpans {
   width: number;
   count: number;
   margin: number;
+  /** Engine plan (present when the live JoineryConfig drove the distribution). */
+  plan?: EdgePlan;
 }
 
 export const toPath = (points: readonly Point2D[]): Path64 =>
@@ -163,9 +176,10 @@ export function fingerSpans(
 }
 
 /**
- * Resolve manual finger count OR manual tab width through the exact reference
- * algorithm: fingerCount fixes the count and derives equal widths; a target
- * width fixes the width and derives the largest symmetric count that fits.
+ * Resolve manual finger count OR manual tab width through the engine's exact
+ * distribution rule: fingerCount fixes the count and derives equal widths; a
+ * target width fixes the width and derives the largest symmetric count that
+ * fits. Behaviour is byte-identical to the historical reference algorithm.
  */
 export function resolveSpans(
   length: number,
@@ -178,30 +192,182 @@ export function resolveSpans(
   if (!Number.isFinite(usable) || usable <= 0) {
     throw new Error(`Panel edge ${length.toFixed(2)} mm is too small for ${thickness} mm material.`);
   }
-
-  let count: number;
-  let width: number;
-  if (Number.isFinite(fingerCount) && (fingerCount as number) >= 1) {
-    count = Math.max(1, Math.round(fingerCount as number));
-    width = usable / (2 * count - 1);
-    // Clamp an over-dense request to the narrowest cuttable finger instead of
-    // letting the UI crash on an impossible count.
-    while (count > 1 && width < 0.8) {
-      count--;
-      width = usable / (2 * count - 1);
-    }
-  } else {
-    width = targetFingerWidth && targetFingerWidth > 0
-      ? targetFingerWidth
-      : Math.max(thickness * 2.5, 8);
-    count = Math.floor((usable + width + EPS) / (2 * width));
-    if (count < 1) count = 1;
-  }
-
-  if (!Number.isFinite(width) || width < 0.5) {
+  const config = resolveJoineryConfig({
+    thickness,
+    fingerWidth: targetFingerWidth,
+    fingerCount,
+    cornerMargin: margin,
+  });
+  const dist = distributeTabs(usable, config);
+  const width = dist.width;
+  if (!Number.isFinite(width) || width < 0.5 || dist.count < 1) {
     throw new Error('This panel edge is too small for a finger joint.');
   }
-  return { spans: fingerSpans(length, width, count, margin), width, count, margin };
+  return {
+    spans: fingerSpans(length, width, dist.count, margin),
+    width,
+    count: dist.count,
+    margin,
+  };
+}
+
+/** Plan spans through the LIVE engine config (explicit `joinery` block). */
+function planSpansWithEngine(length: number, config: JoineryConfig): ResolvedSpans {
+  // SAFETY GUARD (audit finding): a corner shoulder narrower than the panel's
+  // wall band makes the plate tab unions touch the body only along a zero-area
+  // edge, which Clipper2 correctly reports as a disconnected part. The
+  // structural floor is 1.25 × thickness; raise the margin and mark the plan
+  // clamped so the UI telemetry explains the auto-correction.
+  const safeMargin = Math.max(config.cornerMargin, config.thickness * 1.25);
+  const plannedConfig = safeMargin > config.cornerMargin + 1e-9
+    ? normalizeJoineryConfig({ ...config, cornerMargin: safeMargin })
+    : config;
+  const rawPlan = planEdgeIntervals(length, plannedConfig, [], { preserveMargin: true });
+  const plan: EdgePlan = safeMargin > config.cornerMargin + 1e-9
+    ? {
+        ...rawPlan,
+        status: rawPlan.status === 'warning' ? 'warning' : 'clamped',
+        warnings: [
+          ...rawPlan.warnings,
+          `corner margin raised from ${config.cornerMargin.toFixed(2)} mm to ${safeMargin.toFixed(2)} mm (≥1.25×thickness) to keep the panel connected`,
+        ],
+      }
+    : rawPlan;
+  if (plan.tabCount < 1 || plan.tabWidth < 0.5) {
+    throw new Error(
+      `Edge ${length.toFixed(2)} mm cannot carry a ${config.minTabWidth.toFixed(2)} mm tab with a ` +
+      `${config.cornerMargin.toFixed(2)} mm corner margin.`,
+    );
+  }
+  return {
+    spans: plan.intervals.map((iv) => ({
+      start: iv.start,
+      end: iv.end,
+      isTab: true,
+      width: iv.end - iv.start,
+    })),
+    width: plan.tabWidth,
+    count: plan.tabCount,
+    margin: plan.margin,
+    plan,
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  SmartJoineryEngine telemetry for the six-panel box                       */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+interface BoxJointRecordInput {
+  W: number;
+  D: number;
+  H: number;
+  t: number;
+  config: JoineryConfig;
+  xs: ResolvedSpans;
+  ys: ResolvedSpans;
+  zs: ResolvedSpans;
+  hasLid: boolean;
+}
+
+const spanWidth = (s: FingerSpan): number => s.end - s.start;
+const spanCenter = (s: FingerSpan): number => (s.start + s.end) / 2;
+const mirrorSpan = (list: readonly FingerSpan[], i: number): FingerSpan => list[list.length - 1 - i];
+
+/**
+ * Registers every bottom/top plate entry and every corner-seam finger of the
+ * standard box as one `JointRecord`. Because the span distribution is
+ * symmetric, the back/left walls receive the MIRRORED span index; pairing is
+ * derived from the actual assembly transforms, never assumed.
+ */
+function buildBoxJointRecords(input: BoxJointRecordInput): JointRecord[] {
+  const { W, D, H, t, config, xs, ys, zs, hasLid } = input;
+  const records: JointRecord[] = [];
+  const plans = [xs.plan, ys.plan, zs.plan].filter((p): p is EdgePlan => Boolean(p));
+  const status: JointRecord['status'] = plans.some((p) => p.status === 'warning')
+    ? 'warning'
+    : plans.some((p) => p.status === 'clamped')
+      ? 'clamped'
+      : 'ok';
+  const warningReason = plans.flatMap((p) => p.warnings).join('; ') || undefined;
+
+  const emit = (
+    id: string,
+    malePartId: string,
+    femalePartId: string,
+    maleCenter: Point2D,
+    femaleCenter: Point2D,
+    maleAxis: 'x' | 'y',
+    femaleAxis: 'x' | 'y',
+    width: number,
+  ) => {
+    records.push(
+      buildPairedTabAndMortise({
+        id,
+        config,
+        malePartId,
+        femalePartId,
+        maleCenter,
+        femaleCenter,
+        maleAxis,
+        femaleAxis,
+        nominalWidth: width,
+        maleDepth: t,
+        femaleDepth: t,
+        ...(status !== 'ok' ? { status, ...(warningReason ? { warningReason } : {}) } : {}),
+      }).record,
+    );
+  };
+
+  // 1. Bottom plate → wall bottom slots (front/right direct, back/left mirrored).
+  xs.spans.forEach((s, i) => {
+    const cx = spanCenter(s);
+    const w = spanWidth(s);
+    emit(`jb-b-f-${i}`, 'panel-bottom', 'panel-front', [cx, t / 2], [cx, t / 2], 'x', 'x', w);
+    const m = mirrorSpan(xs.spans, i);
+    emit(`jb-b-k-${i}`, 'panel-bottom', 'panel-back', [cx, D - t / 2], [spanCenter(m), t / 2], 'x', 'x', w);
+  });
+  ys.spans.forEach((s, i) => {
+    const cy = spanCenter(s);
+    const w = spanWidth(s);
+    emit(`jb-b-r-${i}`, 'panel-bottom', 'panel-right', [W - t / 2, cy], [cy, t / 2], 'y', 'x', w);
+    const m = mirrorSpan(ys.spans, i);
+    emit(`jb-b-l-${i}`, 'panel-bottom', 'panel-left', [t / 2, cy], [spanCenter(m), t / 2], 'y', 'x', w);
+  });
+
+  // 2. Top lid → wall top slots.
+  if (hasLid) {
+    xs.spans.forEach((s, i) => {
+      const cx = spanCenter(s);
+      const w = spanWidth(s);
+      emit(`jb-t-f-${i}`, 'panel-top', 'panel-front', [cx, t / 2], [cx, H - t / 2], 'x', 'x', w);
+      const m = mirrorSpan(xs.spans, i);
+      emit(`jb-t-k-${i}`, 'panel-top', 'panel-back', [cx, D - t / 2], [spanCenter(m), H - t / 2], 'x', 'x', w);
+    });
+    ys.spans.forEach((s, i) => {
+      const cy = spanCenter(s);
+      const w = spanWidth(s);
+      emit(`jb-t-r-${i}`, 'panel-top', 'panel-right', [W - t / 2, cy], [cy, H - t / 2], 'y', 'x', w);
+      const m = mirrorSpan(ys.spans, i);
+      emit(`jb-t-l-${i}`, 'panel-top', 'panel-left', [t / 2, cy], [spanCenter(m), H - t / 2], 'y', 'x', w);
+    });
+  }
+
+  // 3. Corner seams: role-A walls keep the finger band, role-B walls cut the
+  //    matched slot on their mating seam edge.
+  zs.spans.forEach((s, i) => {
+    const cy = spanCenter(s);
+    const w = spanWidth(s);
+    // front.start  (x∈[0..t]) ↔ left.end   (x∈[D−t..D])
+    emit(`jb-s-fs-${i}`, 'panel-front', 'panel-left', [t / 2, cy], [D - t / 2, cy], 'y', 'y', w);
+    // front.end    (x∈[W−t..W]) ↔ right.start (x∈[0..t])
+    emit(`jb-s-fe-${i}`, 'panel-front', 'panel-right', [W - t / 2, cy], [t / 2, cy], 'y', 'y', w);
+    // back.start   (x∈[0..t]) ↔ right.end   (x∈[D−t..D])
+    emit(`jb-s-bs-${i}`, 'panel-back', 'panel-right', [t / 2, cy], [D - t / 2, cy], 'y', 'y', w);
+    // back.end     (x∈[W−t..W]) ↔ left.start  (x∈[0..t])
+    emit(`jb-s-be-${i}`, 'panel-back', 'panel-left', [W - t / 2, cy], [t / 2, cy], 'y', 'y', w);
+  });
+
+  return records;
 }
 
 export function holeContour(id: string, points: Point2D[]): Contour2D {
@@ -387,6 +553,22 @@ export class FingerJointSolver {
       fingerCount,
       maleStarts = true
     } = config;
+    // Live engine configuration wins: every variant generator forwards the
+    // studio's JoineryConfig here so tab width / count / margin / gap updates
+    // propagate to rounded, tapered, sliding, hexagonal and hinge variants.
+    if (config.joinery) {
+      const engineConfig = normalizeJoineryConfig({
+        ...config.joinery,
+        thickness: config.joinery.thickness ?? materialThickness,
+      });
+      const plan = planEdgeIntervals(edgeLength, engineConfig, [], { preserveMargin: true });
+      return plan.intervals.map((iv) => ({
+        start: iv.start,
+        end: iv.end,
+        isTab: maleStarts,
+        width: iv.end - iv.start,
+      }));
+    }
     const resolved = resolveSpans(edgeLength, materialThickness, targetFingerWidth, fingerCount);
     return resolved.spans.map((s) => ({
       ...s,
@@ -453,6 +635,13 @@ export class FingerJointSolver {
     clearance?: number;
     hasLid?: boolean;
     /**
+     * Live studio-wide joinery configuration. When supplied it fully drives
+     * tab distribution (mode / width / count / margin / gap / min width) and
+     * the fit clearance; otherwise the legacy generator parameters are mapped
+     * onto the engine contract for byte-identical historical output.
+     */
+    joinery?: Partial<JoineryConfig>;
+    /**
      * Optional interior wall slots for divider tenons (Task 3). When absent the
      * panels are byte-for-byte the verified Task 2 box.
      */
@@ -468,17 +657,22 @@ export class FingerJointSolver {
       // STRICT 1:1 CAD MODE: zero clearance by default — tab and slot widths
       // are identical so mating edges overlap with 0.000 mm difference.
       clearance = 0,
-      hasLid = true
+      hasLid = true,
+      joinery,
     } = params;
 
     if (!(W > 2 * t) || !(D > 2 * t) || !(H > 2 * t)) {
       throw new Error('Box dimensions must exceed twice the material thickness.');
     }
 
-    const xs = resolveSpans(W, t, fingerWidth, fingerCount);
-    const ys = resolveSpans(D, t, fingerWidth, fingerCount);
-    const zs = resolveSpans(H, t, fingerWidth, fingerCount);
-    const c = Math.max(0, clearance);
+    const config = joinery
+      ? normalizeJoineryConfig({ ...joinery, thickness: joinery.thickness ?? t })
+      : resolveJoineryConfig({ thickness: t, fingerWidth, fingerCount, clearance });
+
+    const xs = joinery ? planSpansWithEngine(W, config) : resolveSpans(W, t, fingerWidth, fingerCount);
+    const ys = joinery ? planSpansWithEngine(D, config) : resolveSpans(D, t, fingerWidth, fingerCount);
+    const zs = joinery ? planSpansWithEngine(H, config) : resolveSpans(H, t, fingerWidth, fingerCount);
+    const c = Math.max(0, config.clearance);
 
     const bottom = buildBottomPlate(W, D, t, xs, ys, c);
     const top = buildBottomPlate(W, D, t, xs, ys, c);
@@ -554,6 +748,14 @@ export class FingerJointSolver {
         })
       );
     }
+
+    // ── SmartJoineryEngine telemetry ──────────────────────────────────────
+    // Every paired tab ↔ slot is registered from ONE shared call, with both
+    // local centres, so the CLI verifier can transform them into 3D world
+    // space and prove physical mating (0 orphans, ≤ tolerance alignment).
+    attachJointRecords(parts, buildBoxJointRecords({
+      W, D, H, t, config, xs, ys, zs, hasLid,
+    }));
 
     return parts;
   }

@@ -21,7 +21,7 @@
  * registry output exactly once (App.tsx).
  */
 
-import type { Part2D, Point2D } from '../engine-2d/types';
+import type { Part2D, JointRecord, Point2D } from '../engine-2d/types';
 import type { GeneratorParams } from './index';
 import {
   FingerJointSolver,
@@ -30,6 +30,12 @@ import {
   unionPolygons,
   boundsOf
 } from '../engine-2d/joint-solver';
+import {
+  attachJointRecords,
+  buildWorldMatingPair,
+  planEdgeIntervals,
+  resolveJoineryConfig,
+} from '../engine-2d/joinery-engine';
 
 export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
   const {
@@ -87,14 +93,42 @@ export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
     throw new Error('Drawer fronts collapse at this height and drawer count.');
   }
 
+  // ── SmartJoineryEngine configuration (authoritative when supplied) ────────
+  // One resolved config drives the carcass tab distribution, the shelf wall
+  // slots, the shelf tenons, the drawer-front window clearance and the
+  // drawer-front tab width. Absent → the legacy params stay authoritative.
+  const config = params.joinery
+    ? resolveJoineryConfig({
+        joinery: params.joinery,
+        thickness: t,
+        fingerWidth,
+        fingerCount,
+        clearance,
+      })
+    : null;
+  // Fit clearance: the live config owns it when present (legacy param otherwise).
+  const c = config ? config.clearance : Math.max(0, clearance);
+  const shelfClearance = config ? config.clearance : clearance;
+
   // Front tabs: top tab at ¼ width, bottom tab at ¾ width, protruding t/2.
-  const tabW = Math.min(Math.max(2 * t, 8), wWin / 4);
+  const tabW = config
+    ? Math.min(Math.max(config.minTabWidth, config.tabWidth), wWin / 4)
+    : Math.min(Math.max(2 * t, 8), wWin / 4);
   const tabP = t / 2;
   const tabTopX = winX0 + wWin * 0.25;
   const tabBotX = winX0 + wWin * 0.75;
 
-  const c = Math.max(0, clearance);
-  const tabWidth = Math.min(Math.max(2 * t, fingerWidth), innerD);
+  // Shelf end-tenon width along the shelf depth edge. With a live engine config
+  // the edge planner decides it, so the tenon and its wall slot always match.
+  const shelfPlan = config ? planEdgeIntervals(innerD, config, [], { preserveMargin: true }) : null;
+  const tabWidth = config
+    ? Math.min(
+        shelfPlan && shelfPlan.tabWidth > 0
+          ? shelfPlan.tabWidth
+          : Math.max(config.minTabWidth, config.tabWidth),
+        innerD
+      )
+    : Math.min(Math.max(2 * t, fingerWidth), innerD);
 
   // 1. Verified carcass + shelf tenon slots + drawer-face windows.
   const frontWindows = buildFrontWindows(band, wWin, hWin, t, tabW, tabP, tabTopX, tabBotX, c, drawers);
@@ -111,7 +145,8 @@ export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
       tabWidth,
       ...(shelfY.length > 0 ? { leftRightShelvesY: shelfY, shelfTabWidth: tabWidth } : {}),
       ...(frontWindows.length > 0 ? { frontWindows } : {})
-    }
+    },
+    ...(params.joinery ? { joinery: params.joinery } : {}),
   });
 
   // 2. Shelves: the verified half-lap plate with end tenons, laid flat.
@@ -122,7 +157,7 @@ export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
       materialThickness: t,
       slotPositions: [],
       slotFromTop: true,
-      clearanceMm: clearance,
+      clearanceMm: shelfClearance,
       endTabWidth: tabWidth,
       endTabLength: t
     });
@@ -173,6 +208,41 @@ export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
         normal: [0, 0, 1] as [number, number, number]
       }
     });
+  }
+
+  // 4. Structural-joint telemetry (engine path only): every shelf end tenon is
+  //    one real finger joint into the left/right wall slot. Both local centres
+  //    are inverse-transformed from ONE shared 3D world mating point, so they
+  //    provably describe the same physical interface (never fabricated).
+  //    The drawer-front tabs/windows are decorative face alignment and are
+  //    deliberately NOT registered.
+  if (config) {
+    const records: JointRecord[] = [];
+    const byId = new Map(parts.map((part) => [part.id, part]));
+    for (let k = 1; k < drawers; k++) {
+      const shelf = byId.get(`caj-shelf-${k}`);
+      if (!shelf) continue;
+      for (const [wallId, sign] of [['panel-right', 1], ['panel-left', -1]] as const) {
+        const wall = byId.get(wallId);
+        if (!wall) continue;
+        records.push(
+          buildWorldMatingPair({
+            id: `cj-shelf-${k}-${wallId}`,
+            type: 'finger',
+            worldMatingPoint: [(sign * (W - t)) / 2, shelfY[k - 1], 0],
+            malePart: shelf,
+            femalePart: wall,
+            config,
+            nominalWidth: tabWidth,
+            maleAxis: 'y',
+            femaleAxis: 'x',
+            maleDepth: t,
+            femaleDepth: t,
+          }).record
+        );
+      }
+    }
+    attachJointRecords(parts, records);
   }
 
   return parts;

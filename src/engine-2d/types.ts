@@ -5,6 +5,42 @@
 
 export type Point2D = [number, number];
 
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  SmartJoineryEngine — the ONE authoritative configuration contract         */
+/*  (pure data; lives here so Part2D/GeneratorParams stay dependency-free)    */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export type JoineryDistributionMode = 'auto' | 'fixed_width' | 'fixed_count';
+export type TabDepthMode = 'flush' | 'recessed' | 'protruding';
+export type CornerReliefMode = 'sharp' | 'micro_fillet';
+
+export interface JoineryConfig {
+  /** Material thickness t. The workshop default is 2.6 mm. */
+  thickness: number;
+  /** How tabs are distributed along an edge. */
+  distributionMode: JoineryDistributionMode;
+  /** Target width in `auto`, exact width in `fixed_width` (mm). */
+  tabWidth: number;
+  /** Exact tabs per edge in `fixed_count` (clamped on short edges). */
+  fingerCount: number;
+  /** Minimum solid shoulder from a panel corner before the first tab (mm). */
+  cornerMargin: number;
+  /** Gap between tabs as a multiple of the tab width. */
+  gapRatio: number;
+  /** Hard structural floor for a cuttable tab width (mm). */
+  minTabWidth: number;
+  /** Flush = exactly t; recessed/protruding add `tabDepthDelta`. */
+  tabDepthMode: TabDepthMode;
+  /** Signed extra tab depth for decorative protruding/recessed tenons (mm). */
+  tabDepthDelta: number;
+  /** Sharp corners for pure zero-kerf laser cutting (optional micro fillet). */
+  cornerRelief: CornerReliefMode;
+  /** Laser beam width (full kerf, mm). 0 = strict 1:1 CAD mode. */
+  kerf: number;
+  /** Fit clearance (mm), widens the female slot only. */
+  clearance: number;
+}
+
 export interface BoundingBox2D {
   minX: number;
   minY: number;
@@ -15,6 +51,55 @@ export interface BoundingBox2D {
 }
 
 export type LaserLayerType = 'cut' | 'score' | 'engrave';
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  SmartJoineryEngine telemetry contract                                    */
+/*  (defined here so Part2D stays a pure serialisable data structure; the     */
+/*  engine imports and re-exports these types.)                               */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** Axis-aligned (optionally rotated) rectangle in panel-local millimetres. */
+export interface JointRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Rotation about the rect centre in radians (angled / sloped joints). */
+  angle?: number;
+}
+
+export type JointRecordType = 'finger' | 'mortise' | 'half_lap' | 'curved' | 'angled';
+export type JointRecordStatus = 'ok' | 'clamped' | 'warning';
+
+/**
+ * One registered structural joint pair: the male tab on `malePartId` and the
+ * receiving female slot on `femalePartId`. Every emitted joint records both
+ * local centres so 3D world-space mating can be verified independently.
+ */
+export interface JointRecord {
+  id: string;
+  type: JointRecordType;
+  malePartId: string;
+  femalePartId: string;
+  /** Nominal male tab width along the edge (mm). */
+  tabWidth: number;
+  /** Nominal female slot width including fit clearance (mm). */
+  slotWidth: number;
+  tabDepth: number;
+  slotDepth: number;
+  /** Tab centre in the male panel's local millimetres. */
+  maleLocalCenter: Point2D;
+  /** Slot centre in the female panel's local millimetres. */
+  femaleLocalCenter: Point2D;
+  status: JointRecordStatus;
+  warningReason?: string;
+  maleNormal?: Point2D;
+  femaleNormal?: Point2D;
+  maleRect?: JointRect;
+  femaleRect?: JointRect;
+  kerf?: number;
+  clearance?: number;
+}
 
 export interface Contour2D {
   id: string;
@@ -48,6 +133,13 @@ export interface Part2D {
    * Render-only parts must never be exported, nested or counted as cut pieces.
    */
   renderOnly?: boolean;
+  /**
+   * SmartJoineryEngine telemetry: every structural joint this part takes part
+   * in (as male, female, or both). Populated by the generators through
+   * `attachJointRecords`; consumed by the live inspector, the cutout keep-out
+   * API and the CLI world-space verifier. Never affects export geometry.
+   */
+  joints?: JointRecord[];
   // Position and orientation in 3D assembly space
   assemblyTransform?: {
     position: [number, number, number];
@@ -125,6 +217,8 @@ export interface FingerJointConfig {
   kerfMm?: number;
   maleStarts?: boolean;
   cornerMarginMm?: number;
+  /** Live studio-wide engine configuration (overrides the legacy fields). */
+  joinery?: Partial<JoineryConfig>;
 }
 
 export interface FingerSpan {
