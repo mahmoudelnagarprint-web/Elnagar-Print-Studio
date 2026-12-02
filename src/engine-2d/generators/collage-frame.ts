@@ -32,6 +32,7 @@ import {
   difference,
   intersect,
   FillRule,
+  inflatePaths,
   inflatePathsD,
   JoinType,
   EndType,
@@ -1511,55 +1512,22 @@ function closePaths(paths: readonly Path64[], eps: number): Path64[] {
   if (!(eps > 0) || paths.length === 0) return copy;
   const usable = paths.filter((p) => p.length >= 3);
   if (usable.length === 0) return copy;
-  // Clipper's output orientation convention is not guaranteed across versions,
-  // so the sign of the LARGEST ring defines "outer" for this set.
-  let outerSign = 1;
-  let largest = 0;
-  for (const path of usable) {
-    const a = pathArea(path);
-    if (Math.abs(a) > largest) {
-      largest = Math.abs(a);
-      outerSign = a >= 0 ? 1 : -1;
-    }
-  }
   const delta = eps * GRID;
-  const grown: Path64[] = [];
-  for (const path of usable) {
-    const sign = pathArea(path) * outerSign >= 0 ? 1 : -1;
-    try {
-      for (const p of inflatePathsD([path], sign * delta, JoinType.Miter, EndType.Polygon, 2, 4)) {
-        if (p.length >= 3) grown.push(p);
-      }
-    } catch {
-      grown.push(path);
-    }
-  }
-  if (grown.length === 0) return copy;
-  let merged: Path64[] = [];
+  // The whole path SET goes through the offsetter in one call. Offsetting each
+  // ring on its own and re-unioning was the defect: `inflatePathsD` re-emits a
+  // ring with its own orientation convention, so an eroded PHOTO WINDOW came
+  // back counter-clockwise and the following NonZero union immediately filled
+  // it — the tableau lost most of its photo openings on the final pass. A
+  // set-level offset keeps outers growing and holes shrinking (holes are CW in
+  // the layer contract), so the closing only removes sub-2·eps pinches.
   try {
-    merged = union(grown, FillRule.NonZero);
+    const grown = inflatePaths(usable, delta, JoinType.Miter, EndType.Polygon, 2, 4);
+    if (!grown || grown.length === 0) return copy;
+    const back = inflatePaths(grown, -delta, JoinType.Miter, EndType.Polygon, 2, 4);
+    if (!back || back.length === 0) return grown.filter((p) => p.length >= 3);
+    return back.filter((p) => p.length >= 3);
   } catch {
     return copy;
-  }
-  if (merged.length === 0) return copy;
-  const shrunk: Path64[] = [];
-  for (const path of merged) {
-    if (path.length < 3) continue;
-    const sign = pathArea(path) * outerSign >= 0 ? 1 : -1;
-    try {
-      for (const p of inflatePathsD([path], -sign * delta, JoinType.Miter, EndType.Polygon, 2, 4)) {
-        if (p.length >= 3) shrunk.push(p);
-      }
-    } catch {
-      shrunk.push(path);
-    }
-  }
-  if (shrunk.length === 0) return merged;
-  try {
-    const out = union(shrunk, FillRule.NonZero);
-    return out.length > 0 ? out : shrunk;
-  } catch {
-    return shrunk;
   }
 }
 
@@ -1874,12 +1842,12 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
   const rimWidth = layout.rimWidth;
 
   const frames = layout.frames;
-  const openings = frames.map((f) => {
-    const pts = openingPolygon(f.shape, f.cx, f.cy, f.width, f.height);
-    return f.rotation ? rotatePolygon(pts, f.rotation, f.cx, f.cy) : pts;
-  });
   const frameOuters = frames.map((f) => {
     const pts = ringPolygon(f.shape, f.cx, f.cy, f.width, f.height, f.border ?? border);
+    return f.rotation ? rotatePolygon(pts, f.rotation, f.cx, f.cy) : pts;
+  });
+  const openings = frames.map((f) => {
+    const pts = openingPolygon(f.shape, f.cx, f.cy, f.width, f.height);
     return f.rotation ? rotatePolygon(pts, f.rotation, f.cx, f.cy) : pts;
   });
   if (frames.some((f) => f.width < border * 2 + 12 || f.height < border * 2 + 12)) {

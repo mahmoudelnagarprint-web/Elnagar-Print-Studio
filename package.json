@@ -10,7 +10,9 @@
     "electron:start": "cross-env ELECTRON_DEV=false electron .",
     "build": "tsc && vite build",
     "build:electron": "npm run build && electron-builder --win nsis",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "verify:geometry": "node scripts/verify-geometry.mjs",
+    "audit:collage": "node scripts/audit-collage-frame.mjs"
   },
   "dependencies": {
     "clipper2-ts": "^2.0.1",
