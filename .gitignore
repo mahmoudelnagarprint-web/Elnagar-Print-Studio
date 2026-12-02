@@ -1,0 +1,65 @@
+# ── Dependencies ─────────────────────────────────────────────────────────────
+node_modules/
+
+# ── Build output ─────────────────────────────────────────────────────────────
+dist/
+release/
+*.tsbuildinfo
+
+# ── Python / virtualenvs ─────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+
+# ── Secrets & environment ────────────────────────────────────────────────────
+# Never commit real credentials. `.env.example` (a documented template with no
+# real values) is the ONLY env file allowed into the repository.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*secret*
+*credential*
+
+# ── Local databases ──────────────────────────────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── OS / editor cruft ────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+nul
+*.swp
+*~
+
+# ── Tool state ───────────────────────────────────────────────────────────────
+# `freebuff` writes a local project marker + ignore file; it is machine state,
+# not project source.
+.freebuff/
+
+# ── Vendored reference libraries ─────────────────────────────────────────────
+# `reference_tools/` vendors three third-party projects (cuttobuild, laser-joints,
+# maker.js) that each ship their OWN `.git` history and have NO `origin` remote.
+# Git would otherwise store them as three mode-160000 "gitlink" entries with no
+# `.gitmodules` file: clones would silently contain three empty, unfetchable
+# directories. They are kept on disk untouched and excluded here. To publish them
+# later, either flatten their `.git` folders or add real submodule URLs — see
+# REFERENCE_TOOLS.md notes in the commit message.
+reference_tools/
+
+# Safety net: never commit nested repository metadata.
+**/.git/

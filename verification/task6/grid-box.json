@@ -1,0 +1,197 @@
+{
+  "mode": "grid-box",
+  "parameters": {
+    "width": 160,
+    "depth": 120,
+    "height": 80,
+    "thickness": 3,
+    "kerf": 0.11,
+    "clearance": 0.05,
+    "fingerWidth": 10,
+    "fingerCount": 0,
+    "rows": 3,
+    "cols": 3,
+    "hasLid": true
+  },
+  "checks": {
+    "partCount": true,
+    "boxPanelsClean": true,
+    "dividersClean": true,
+    "wallHolesExact": true,
+    "transformsExact": true,
+    "assemblyNoOverlap": true,
+    "halfLapComplementary": true,
+    "tenonsSeated": true,
+    "kerfBoundsExact": true,
+    "dxfClean": true
+  },
+  "parts": [
+    {
+      "id": "panel-bottom",
+      "vertices": 100,
+      "holes": 0,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 160,
+        "maxY": 120,
+        "width": 160,
+        "height": 120
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-front",
+      "vertices": 84,
+      "holes": 2,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 160,
+        "maxY": 80,
+        "width": 160,
+        "height": 80
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-back",
+      "vertices": 84,
+      "holes": 2,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 160,
+        "maxY": 80,
+        "width": 160,
+        "height": 80
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-right",
+      "vertices": 68,
+      "holes": 2,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 120,
+        "maxY": 80,
+        "width": 120,
+        "height": 80
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-left",
+      "vertices": 68,
+      "holes": 2,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 120,
+        "maxY": 80,
+        "width": 120,
+        "height": 80
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-top",
+      "vertices": 100,
+      "holes": 0,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 160,
+        "maxY": 120,
+        "width": 160,
+        "height": 120
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "divider-x-1",
+      "vertices": 20,
+      "holes": 0,
+      "bounds": {
+        "minX": -3,
+        "minY": 0,
+        "maxX": 157,
+        "maxY": 74,
+        "width": 160,
+        "height": 74
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "divider-x-2",
+      "vertices": 20,
+      "holes": 0,
+      "bounds": {
+        "minX": -3,
+        "minY": 0,
+        "maxX": 157,
+        "maxY": 74,
+        "width": 160,
+        "height": 74
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "divider-y-1",
+      "vertices": 20,
+      "holes": 0,
+      "bounds": {
+        "minX": -3,
+        "minY": 0,
+        "maxX": 117,
+        "maxY": 74,
+        "width": 120,
+        "height": 74
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "divider-y-2",
+      "vertices": 20,
+      "holes": 0,
+      "bounds": {
+        "minX": -3,
+        "minY": 0,
+        "maxX": 117,
+        "maxY": 74,
+        "width": 120,
+        "height": 74
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    }
+  ],
+  "dxf": {
+    "lines": 616,
+    "contours": 18,
+    "duplicates": 0,
+    "openVertices": 0,
+    "bounds": {
+      "minX": -0.055,
+      "minY": -0.055,
+      "maxX": 1573.045,
+      "maxY": 120.055
+    },
+    "expectedRight": 1573.045,
+    "pass": true,
+    "fails": []
+  },
+  "failures": [],
+  "pass": true
+}

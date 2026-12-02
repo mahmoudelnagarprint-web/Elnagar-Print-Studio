@@ -1,0 +1,225 @@
+/**
+ * Elnagar Print Laser Studio - High Compatibility CAD & Vector Exporter
+ * Generates true 1:1 scale SVG and AutoCAD DXF R12 files compatible with all CNC/Laser software.
+ * 
+ * Compliant with:
+ * - LightBurn
+ * - RDWorks (Ruida DSP controllers)
+ * - LaserCAD (Trocen DSP controllers)
+ * - AutoCAD & Inkscape
+ */
+
+import makerjs from 'makerjs';
+import type { Part2D, Point2D, ExportOptions, LaserLayerType } from './types';
+
+export class CadExporter {
+  /**
+   * Generates a strictly compliant AutoCAD DXF Release 12 (R12) text file.
+   * Uses only LINE and ARC entities (zero splines) to ensure 100% DSP compatibility.
+   */
+  public static exportToDxfR12(parts: Part2D[], options: ExportOptions = {}): string {
+    const lines: string[] = [];
+
+    const pushCode = (code: number, val: string | number) => {
+      lines.push(code.toString());
+      lines.push(val.toString());
+    };
+
+    // 1. SECTION HEADER
+    pushCode(0, 'SECTION');
+    pushCode(2, 'HEADER');
+    pushCode(9, '$ACADVER');
+    pushCode(1, 'AC1009'); // AutoCAD Release 12 signature
+    pushCode(9, '$INSUNITS');
+    pushCode(70, options.units === 'inch' ? 1 : 4); // 4 = Millimeters, 1 = Inches
+    pushCode(0, 'ENDSEC');
+
+    // 2. SECTION TABLES (Layers)
+    pushCode(0, 'SECTION');
+    pushCode(2, 'TABLES');
+    pushCode(0, 'TABLE');
+    pushCode(2, 'LAYER');
+    pushCode(70, 3); // 3 layers
+
+    // Layer CUT (Red, ACI color 1)
+    pushCode(0, 'LAYER');
+    pushCode(2, 'CUT');
+    pushCode(70, 0);
+    pushCode(62, 1); // Red
+    pushCode(6, 'CONTINUOUS');
+
+    // Layer SCORE (Blue, ACI color 5)
+    pushCode(0, 'LAYER');
+    pushCode(2, 'SCORE');
+    pushCode(70, 0);
+    pushCode(62, 5); // Blue
+    pushCode(6, 'CONTINUOUS');
+
+    // Layer ENGRAVE (Green, ACI color 3)
+    pushCode(0, 'LAYER');
+    pushCode(2, 'ENGRAVE');
+    pushCode(70, 0);
+    pushCode(62, 3); // Green
+    pushCode(6, 'CONTINUOUS');
+
+    pushCode(0, 'ENDTAB');
+    pushCode(0, 'ENDSEC');
+
+    // 3. SECTION BLOCKS
+    pushCode(0, 'SECTION');
+    pushCode(2, 'BLOCKS');
+    pushCode(0, 'ENDSEC');
+
+    // 4. SECTION ENTITIES (The actual geometry)
+    pushCode(0, 'SECTION');
+    pushCode(2, 'ENTITIES');
+
+    // Iterate parts and write discrete LINE segments
+    let partOffsetX = 0;
+    const spacing = 15; // 15mm spacing between parts if unplaced
+
+    for (const part of parts) {
+      for (const contour of part.contours) {
+        const pts = contour.points;
+        const layerName = contour.layer === 'score' ? 'SCORE' : contour.layer === 'engrave' ? 'ENGRAVE' : 'CUT';
+        const numPts = pts.length;
+
+        for (let i = 0; i < numPts; i++) {
+          if (!contour.closed && i === numPts - 1) break;
+
+          const p1 = pts[i];
+          const p2 = pts[(i + 1) % numPts];
+
+          // DXF R12 LINE entity
+          pushCode(0, 'LINE');
+          pushCode(8, layerName);
+          pushCode(10, (p1[0] + partOffsetX).toFixed(4));
+          pushCode(20, p1[1].toFixed(4));
+          pushCode(30, '0.0');
+          pushCode(11, (p2[0] + partOffsetX).toFixed(4));
+          pushCode(21, p2[1].toFixed(4));
+          pushCode(31, '0.0');
+        }
+      }
+      partOffsetX += part.bounds.width + spacing;
+    }
+
+    pushCode(0, 'ENDSEC');
+
+    // 5. EOF
+    pushCode(0, 'EOF');
+
+    return lines.join('\n');
+  }
+
+  /**
+   * Generates a 1:1 millimeter physical scale SVG with color-coded laser layers.
+   */
+  public static exportToSvg(parts: Part2D[], options: ExportOptions = {}): string {
+    const spacing = 15;
+    let totalWidth = 0;
+    let maxHeight = 0;
+
+    for (const part of parts) {
+      totalWidth += part.bounds.width + spacing;
+      if (part.bounds.height > maxHeight) {
+        maxHeight = part.bounds.height;
+      }
+    }
+
+    const bedW = options.bedWidth || Math.max(totalWidth + 20, 300);
+    const bedH = options.bedHeight || Math.max(maxHeight + 20, 200);
+
+    const cutPaths: string[] = [];
+    const scorePaths: string[] = [];
+    const engravePaths: string[] = [];
+
+    let curX = 10;
+    const curY = 10;
+
+    for (const part of parts) {
+      for (const contour of part.contours) {
+        const pts = contour.points;
+        if (pts.length < 2) continue;
+
+        let d = `M ${(pts[0][0] + curX).toFixed(3)} ${(pts[0][1] + curY).toFixed(3)}`;
+        for (let i = 1; i < pts.length; i++) {
+          d += ` L ${(pts[i][0] + curX).toFixed(3)} ${(pts[i][1] + curY).toFixed(3)}`;
+        }
+        if (contour.closed) {
+          d += ' Z';
+        }
+
+        if (contour.layer === 'score') {
+          scorePaths.push(d);
+        } else if (contour.layer === 'engrave') {
+          engravePaths.push(d);
+        } else {
+          cutPaths.push(d);
+        }
+      }
+      curX += part.bounds.width + spacing;
+    }
+
+    const svgLines = [
+      `<?xml version="1.0" encoding="UTF-8" standalone="no"?>`,
+      `<!-- Generated by Elnagar Print Laser Studio - 100% 1:1 Physical Scale -->`,
+      `<svg xmlns="http://www.w3.org/2000/svg" version="1.1"`,
+      `     width="${bedW}mm" height="${bedH}mm"`,
+      `     viewBox="0 0 ${bedW} ${bedH}">`,
+      `  <defs>`,
+      `    <style>`,
+      `      .layer-cut { stroke: #FF0000; fill: none; stroke-width: 0.15mm; stroke-linecap: round; stroke-linejoin: round; }`,
+      `      .layer-score { stroke: #0000FF; fill: none; stroke-width: 0.15mm; stroke-linecap: round; stroke-linejoin: round; }`,
+      `      .layer-engrave { fill: #000000; stroke: none; }`,
+      `    </style>`,
+      `  </defs>`,
+      `  <g id="LASER_CUT_BED" fill="#FAFAFA" stroke="#E0E0E0" stroke-width="0.5">`,
+      `    <rect x="0" y="0" width="${bedW}" height="${bedH}" fill="none" stroke="#D0D0D0" stroke-dasharray="5,5" />`,
+      `  </g>`
+    ];
+
+    if (cutPaths.length > 0) {
+      svgLines.push(`  <g id="LAYER_CUT" class="layer-cut">`);
+      for (const p of cutPaths) {
+        svgLines.push(`    <path d="${p}" />`);
+      }
+      svgLines.push(`  </g>`);
+    }
+
+    if (scorePaths.length > 0) {
+      svgLines.push(`  <g id="LAYER_SCORE" class="layer-score">`);
+      for (const p of scorePaths) {
+        svgLines.push(`    <path d="${p}" />`);
+      }
+      svgLines.push(`  </g>`);
+    }
+
+    if (engravePaths.length > 0) {
+      svgLines.push(`  <g id="LAYER_ENGRAVE" class="layer-engrave">`);
+      for (const p of engravePaths) {
+        svgLines.push(`    <path d="${p}" />`);
+      }
+      svgLines.push(`  </g>`);
+    }
+
+    svgLines.push(`</svg>`);
+
+    return svgLines.join('\n');
+  }
+
+  /**
+   * Helper to trigger direct browser file download for offline usage.
+   */
+  public static downloadFile(content: string, filename: string, mimeType: string) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+}

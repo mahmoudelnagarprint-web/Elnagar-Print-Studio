@@ -1,0 +1,216 @@
+{
+  "mode": "native-cajonera",
+  "parameters": {
+    "width": 160,
+    "depth": 120,
+    "height": 80,
+    "thickness": 3,
+    "kerf": 0.11,
+    "clearance": 0.05,
+    "fingerWidth": 10,
+    "fingerCount": 0,
+    "rows": 3,
+    "hasLid": true
+  },
+  "checks": {
+    "partInventory": true,
+    "contoursClean": true,
+    "transformsExact": true,
+    "wallHolesExact": true,
+    "assemblyNoOverlap": true,
+    "tenonsAndTabsSeated": true,
+    "kerfBoundsExact": true,
+    "dxfClean": true,
+    "svgClean": true,
+    "nestingClean": true
+  },
+  "parts": [
+    {
+      "id": "panel-bottom",
+      "vertices": 100,
+      "holes": 0,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "width": 160,
+        "height": 120
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-front",
+      "vertices": 84,
+      "holes": 3,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "width": 160,
+        "height": 80
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-back",
+      "vertices": 84,
+      "holes": 0,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "width": 160,
+        "height": 80
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-right",
+      "vertices": 68,
+      "holes": 2,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "width": 120,
+        "height": 80
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-left",
+      "vertices": 68,
+      "holes": 2,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "width": 120,
+        "height": 80
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-top",
+      "vertices": 100,
+      "holes": 0,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "width": 160,
+        "height": 120
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "caj-shelf-1",
+      "vertices": 12,
+      "holes": 0,
+      "bounds": {
+        "minX": -3,
+        "minY": 0,
+        "width": 160,
+        "height": 114
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "caj-shelf-2",
+      "vertices": 12,
+      "holes": 0,
+      "bounds": {
+        "minX": -3,
+        "minY": 0,
+        "width": 160,
+        "height": 114
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "caj-front-1",
+      "vertices": 12,
+      "holes": 0,
+      "bounds": {
+        "minX": 9,
+        "minY": 7.5,
+        "width": 142,
+        "height": 21.666667
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "caj-front-2",
+      "vertices": 12,
+      "holes": 0,
+      "bounds": {
+        "minX": 9,
+        "minY": 29.166667,
+        "width": 142,
+        "height": 21.666666
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "caj-front-3",
+      "vertices": 12,
+      "holes": 0,
+      "bounds": {
+        "minX": 9,
+        "minY": 50.833333,
+        "width": 142,
+        "height": 21.666667
+      },
+      "ccw": true,
+      "selfIntersections": 0
+    }
+  ],
+  "nesting": [
+    {
+      "sheet": "300├ù200",
+      "placed": 4,
+      "dropped": 7
+    },
+    {
+      "sheet": "600├ù400",
+      "placed": 11,
+      "dropped": 0
+    },
+    {
+      "sheet": "1200├ù800",
+      "placed": 11,
+      "dropped": 0
+    }
+  ],
+  "dxf": {
+    "lines": 616,
+    "contours": 18,
+    "duplicates": 0,
+    "openVertices": 0,
+    "bounds": {
+      "minX": -0.055,
+      "minY": -0.055,
+      "maxX": 1786.155,
+      "maxY": 120.055
+    },
+    "expectedRight": 1786.1550000000004,
+    "pass": true,
+    "fails": []
+  },
+  "svg": {
+    "pass": true,
+    "subpaths": 18,
+    "bounds": {
+      "minX": 9.945,
+      "minY": 9.945,
+      "maxX": 1796.155,
+      "maxY": 130.055
+    }
+  },
+  "failures": [],
+  "pass": true
+}

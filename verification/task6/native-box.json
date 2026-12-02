@@ -1,0 +1,301 @@
+{
+  "mode": "native-box",
+  "parameters": {
+    "width": 160,
+    "depth": 120,
+    "height": 80,
+    "thickness": 3,
+    "kerf": 0.11,
+    "clearance": 0.05,
+    "fingerWidth": 10,
+    "fingerCount": 0,
+    "hasLid": true
+  },
+  "checks": {
+    "partCount": true,
+    "allClosed": true,
+    "allFinite": true,
+    "allCCW": true,
+    "allSingleOuterContours": true,
+    "allNominalBoundsExact": true,
+    "allTransformsExact": true,
+    "noSelfIntersections": true,
+    "allKerfBoundsExact": true,
+    "kerfContoursClean": true,
+    "assemblyNoOverlap": true,
+    "dxfClean": true
+  },
+  "parts": [
+    {
+      "id": "panel-bottom",
+      "name": "Bottom Base",
+      "vertices": 100,
+      "area": 18276,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 160,
+        "maxY": 120,
+        "width": 160,
+        "height": 120
+      },
+      "expectedBounds": {
+        "width": 160,
+        "height": 120
+      },
+      "closed": true,
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0,
+      "transformExact": true
+    },
+    {
+      "id": "panel-front",
+      "name": "Front Wall",
+      "vertices": 84,
+      "area": 11970.865,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 160,
+        "maxY": 80,
+        "width": 160,
+        "height": 80
+      },
+      "expectedBounds": {
+        "width": 160,
+        "height": 80
+      },
+      "closed": true,
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0,
+      "transformExact": true
+    },
+    {
+      "id": "panel-back",
+      "name": "Back Wall",
+      "vertices": 84,
+      "area": 11970.865,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 160,
+        "maxY": 80,
+        "width": 160,
+        "height": 80
+      },
+      "expectedBounds": {
+        "width": 160,
+        "height": 80
+      },
+      "closed": true,
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0,
+      "transformExact": true
+    },
+    {
+      "id": "panel-right",
+      "name": "Right Wall",
+      "vertices": 68,
+      "area": 9052.275,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 120,
+        "maxY": 80,
+        "width": 120,
+        "height": 80
+      },
+      "expectedBounds": {
+        "width": 120,
+        "height": 80
+      },
+      "closed": true,
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0,
+      "transformExact": true
+    },
+    {
+      "id": "panel-left",
+      "name": "Left Wall",
+      "vertices": 68,
+      "area": 9052.275,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 120,
+        "maxY": 80,
+        "width": 120,
+        "height": 80
+      },
+      "expectedBounds": {
+        "width": 120,
+        "height": 80
+      },
+      "closed": true,
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0,
+      "transformExact": true
+    },
+    {
+      "id": "panel-top",
+      "name": "Top Lid",
+      "vertices": 100,
+      "area": 18276,
+      "bounds": {
+        "minX": 0,
+        "minY": 0,
+        "maxX": 160,
+        "maxY": 120,
+        "width": 160,
+        "height": 120
+      },
+      "expectedBounds": {
+        "width": 160,
+        "height": 120
+      },
+      "closed": true,
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0,
+      "transformExact": true
+    }
+  ],
+  "kerfParts": [
+    {
+      "id": "panel-bottom",
+      "vertices": 100,
+      "bounds": {
+        "minX": -0.055,
+        "minY": -0.055,
+        "maxX": 160.055,
+        "maxY": 120.055,
+        "width": 160.11,
+        "height": 120.11
+      },
+      "expectedBounds": {
+        "width": 160.11,
+        "height": 120.11
+      },
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-front",
+      "vertices": 84,
+      "bounds": {
+        "minX": -0.055,
+        "minY": -0.055,
+        "maxX": 160.055,
+        "maxY": 80.055,
+        "width": 160.11,
+        "height": 80.11
+      },
+      "expectedBounds": {
+        "width": 160.11,
+        "height": 80.11
+      },
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-back",
+      "vertices": 84,
+      "bounds": {
+        "minX": -0.055,
+        "minY": -0.055,
+        "maxX": 160.055,
+        "maxY": 80.055,
+        "width": 160.11,
+        "height": 80.11
+      },
+      "expectedBounds": {
+        "width": 160.11,
+        "height": 80.11
+      },
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-right",
+      "vertices": 68,
+      "bounds": {
+        "minX": -0.055,
+        "minY": -0.055,
+        "maxX": 120.055,
+        "maxY": 80.055,
+        "width": 120.11,
+        "height": 80.11
+      },
+      "expectedBounds": {
+        "width": 120.11,
+        "height": 80.11
+      },
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-left",
+      "vertices": 68,
+      "bounds": {
+        "minX": -0.055,
+        "minY": -0.055,
+        "maxX": 120.055,
+        "maxY": 80.055,
+        "width": 120.11,
+        "height": 80.11
+      },
+      "expectedBounds": {
+        "width": 120.11,
+        "height": 80.11
+      },
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0
+    },
+    {
+      "id": "panel-top",
+      "vertices": 100,
+      "bounds": {
+        "minX": -0.055,
+        "minY": -0.055,
+        "maxX": 160.055,
+        "maxY": 120.055,
+        "width": 160.11,
+        "height": 120.11
+      },
+      "expectedBounds": {
+        "width": 160.11,
+        "height": 120.11
+      },
+      "finite": true,
+      "ccw": true,
+      "selfIntersections": 0
+    }
+  ],
+  "dxf": {
+    "lines": 504,
+    "contours": 6,
+    "duplicates": 0,
+    "openVertices": 0,
+    "bounds": {
+      "minX": -0.055,
+      "minY": -0.055,
+      "maxX": 955.605,
+      "maxY": 120.055
+    },
+    "expectedRight": 955.605,
+    "pass": true,
+    "fails": []
+  },
+  "failures": [],
+  "pass": true
+}

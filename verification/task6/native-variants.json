@@ -1,0 +1,2718 @@
+{
+  "mode": "native-variants",
+  "parameters": {
+    "width": 160,
+    "depth": 120,
+    "height": 80,
+    "thickness": 3,
+    "kerf": 0.11,
+    "clearance": 0.05,
+    "fingerWidth": 10,
+    "fingerCount": 0,
+    "rows": 3,
+    "cols": 3,
+    "hasLid": true
+  },
+  "generators": [
+    {
+      "type": "box",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 6,
+      "contourCount": 6,
+      "totalVertices": 504,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-front",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 84,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-back",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 84,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "panel-right",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 68,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            78.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-left",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 68,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            -78.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-top",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            38.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 504,
+        "vertices": 504,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "dividers",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 10,
+      "contourCount": 18,
+      "totalVertices": 616,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-front",
+          "contours": 3,
+          "outers": 1,
+          "holes": 2,
+          "vertices": 92,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-back",
+          "contours": 3,
+          "outers": 1,
+          "holes": 2,
+          "vertices": 92,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "panel-right",
+          "contours": 3,
+          "outers": 1,
+          "holes": 2,
+          "vertices": 76,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            78.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-left",
+          "contours": 3,
+          "outers": 1,
+          "holes": 2,
+          "vertices": 76,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            -78.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-top",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            38.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "divider-x-1",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 20,
+          "bounds": {
+            "minX": -3,
+            "minY": 0,
+            "maxX": 157,
+            "maxY": 74,
+            "width": 160,
+            "height": 74
+          },
+          "position": [
+            0,
+            0,
+            -19
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "divider-x-2",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 20,
+          "bounds": {
+            "minX": -3,
+            "minY": 0,
+            "maxX": 157,
+            "maxY": 74,
+            "width": 160,
+            "height": 74
+          },
+          "position": [
+            0,
+            0,
+            19
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "divider-y-1",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 20,
+          "bounds": {
+            "minX": -3,
+            "minY": 0,
+            "maxX": 117,
+            "maxY": 74,
+            "width": 120,
+            "height": 74
+          },
+          "position": [
+            -25.667,
+            0,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "divider-y-2",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 20,
+          "bounds": {
+            "minX": -3,
+            "minY": 0,
+            "maxX": 117,
+            "maxY": 74,
+            "width": 120,
+            "height": 74
+          },
+          "position": [
+            25.667,
+            0,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 616,
+        "vertices": 616,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "letters",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "letterFacesExist": true,
+        "letterFacesAtHalfDepth": true,
+        "letterWallCount": true,
+        "letterWallsStanding": true,
+        "letterWallsHorizontalNormals": true,
+        "letterWallsDistinct": true,
+        "letterWallsNotStacked": true,
+        "letterWallDepthExact": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 13,
+      "contourCount": 37,
+      "totalVertices": 242,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "part-letter-front",
+          "contours": 13,
+          "outers": 1,
+          "holes": 12,
+          "vertices": 55,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 128,
+            "maxY": 160,
+            "width": 128,
+            "height": 160
+          },
+          "position": [
+            0,
+            0,
+            40
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "part-letter-back",
+          "contours": 13,
+          "outers": 1,
+          "holes": 12,
+          "vertices": 55,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 128,
+            "maxY": 160,
+            "width": 128,
+            "height": 160
+          },
+          "position": [
+            0,
+            0,
+            -40
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "wall-strip-0",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 59.2,
+            "maxY": 80,
+            "width": 59.2,
+            "height": 83
+          },
+          "position": [
+            -23.819,
+            -51.514,
+            0
+          ],
+          "normal": [
+            0.9459,
+            -0.3243,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-1",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 25.6,
+            "maxY": 80,
+            "width": 25.6,
+            "height": 83
+          },
+          "position": [
+            0,
+            -22.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-2",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 59.2,
+            "maxY": 80,
+            "width": 59.2,
+            "height": 83
+          },
+          "position": [
+            23.819,
+            -51.514,
+            0
+          ],
+          "normal": [
+            -0.9459,
+            -0.3243,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-3",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 32,
+            "maxY": 80,
+            "width": 32,
+            "height": 83
+          },
+          "position": [
+            48,
+            -78.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-4",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 167.0449,
+            "maxY": 80,
+            "width": 167.0449,
+            "height": 83
+          },
+          "position": [
+            38.563,
+            -0.431,
+            0
+          ],
+          "normal": [
+            0.9578,
+            0.2873,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-5",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 32,
+            "maxY": 80,
+            "width": 32,
+            "height": 83
+          },
+          "position": [
+            0,
+            78.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-6",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 167.0449,
+            "maxY": 80,
+            "width": 167.0449,
+            "height": 83
+          },
+          "position": [
+            -38.563,
+            -0.431,
+            0
+          ],
+          "normal": [
+            -0.9578,
+            0.2873,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-7",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 32,
+            "maxY": 80,
+            "width": 32,
+            "height": 83
+          },
+          "position": [
+            -48,
+            -78.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-8",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 19.2,
+            "maxY": 80,
+            "width": 19.2,
+            "height": 83
+          },
+          "position": [
+            0,
+            -1.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-9",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 41.1359,
+            "maxY": 80,
+            "width": 41.1359,
+            "height": 83
+          },
+          "position": [
+            -6.259,
+            20.35,
+            0
+          ],
+          "normal": [
+            0.9724,
+            -0.2334,
+            0
+          ]
+        },
+        {
+          "id": "wall-strip-10",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 0,
+            "minY": -3,
+            "maxX": 41.1359,
+            "maxY": 80,
+            "width": 41.1359,
+            "height": 83
+          },
+          "position": [
+            6.259,
+            20.35,
+            0
+          ],
+          "normal": [
+            -0.9724,
+            -0.2334,
+            0
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 242,
+        "vertices": 242,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "rounded",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 6,
+      "contourCount": 6,
+      "totalVertices": 618,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 140,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-front",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 80,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-back",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 80,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "panel-left",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 89,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            -78.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-right",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 89,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            78.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-top",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 140,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            38.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 618,
+        "vertices": 618,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "trapezoidal",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 6,
+      "contourCount": 6,
+      "totalVertices": 280,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-front",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 40,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 44,
+            "width": 160,
+            "height": 44
+          },
+          "position": [
+            0,
+            -18,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-back",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 56,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "panel-left",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 40,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            -78.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-right",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 40,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            78.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-top",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 4,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 125.2837,
+            "width": 160,
+            "height": 125.2837
+          },
+          "position": [
+            0,
+            63.437,
+            0.431
+          ],
+          "normal": [
+            0,
+            0.9578,
+            0.2873
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 280,
+        "vertices": 280,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "sliding",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 6,
+      "contourCount": 7,
+      "totalVertices": 402,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-front",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 56,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-back",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 56,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "panel-left",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 52,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            -78.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-right",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 52,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            78.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "lid-sliding",
+          "contours": 2,
+          "outers": 1,
+          "holes": 1,
+          "vertices": 86,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 172,
+            "maxY": 117,
+            "width": 172,
+            "height": 117
+          },
+          "position": [
+            0,
+            38.45,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 402,
+        "vertices": 402,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "eye_hinge",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 9,
+      "contourCount": 13,
+      "totalVertices": 756,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-front",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 56,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-left",
+          "contours": 2,
+          "outers": 1,
+          "holes": 1,
+          "vertices": 90,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 126.025,
+            "maxY": 89.025,
+            "width": 126.025,
+            "height": 89.025
+          },
+          "position": [
+            -78.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-right",
+          "contours": 2,
+          "outers": 1,
+          "holes": 1,
+          "vertices": 90,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 126.025,
+            "maxY": 89.025,
+            "width": 126.025,
+            "height": 89.025
+          },
+          "position": [
+            78.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-back",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 68,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "lid-hinged",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 24,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            41.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "clevis-l",
+          "contours": 2,
+          "outers": 1,
+          "holes": 1,
+          "vertices": 160,
+          "bounds": {
+            "minX": -8.375,
+            "minY": -5.2711,
+            "maxX": 5.275,
+            "maxY": 5.2711,
+            "width": 13.65,
+            "height": 10.5423
+          },
+          "position": [
+            -40,
+            43,
+            -60
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "clevis-r",
+          "contours": 2,
+          "outers": 1,
+          "holes": 1,
+          "vertices": 160,
+          "bounds": {
+            "minX": -8.375,
+            "minY": -5.2711,
+            "maxX": 5.275,
+            "maxY": 5.2711,
+            "width": 13.65,
+            "height": 10.5423
+          },
+          "position": [
+            40,
+            43,
+            -60
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "hinge-pin",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 8,
+          "bounds": {
+            "minX": -3.725,
+            "minY": -3.725,
+            "maxX": 3.725,
+            "maxY": 3.725,
+            "width": 7.45,
+            "height": 7.45
+          },
+          "position": [
+            0,
+            43,
+            -60
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 756,
+        "vertices": 756,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "cajonera",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 11,
+      "contourCount": 18,
+      "totalVertices": 616,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-front",
+          "contours": 4,
+          "outers": 1,
+          "holes": 3,
+          "vertices": 120,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-back",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 84,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "panel-right",
+          "contours": 3,
+          "outers": 1,
+          "holes": 2,
+          "vertices": 76,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            78.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-left",
+          "contours": 3,
+          "outers": 1,
+          "holes": 2,
+          "vertices": 76,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 120,
+            "maxY": 80,
+            "width": 120,
+            "height": 80
+          },
+          "position": [
+            -78.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-top",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            38.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "caj-shelf-1",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": -3,
+            "minY": 0,
+            "maxX": 157,
+            "maxY": 114,
+            "width": 160,
+            "height": 114
+          },
+          "position": [
+            0,
+            -12.833,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "caj-shelf-2",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": -3,
+            "minY": 0,
+            "maxX": 157,
+            "maxY": 114,
+            "width": 160,
+            "height": 114
+          },
+          "position": [
+            0,
+            12.833,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "caj-front-1",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 9,
+            "minY": 7.5,
+            "maxX": 151,
+            "maxY": 29.1667,
+            "width": 142,
+            "height": 21.6667
+          },
+          "position": [
+            0,
+            -21.667,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "caj-front-2",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 9,
+            "minY": 29.1667,
+            "maxX": 151,
+            "maxY": 50.8333,
+            "width": 142,
+            "height": 21.6667
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "caj-front-3",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 12,
+          "bounds": {
+            "minX": 9,
+            "minY": 50.8333,
+            "maxX": 151,
+            "maxY": 72.5,
+            "width": 142,
+            "height": 21.6667
+          },
+          "position": [
+            0,
+            21.667,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 616,
+        "vertices": 616,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "hexagonal",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 8,
+      "contourCount": 8,
+      "totalVertices": 372,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "wall-0",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 44,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 74.4782,
+            "maxY": 80,
+            "width": 74.4782,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "wall-1",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 44,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 64.0859,
+            "maxY": 80,
+            "width": 64.0859,
+            "height": 80
+          },
+          "position": [
+            50.662,
+            0,
+            29.25
+          ],
+          "normal": [
+            0.866,
+            0,
+            0.5
+          ]
+        },
+        {
+          "id": "wall-2",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 44,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 74.4782,
+            "maxY": 80,
+            "width": 74.4782,
+            "height": 80
+          },
+          "position": [
+            50.662,
+            0,
+            -29.25
+          ],
+          "normal": [
+            0.866,
+            0,
+            -0.5
+          ]
+        },
+        {
+          "id": "wall-3",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 44,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 64.0859,
+            "maxY": 80,
+            "width": 64.0859,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "wall-4",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 44,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 74.4782,
+            "maxY": 80,
+            "width": 74.4782,
+            "height": 80
+          },
+          "position": [
+            -50.662,
+            0,
+            -29.25
+          ],
+          "normal": [
+            -0.866,
+            0,
+            -0.5
+          ]
+        },
+        {
+          "id": "wall-5",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 44,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 64.0859,
+            "maxY": 80,
+            "width": 64.0859,
+            "height": 80
+          },
+          "position": [
+            -50.662,
+            0,
+            29.25
+          ],
+          "normal": [
+            -0.866,
+            0,
+            0.5
+          ]
+        },
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 54,
+          "bounds": {
+            "minX": -65.8179,
+            "minY": -60,
+            "maxX": 65.8179,
+            "maxY": 60,
+            "width": 131.6359,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-top",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 54,
+          "bounds": {
+            "minX": -65.8179,
+            "minY": -60,
+            "maxX": 65.8179,
+            "maxY": 60,
+            "width": 131.6359,
+            "height": 120
+          },
+          "position": [
+            0,
+            38.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 372,
+        "vertices": 372,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "integrated_hinge",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 9,
+      "contourCount": 13,
+      "totalVertices": 616,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 100,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-front",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 56,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-left",
+          "contours": 2,
+          "outers": 1,
+          "holes": 1,
+          "vertices": 90,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 126.025,
+            "maxY": 89.025,
+            "width": 126.025,
+            "height": 89.025
+          },
+          "position": [
+            -78.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-right",
+          "contours": 2,
+          "outers": 1,
+          "holes": 1,
+          "vertices": 90,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 126.025,
+            "maxY": 89.025,
+            "width": 126.025,
+            "height": 89.025
+          },
+          "position": [
+            78.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-back",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 68,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 80,
+            "width": 160,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "lid-hinged",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 24,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            41.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "clevis-l",
+          "contours": 2,
+          "outers": 1,
+          "holes": 1,
+          "vertices": 90,
+          "bounds": {
+            "minX": -8.375,
+            "minY": -5.275,
+            "maxX": 5.275,
+            "maxY": 5.275,
+            "width": 13.65,
+            "height": 10.55
+          },
+          "position": [
+            -40,
+            43,
+            -60
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "clevis-r",
+          "contours": 2,
+          "outers": 1,
+          "holes": 1,
+          "vertices": 90,
+          "bounds": {
+            "minX": -8.375,
+            "minY": -5.275,
+            "maxX": 5.275,
+            "maxY": 5.275,
+            "width": 13.65,
+            "height": 10.55
+          },
+          "position": [
+            40,
+            43,
+            -60
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "hinge-pin",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 8,
+          "bounds": {
+            "minX": -3.725,
+            "minY": -3.725,
+            "maxX": 3.725,
+            "maxY": 3.725,
+            "width": 7.45,
+            "height": 7.45
+          },
+          "position": [
+            0,
+            43,
+            -60
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 616,
+        "vertices": 616,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    },
+    {
+      "type": "flex_box",
+      "pass": true,
+      "checks": {
+        "hasParts": true,
+        "allClosed": true,
+        "allFinite": true,
+        "winding": true,
+        "noSelfIntersections": true,
+        "boundsHold": true,
+        "transformsFinite": true,
+        "noDuplicateTransforms": true,
+        "kerfClean": true,
+        "dxfClean": true
+      },
+      "partCount": 10,
+      "contourCount": 10,
+      "totalVertices": 904,
+      "totalSelfIntersections": 0,
+      "parts": [
+        {
+          "id": "panel-bottom",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 108,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            -38.5,
+            0
+          ],
+          "normal": [
+            0,
+            -1,
+            0
+          ]
+        },
+        {
+          "id": "panel-front",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 68,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 121,
+            "maxY": 80,
+            "width": 121,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            58.5
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-back",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 68,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 121,
+            "maxY": 80,
+            "width": 121,
+            "height": 80
+          },
+          "position": [
+            0,
+            0,
+            -58.5
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "panel-left",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 52,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 81,
+            "maxY": 80,
+            "width": 81,
+            "height": 80
+          },
+          "position": [
+            -78.5,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "panel-right",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 52,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 81,
+            "maxY": 80,
+            "width": 81,
+            "height": 80
+          },
+          "position": [
+            78.5,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "strip-fr",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 112,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 28.2743,
+            "maxY": 80,
+            "width": 28.2743,
+            "height": 80
+          },
+          "position": [
+            60.5,
+            0,
+            40.5
+          ],
+          "normal": [
+            1,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "strip-rb",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 112,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 28.2743,
+            "maxY": 80,
+            "width": 28.2743,
+            "height": 80
+          },
+          "position": [
+            60.5,
+            0,
+            -40.5
+          ],
+          "normal": [
+            1,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "strip-bl",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 112,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 28.2743,
+            "maxY": 80,
+            "width": 28.2743,
+            "height": 80
+          },
+          "position": [
+            -60.5,
+            0,
+            -40.5
+          ],
+          "normal": [
+            -1,
+            0,
+            -1
+          ]
+        },
+        {
+          "id": "strip-lf",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 112,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 28.2743,
+            "maxY": 80,
+            "width": 28.2743,
+            "height": 80
+          },
+          "position": [
+            -60.5,
+            0,
+            40.5
+          ],
+          "normal": [
+            -1,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "panel-top",
+          "contours": 1,
+          "outers": 1,
+          "holes": 0,
+          "vertices": 108,
+          "bounds": {
+            "minX": 0,
+            "minY": 0,
+            "maxX": 160,
+            "maxY": 120,
+            "width": 160,
+            "height": 120
+          },
+          "position": [
+            0,
+            38.5,
+            0
+          ],
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "dxf": {
+        "lines": 616,
+        "vertices": 616,
+        "duplicates": 0,
+        "openVertices": 0,
+        "pass": true,
+        "fails": []
+      },
+      "failures": []
+    }
+  ],
+  "pass": true
+}

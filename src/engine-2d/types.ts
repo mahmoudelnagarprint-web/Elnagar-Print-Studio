@@ -1,0 +1,189 @@
+/**
+ * Elnagar Print Laser Studio - Engine 2D Types
+ * Mathematical and geometric data structures for laser cutting CAD.
+ */
+
+export type Point2D = [number, number];
+
+export interface BoundingBox2D {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  width: number;
+  height: number;
+}
+
+export type LaserLayerType = 'cut' | 'score' | 'engrave';
+
+export interface Contour2D {
+  id: string;
+  points: Point2D[];
+  isHole: boolean;
+  closed: boolean;
+  layer?: LaserLayerType;
+}
+
+export interface Part2D {
+  id: string;
+  name: string;
+  nameAr?: string;
+  materialThickness: number;
+  contours: Contour2D[];
+  bounds: BoundingBox2D;
+  quantity?: number;
+  /**
+   * Optional sheet material tag. `acrylic` parts render frosted/clear in the
+   * 3D preview (lids, knobs); everything else defaults to wood/mdf.
+   */
+  material?: 'mdf' | 'acrylic';
+  /**
+   * Optional override for the 3D extrusion depth. Parts whose physical length
+   * runs along the extrusion axis (hinge pins) set this; every other part
+   * extrudes by `materialThickness`.
+   */
+  extrudeDepth?: number;
+  /**
+   * 3D-preview-only helper geometry (e.g. translucent photo placeholders).
+   * Render-only parts must never be exported, nested or counted as cut pieces.
+   */
+  renderOnly?: boolean;
+  // Position and orientation in 3D assembly space
+  assemblyTransform?: {
+    position: [number, number, number];
+    rotation: [number, number, number];
+    /** Outward normal vector for explosion direction in 3D viewer */
+    normal?: [number, number, number];
+    /**
+     * Lid motion for variant boxes (Task 4). `hinge` pivots the part about a
+     * world axis through `origin` (right-hand rule, positive angle opens);
+     * `slide` translates the part along `axis` by `distance * lidOpening`.
+     */
+    kinematics?: {
+      type: 'hinge';
+      origin: [number, number, number];
+      axis?: [number, number, number];
+      /** Total opening angle in radians (default π/2). */
+      openAngle?: number;
+    } | {
+      type: 'slide';
+      axis: [number, number, number];
+      distance: number;
+    };
+    /**
+     * Living-hinge bend (Task 4 flex corners): the flat strip wraps around a
+     * vertical axis at (cx, cz). Local +x is arc length; the strip runs from
+     * angle `startDeg + sweepDeg` down to `startDeg` (facets sample it in
+     * between), with the strip's centre plane at `radius` and its 2D y-centre
+     * at world height `y`.
+     */
+    bend?: {
+      cx: number;
+      cz: number;
+      y: number;
+      radius: number;
+      startDeg: number;
+      sweepDeg: number;
+      facets: number;
+    };
+    /**
+     * Continuous swept wall shell (Shape2Box living-hinge mode). The flat
+     * living-hinge strip is a single cut piece on the bed, but in 3D it wraps
+     * around the silhouette perimeter into a closed vertical shell. `path` is
+     * the centreline in world XZ (x → world X, y → world Z); the ribbon is
+     * extruded vertically between `yBottom` and `yTop` with the given
+     * `thickness`. A path whose first and last points coincide is closed.
+     */
+    shell?: {
+      path: Point2D[];
+      yBottom: number;
+      yTop: number;
+      thickness: number;
+      /**
+       * Living-hinge kerf slits mapped onto the shell: `x` is the arc length
+       * along `path` (mm from the path start), [y0, y1] the world-Y span.
+       */
+      slits?: { x: number; y0: number; y1: number }[];
+      /** Slit kerf width in mm (default 0.35). */
+      slitWidth?: number;
+    };
+  };
+}
+
+export interface KerfOptions {
+  kerfMm: number;
+  autoDetectHoles?: boolean;
+  miterLimit?: number;
+}
+
+export interface FingerJointConfig {
+  edgeLength: number;
+  materialThickness: number;
+  targetFingerWidth?: number;
+  fingerCount?: number;
+  clearanceMm?: number;
+  kerfMm?: number;
+  maleStarts?: boolean;
+  cornerMarginMm?: number;
+}
+
+export interface FingerSpan {
+  start: number;
+  end: number;
+  isTab: boolean;
+  width: number;
+}
+
+export interface EdgeJointResult {
+  spans: FingerSpan[];
+  pathSegments: Point2D[];
+  totalTabs: number;
+  actualFingerWidth: number;
+}
+
+export interface HalfLapDividerConfig {
+  length: number;
+  height: number;
+  materialThickness: number;
+  slotPositions: number[]; // X locations of intersecting slots
+  slotFromTop?: boolean;   // true = slot cuts down from top (to middle), false = cuts up from bottom
+  clearanceMm?: number;
+  kerfMm?: number;
+  /** Optional tenon width/height on both ends that enters a wall slot. */
+  endTabWidth?: number;
+  endTabLength?: number;
+}
+
+/**
+ * Optional interior wall slots that receive divider end tenons.
+ * Positions are given in world millimetres.
+ */
+export interface InteriorSlotSpec {
+  /** World X positions of the Y-dividers → holes in the front/back walls. */
+  frontBackX?: number[];
+  /** World Z positions of the X-dividers → holes in the left/right walls. */
+  leftRightZ?: number[];
+  /** Divider tenon width along the wall height. */
+  tabWidth: number;
+  /**
+   * Task 5 (Cajonera): world-Y heights of horizontal shelf tenons that enter
+   * the left/right walls at mid-depth. Absent → no shelf slots.
+   */
+  leftRightShelvesY?: number[];
+  /** Shelf tenon width along the wall depth (world Z). */
+  shelfTabWidth?: number;
+  /**
+   * Task 5 (Cajonera): closed CCW window contours in front-wall local
+   * millimetres ([0..W] × [0..H]) punched as inner loops into the front wall.
+   * Absent → the front wall stays byte-for-byte the verified Task 2 panel.
+   */
+  frontWindows?: Point2D[][];
+}
+
+export interface ExportOptions {
+  units?: 'mm' | 'inch';
+  dxfVersion?: 'R12' | 'R14';
+  separateLayersByColor?: boolean;
+  bedWidth?: number;
+  bedHeight?: number;
+}

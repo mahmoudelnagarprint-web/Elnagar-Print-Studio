@@ -1,0 +1,218 @@
+/**
+ * Elnagar Print Laser Studio - Generator Registry
+ * Single source of truth for all parametric generators.
+ * Maps GeneratorType -> generate function.
+ */
+
+import type { Part2D } from '../engine-2d/types';
+import { boxGenerator } from './box-generator';
+import { dividersGenerator } from './dividers-generator';
+import { lettersGenerator } from './letters-generator';
+import { roundedGenerator } from './rounded-generator';
+import { trapezoidalGenerator } from './trapezoidal-generator';
+import { slidingLidGenerator } from './sliding-lid-generator';
+import { buildHingeBox } from './hinge-box';
+import { cajoneraGenerator } from './cajonera-generator';
+import { hexagonalGenerator } from './hexagonal-generator';
+import { flexBoxGenerator } from './flex-box-generator';
+import { shape2boxGenerator, type Shape2BoxOptions } from '../engine-2d/generators/shape2box';
+import {
+  quadLanternGenerator,
+  type QuadLanternOptions
+} from '../engine-2d/generators/quad-lantern';
+import {
+  collageFrameGenerator,
+  type CollageFrameSpec
+} from '../engine-2d/generators/collage-frame';
+import {
+  deskOrganizerGenerator,
+  type DeskOrganizerOptions
+} from '../engine-2d/generators/desk-organizer';
+import {
+  servingTrayGenerator,
+  type ServingTrayOptions
+} from '../engine-2d/generators/serving-tray';
+
+export type GeneratorType =
+  | 'box'
+  | 'dividers'
+  | 'letters'
+  | 'rounded'
+  | 'trapezoidal'
+  | 'sliding'
+  | 'eye_hinge'
+  | 'cajonera'
+  | 'hexagonal'
+  | 'integrated_hinge'
+  | 'flex_box'
+  | 'shape2box'
+  | 'quad-lantern'
+  | 'collage-frame'
+  | 'serving-tray'
+  | 'desk-organizer';
+
+export interface GeneratorParams {
+  width: number;
+  depth: number;
+  height: number;
+  thickness: number;
+  fingerWidth: number;
+  /** 0 / undefined = derive the count from the tab width. */
+  fingerCount?: number;
+  clearance: number;
+  hasLid: boolean;
+  gridRows: number;
+  gridCols: number;
+  letterText: string;
+  loadedFont?: unknown; // opentype.Font — typed loosely to avoid engine-2d coupling
+  /**
+   * Shape2Box only: silhouette + construction mode. The studio passes the
+   * active shape library selection through here (width/height/thickness/hasLid
+   * come from the standard params).
+   */
+  shape2box?: Omit<Shape2BoxOptions, 'width' | 'height' | 'thickness' | 'hasLid'>;
+  /**
+   * QuadLantern only: the lantern's own parametric dimensions. The global
+   * `thickness` is passed through separately.
+   */
+  quadLantern?: Omit<QuadLanternOptions, 'thickness'>;
+  /**
+   * CollageFrame only: the complete tableau specification (photo frames,
+   * welded text/artwork, outer shell, back layer, mounting style).
+   */
+  collageFrame?: CollageFrameSpec;
+  /**
+   * DeskOrganizer only: the organizer's own parametric dimensions. Width /
+   * depth / height come from this block (the organizer is not a box), while
+   * the global `thickness` is still passed through the generator path.
+   */
+  deskOrganizer?: DeskOrganizerUiOptions;
+  /**
+   * ServingTray only: the tray's own parametric dimensions. The global
+   * `thickness` is passed through separately.
+   */
+  servingTray?: Omit<ServingTrayOptions, 'thickness'>;
+}
+
+export type GeneratorFn = (params: GeneratorParams) => Part2D[];
+
+/** DeskOrganizer option block as carried through the registry. */
+export type DeskOrganizerUiOptions = Omit<DeskOrganizerOptions, 'thickness'>;
+
+/**
+ * Generator types whose geometry genuinely contains a removable top lid.
+ * `sliding` has an integral sliding lid and `letters` has no lid at all, so
+ * neither exposes the viewport Lid / No Lid toggle.
+ */
+export const lidCapableTypes: readonly GeneratorType[] = [
+  'box',
+  'dividers',
+  'rounded',
+  'trapezoidal',
+  'eye_hinge',
+  'integrated_hinge',
+  'cajonera',
+  'hexagonal',
+  'flex_box',
+  'shape2box',
+];
+
+export function supportsLidToggle(type: GeneratorType): boolean {
+  return lidCapableTypes.includes(type);
+}
+
+export const generatorMap: Record<GeneratorType, GeneratorFn> = {
+  box: boxGenerator,
+  dividers: dividersGenerator,
+  letters: lettersGenerator,
+  rounded: roundedGenerator,
+  trapezoidal: trapezoidalGenerator,
+  sliding: slidingLidGenerator,
+  eye_hinge: (params) => buildHingeBox(params, 'eye'),
+  cajonera: cajoneraGenerator,
+  hexagonal: hexagonalGenerator,
+  integrated_hinge: (params) => buildHingeBox(params, 'finger'),
+  flex_box: flexBoxGenerator,
+  shape2box: (params) =>
+    shape2boxGenerator({
+      ...(params.shape2box ?? {}),
+      points: params.shape2box?.points ?? [],
+      width: params.width,
+      height: params.height,
+      thickness: params.thickness,
+      hasLid: params.hasLid,
+      // Global Joints controls drive Shape2Box tabs/slots too (manual count
+      // wins; otherwise the tab width fixes the count).
+      tabWidth: params.shape2box?.tabWidth ?? params.fingerWidth,
+      fingerCount: params.shape2box?.fingerCount ?? params.fingerCount,
+    }),
+  'desk-organizer': (params) =>
+    deskOrganizerGenerator({
+      width: 340,
+      depth: 245,
+      height: 280,
+      ...(params.deskOrganizer ?? {}),
+      thickness: params.thickness,
+    }),
+  'collage-frame': (params) =>
+    collageFrameGenerator({ ...(params.collageFrame ?? {}), thickness: params.thickness }),
+  'quad-lantern': (params) =>
+    quadLanternGenerator({
+      ...(params.quadLantern ?? {
+        sideCount: 4,
+        totalHeight: 240,
+        baseBottomDiameter: 105,
+        waistDiameter: 82,
+        crownDiameter: 126,
+        domeTopDiameter: 54,
+        skirtRatio: 0.22,
+        bodyRatio: 0.52,
+        domeRatio: 0.26,
+        cutoutStyle: 'classic_ramadan' as const,
+        crownStyle: 'ogee' as const,
+        includeHangingRing: true,
+        includeTopCap: true,
+        includeLEDOpening: true,
+      }),
+      thickness: params.thickness,
+    }),
+  'serving-tray': (params) =>
+    servingTrayGenerator({
+      width: params.width,
+      depth: params.depth,
+      height: params.height,
+      ...(params.servingTray ?? {}),
+      thickness: params.thickness,
+    }),
+};
+
+export const generatorLabels: Record<GeneratorType, { en: string; ar: string }> = {
+  box: { en: '📦 Standard Box', ar: 'صندوق قياسي بتعشيق' },
+  dividers: { en: '🗄️ Grid Compartments', ar: 'منظم وقواطع شبكية' },
+  letters: { en: '🔤 3D Channel Letter', ar: 'حروف وشعارات مجسمة 3D' },
+  rounded: { en: '🔘 Rounded Corner Box', ar: 'صندوق بأركان مدورة' },
+  trapezoidal: { en: '📐 Trapezoidal (Tapered) Box', ar: 'صندوق مُنحرم (مائل)' },
+  sliding: { en: '🎚️ Sliding Lid Box', ar: 'صندوق بالغطاء المنزلق' },
+  eye_hinge: { en: '🔩 Eye Hinge Box', ar: 'صندوق بمفصلات العين' },
+  cajonera: { en: '🚪 Cajonera Drawer Box', ar: 'درج صناديق (Cajonera)' },
+  hexagonal: { en: '⬡ Hexagonal Six-Sided Box', ar: 'صندوق مسدس (ستة جوانب)' },
+  integrated_hinge: { en: '🔗 Integrated Finger-Hinge Box', ar: 'صندوق بمفصل أصابع متكامل' },
+  flex_box: { en: '🪜 Flex Box (Living Hinge)', ar: 'صندوق مرن (مفصل حي)' },
+  shape2box: { en: '🎁 Shape2Box — Free Shape Box', ar: 'مولد الصناديق الحرة (Shape2Box)' },
+  'quad-lantern': {
+    en: '🏮 Ramadan Lantern (4–6 Sides)',
+    ar: 'مولد الفانوس (رباعي / سداسي)'
+  },
+  'collage-frame': {
+    en: '🖼️ Photo Collage & Wall Tableau',
+    ar: 'مولد البراويز والتابلوهات'
+  },
+  'desk-organizer': {
+    en: '🗃️ Modular Desk & File Organizer',
+    ar: 'مولد منظم المكتب والملفات'
+  },
+  'serving-tray': {
+    en: '🍽️ Serving & Hospitality Tray',
+    ar: 'مولد صينية التقديم والضيافة'
+  },
+};
