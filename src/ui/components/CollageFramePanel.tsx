@@ -39,9 +39,11 @@ import {
   type CollageFrameModel,
   type CollageFrameShape,
   type CollageFrameSpec,
+  type CollageLayoutMode,
   type CollageMountStyle,
   type CollagePhotoFrame,
   type CollagePresetId,
+  type CollageReliefStyle,
   type CollageShellMode,
   type CollageTextSpec,
 } from '../../engine-2d/generators/collage-frame';
@@ -630,6 +632,14 @@ export function CollageFramePanel({
   };
 
   const addFrame = (): void => {
+    // In an auto-layout mode the solver owns the frames: +إضافة برواز raises
+    // the frame count and the active solver re-distributes them (never a frame
+    // stacked blindly at (0,0)).
+    if (value.layoutMode && value.layoutMode !== 'freeform') {
+      const current = value.frameCount ?? displayFrames.length;
+      onChange({ frameCount: Math.min(COLLAGE_MAX_FRAMES, Math.max(1, current + 1)) });
+      return;
+    }
     const base = value.frames && value.frames.length > 0 ? value.frames : displayFrames;
     if (base.length >= COLLAGE_MAX_FRAMES) return;
     const id = `frame-${Date.now().toString(36)}`;
@@ -675,6 +685,9 @@ export function CollageFramePanel({
       autoBridgeDetached: true,
       bridgeWidth: COLLAGE_DEFAULT_BRIDGE,
       scaleToWidth: true,
+      layoutMode: 'freeform',
+      frameCount: undefined,
+      reliefStyle: 'flat_welded',
     });
     setSelectedFrameId(null);
   };
@@ -845,6 +858,42 @@ export function CollageFramePanel({
             ))}
           </div>
         </div>
+
+        {/* 1b ── SMART AUTO-LAYOUT (`توزيع البراويز التلقائي`) */}
+        <SectionTitle>{ar ? 'التوزيع التلقائي للبراويز' : 'Smart auto-layout'}</SectionTitle>
+        <Segmented<CollageLayoutMode>
+          options={[
+            { id: 'around_text_rows', label: ar ? 'صفوف حول الكلمة' : 'Rows around word' },
+            { id: 'staggered_diamond', label: ar ? 'متدرّج ماسي' : 'Diamond' },
+            { id: 'clean_grid', label: ar ? 'شبكة منتظمة' : 'Clean grid' },
+            { id: 'radial_circle', label: ar ? 'توزيع دائري' : 'Radial' },
+            { id: 'packed_heart', label: ar ? 'داخل قلب' : 'Packed heart' },
+            { id: 'freeform', label: ar ? 'حر يدوي' : 'Freeform' },
+          ]}
+          active={value.layoutMode ?? 'freeform'}
+          onPick={(m) =>
+            onChange({ layoutMode: m, frames: [], frameCount: value.frameCount ?? displayFrames.length })
+          }
+        />
+        {(value.layoutMode ?? 'freeform') !== 'freeform' && (
+          <div className="flex items-center justify-between gap-2 bg-[#12161f] rounded-lg border border-[#232c3b] px-2 py-1.5">
+            <span className="text-[10px] text-slate-400">{ar ? 'عدد البراويز' : 'Frame count'}</span>
+            <NumberField
+              value={value.frameCount ?? displayFrames.length}
+              min={1}
+              max={COLLAGE_MAX_FRAMES}
+              step={1}
+              unit=""
+              onChange={(v) => onChange({ frameCount: Math.round(v), frames: [] })}
+            />
+            <button
+              onClick={() => onChange({ frames: [], frameCount: value.frameCount ?? displayFrames.length })}
+              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-orange-500/20 border border-orange-500/40 text-orange-300 hover:bg-orange-500/30 transition cursor-pointer"
+            >
+              {ar ? 'إعادة التوزيع' : 'Arrange now'}
+            </button>
+          </div>
+        )}
 
         <Slider
           label={ar ? 'العرض الكلي للتابلو' : 'Overall tableau width'}
@@ -1073,6 +1122,20 @@ export function CollageFramePanel({
             onChange={(v) => onChange({ rimWidth: v })}
           />
         )}
+        <div>
+          <div className="text-[11px] font-bold text-slate-300 mb-1">
+            {ar ? 'مستوى التجسيم 3D' : 'Raised 3D relief'}
+          </div>
+          <Segmented<CollageReliefStyle>
+            options={[
+              { id: 'flat_welded', label: ar ? 'مسطّح ملحوم' : 'Flat welded' },
+              { id: 'raised_text', label: ar ? 'كلمة بارزة 3D' : 'Raised word' },
+              { id: 'full_3d_relief', label: ar ? 'تجسيم كامل' : 'Full 3D relief' },
+            ]}
+            active={value.reliefStyle ?? 'flat_welded'}
+            onPick={(m) => onChange({ reliefStyle: m })}
+          />
+        </div>
         <input
           ref={shellFileRef}
           type="file"
@@ -1179,14 +1242,14 @@ export function CollageFramePanel({
         <SectionTitle>{ar ? 'الظهر والتثبيت' : 'Back layer & mounting'}</SectionTitle>
         <Segmented<CollageBackMode>
           options={[
-            { id: 'photo_pockets', label: ar ? 'جيوب صور' : 'Photo pockets' },
-            { id: 'solid_backer', label: ar ? 'ظهر مصمت' : 'Solid backer' },
-            { id: 'front_only', label: ar ? 'بدون ظهر' : 'No back' },
+            { id: 'openwork_pockets', label: ar ? 'مفرّغ + جيوب صور' : 'Openwork pockets' },
+            { id: 'openwork_front_only', label: ar ? 'وش أمامي مفرّغ' : 'Front only' },
+            { id: 'contrast_solid_backer', label: ar ? 'ظهر مصمت متباين' : 'Contrast backer' },
           ]}
           active={backMode}
           onPick={(m) => onChange({ backLayerMode: m })}
         />
-        {backMode === 'photo_pockets' && (
+        {backMode === 'openwork_pockets' && (
           <Slider
             label={ar ? 'خلوص جيب الصورة' : 'Pocket clearance'}
             unit="mm"

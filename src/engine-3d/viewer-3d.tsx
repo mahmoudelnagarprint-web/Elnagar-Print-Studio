@@ -345,14 +345,25 @@ export function part2DToMesh(
 
   const isDivider = part.id.startsWith('divider-');
   const isLetter = part.id.includes('letter');
+  // CollageFrame layers: the openwork Front Face is natural MDF, the raised
+  // 3D overlay (word + frame bezels) is a gold accent layer, and the backing
+  // silhouette is a deep charcoal so every opening reads as a real shadow
+  // relief — never a flat uniform slab. The openwork holes themselves are
+  // real geometry, so the viewer never fills a see-through cavity.
+  const isCollageBack = part.id === 'cf-back';
+  const isCollageOverlay = part.id === 'cf-overlay';
   const isAcrylic = part.material === 'acrylic';
   const defaultColor = isAcrylic
     ? 0x9fd8e8
-    : isDivider
-      ? 0xb58957
-      : isLetter
-        ? 0xe29d52
-        : 0xd2a679;
+    : isCollageBack
+      ? 0x2e2218
+      : isCollageOverlay
+        ? 0xe0a95a
+        : isDivider
+          ? 0xb58957
+          : isLetter
+            ? 0xe29d52
+            : 0xd2a679;
   const material = new THREE.MeshStandardMaterial({
     color: selected ? 0xf97316 : defaultColor,
     roughness: isAcrylic ? 0.16 : 0.68,

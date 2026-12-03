@@ -6019,6 +6019,586 @@ async function verifyDeskOrganizer(root) {
   };
 }
 
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Dedicated SVG export engine gate                                          */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+const SVG_EXPORT_ENTRY = `
+import { generatorMap } from './src/generators/index';
+import { FingerJointSolver } from './src/engine-2d/joint-solver';
+import { dividersGenerator } from './src/generators/dividers-generator';
+import { cajoneraGenerator } from './src/generators/cajonera-generator';
+import { shape2boxGenerator } from './src/engine-2d/generators/shape2box';
+import { quadLanternGenerator } from './src/engine-2d/generators/quad-lantern';
+import { deskOrganizerGenerator } from './src/engine-2d/generators/desk-organizer';
+import { servingTrayGenerator } from './src/engine-2d/generators/serving-tray';
+import { collageFrameGenerator, presetSpec, COLLAGE_FRAME_PRESETS } from './src/engine-2d/generators/collage-frame';
+import { SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult } from './src/engine-2d/svg-export-engine';
+export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, servingTrayGenerator, collageFrameGenerator, presetSpec, COLLAGE_FRAME_PRESETS, SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult };
+`;
+
+const SVG_EXPORT_PRESETS = ['compact_auto', '1200x800', '900x600', '600x400'];
+const SVG_REQUIRED_LAYERS = {
+  mdf: 'LAYER_CUT_MDF',
+  acrylic: 'LAYER_CUT_ACRYLIC',
+  engrave: 'LAYER_ENGRAVE',
+  frame: 'LAYER_SHEET_FRAME',
+};
+
+/**
+ * `--svg-export` gate: runs the REAL SvgExportEngine over every native
+ * generator and asserts the production contract:
+ *   • 0 bounding-box/polygon overlaps and minGap >= partGap - 0.01 mm
+ *   • 0 vertices outside the viewBox (0 clipped parts)
+ *   • 0 open sub-paths, 0 duplicate / zero-length segments
+ *   • exact 1:1 mm width/height/viewBox parity
+ *   • MDF and Acrylic strictly separated onto colour-coded layers
+ *   • serving-tray (centred st-base/st-deck/circular lids/drawer walls) fully
+ *     inside the sheet with 26 parts split across BOTH cut layers.
+ */
+async function verifySvgExport(root, opts = {}) {
+  let mod;
+  try {
+    mod = await loadNativeBoxModule(root, SVG_EXPORT_ENTRY);
+  } catch (err) {
+    return {
+      mode: 'svg-export',
+      pass: false,
+      error: `Could not bundle the SVG export engine: ${err?.message ?? err}`,
+    };
+  }
+  if (typeof mod.exportPartsToSvgSheet !== 'function' || typeof mod.verifySvgExportResult !== 'function') {
+    return {
+      mode: 'svg-export',
+      pass: false,
+      error: 'SvgExportEngine exports are missing from the entry bundle',
+    };
+  }
+
+  const thickness = opts.thickness ?? 2.6;
+  const baseOpts = {
+    width: opts.width ?? 160,
+    depth: opts.depth ?? 120,
+    height: opts.height ?? 80,
+    thickness,
+    fingerWidth: opts.fingerWidth ?? 10,
+    fingerCount: opts.fingerCount ?? 0,
+    clearance: 0,
+    hasLid: opts.hasLid !== false,
+    gridRows: 3,
+    gridCols: 3,
+    letterText: '',
+    loadedFont: undefined,
+  };
+
+  const servingDefaults = {
+    width: 340,
+    depth: 240,
+    height: 75,
+    thickness,
+    lidThickness: 2.0,
+    rimMargin: 12,
+    cornerRadius: 10,
+    tabWidth: 10,
+    overhang: 6,
+    layoutPreset: 'grid',
+    cols: 2,
+    rows: 2,
+    lidShape: 'rounded_square',
+    lidMountStyle: 'drop_in',
+    lidClearance: 0.6,
+    includeLidKnobs: true,
+    includeTissueBox: true,
+    tissuePosition: 'right',
+    tissueBayWidth: 115,
+    tissueAccessMode: 'drawer',
+    tissueSlotStyle: 'oval',
+    tissueSlotLength: 110,
+    tissueSlotWidth: 36,
+    sidePattern: 'islamic_geo',
+    includeSideHandles: false,
+    lidDecorMode: 'engrave',
+    mechanismPreview: 0,
+  };
+
+  const deskDefaults = {
+    width: 340,
+    depth: 245,
+    height: 280,
+    thickness,
+    sideProfile: 'sloped_stepped',
+    topDepthRatio: 0.48,
+    frontLipHeight: 55,
+    includeFeet: false,
+    fileBayCount: 2,
+    fileBaySide: 'right',
+    fileBayWidth: 75,
+    shelfCount: 3,
+    shelfCols: 1,
+    shelfAsDrawer: [false, false, false],
+    bottomDrawerCount: 1,
+    bottomDrawerHeight: 62,
+    bottomDrawerSpan: 'shelves_only',
+    drawerHandleStyle: 'finger_notch',
+    penStorageMode: 'top_rear',
+    penCompartments: 2,
+    penGridCols: 3,
+    penGridRows: 2,
+    sidePattern: 'islamic_geo',
+    drawerPreview: 0,
+    tabWidth: 10,
+  };
+
+  const quadDefaults = {
+    thickness,
+    sideCount: 4,
+    totalHeight: 240,
+    baseBottomDiameter: 105,
+    waistDiameter: 82,
+    crownDiameter: 126,
+    domeTopDiameter: 54,
+    skirtRatio: 0.22,
+    bodyRatio: 0.52,
+    domeRatio: 0.26,
+    cutoutStyle: 'classic_ramadan',
+    crownStyle: 'ogee',
+    includeHangingRing: true,
+    includeTopCap: true,
+    includeLEDOpening: true,
+    customMainBody: null,
+    customBaseSkirt: null,
+    customBasePlate: null,
+  };
+
+  const cases = [];
+  const collect = (label, factory, expect) => {
+    try {
+      const parts = factory();
+      if (!Array.isArray(parts) || parts.length === 0) {
+        cases.push({ label, error: 'generator returned no parts', expect });
+        return;
+      }
+      cases.push({ label, parts, expect });
+    } catch (err) {
+      cases.push({ label, error: `generator threw: ${err?.message ?? err}`, expect });
+    }
+  };
+
+  collect('native-box', () => mod.FingerJointSolver.createInterlockingBox(baseOpts));
+  collect('grid-box', () =>
+    mod.dividersGenerator({
+      ...baseOpts,
+      gridRows: 3,
+      gridCols: 3,
+    })
+  );
+  collect('native-cajonera', () =>
+    mod.cajoneraGenerator({
+      ...baseOpts,
+      gridRows: 3,
+      gridCols: 3,
+    })
+  );
+  collect('shape2box', () =>
+    mod.shape2boxGenerator({
+      points: [[0, 0], [160, 0], [160, 120], [0, 120]],
+      mode: 'flat',
+      width: 220,
+      height: 55,
+      thickness,
+      hasLid: true,
+      minEdge: 5,
+      tabWidth: 10,
+      fingerCount: 0,
+      maxSides: 16,
+      hingePitch: 3,
+    })
+  );
+  collect('quad-lantern', () => mod.quadLanternGenerator(quadDefaults));
+  collect('serving-tray', () => mod.servingTrayGenerator(servingDefaults), { servingTray: true, expectedParts: 26 });
+  const decorSet = [
+    [[0, 0], [22, 0], [22, 6], [6, 6], [6, 22], [0, 22]],
+    [[26, 0], [40, 0], [33, 14]],
+  ];
+  collect(
+    'serving-tray-engraved',
+    () =>
+      mod.servingTrayGenerator({
+        ...servingDefaults,
+        customSideDecor: decorSet,
+        customTissueTopDecor: decorSet,
+        customLidDecor: decorSet,
+        lidDecorMode: 'engrave',
+      }),
+    { servingTray: true, expectEngrave: true }
+  );
+  collect(
+    'serving-tray-circular-lids',
+    () =>
+      mod.servingTrayGenerator({
+        ...servingDefaults,
+        lidShape: 'circle',
+        includeLidKnobs: false,
+        tissuePosition: 'center',
+        tissueAccessMode: 'hinged_lid',
+      }),
+    { servingTray: true }
+  );
+  collect('desk-organizer', () => mod.deskOrganizerGenerator(deskDefaults));
+  collect('collage-frame', () => mod.collageFrameGenerator(mod.presetSpec('memories_grid', 520, thickness)));
+
+  const fails = [];
+  const evaluations = [];
+  let totalParts = 0;
+  let totalSheets = 0;
+  let minGapMm = Infinity;
+  let totalExports = 0;
+  const layersSeen = new Set();
+  const presetsSeen = new Set();
+
+  const headerOf = (svg) => svg.match(/<svg\b[^>]*>/i)?.[0] ?? '';
+
+  const runOne = (label, parts, options, expect = {}) => {
+    const tag = `${label} [${options.sheetPreset ?? '1200x800'}${options.allowRotation === false ? ' noRot' : ''}${
+      options.separateFiles ? ' split' : ''
+    }${options.groupByMaterial === false ? ' mixed' : ''} gap=${options.partGap ?? 6} m=${options.sheetMargin ?? 5}]`;
+    let res;
+    try {
+      res = mod.exportPartsToSvgSheet(parts, options);
+    } catch (err) {
+      fails.push(`${tag}: export threw: ${err?.message ?? err}`);
+      return;
+    }
+    totalExports++;
+    const audit = res.audit;
+    presetsSeen.add(options.sheetPreset ?? '1200x800');
+
+    if (!audit.pass) {
+      fails.push(`${tag}: ${audit.failures.join('; ')}`);
+      return;
+    }
+    const expectedParts = expect.expectedParts ?? mod.normalizeParts(parts).length;
+    if (audit.partCount !== expectedParts) {
+      fails.push(`${tag}: exported ${audit.partCount} parts, expected ${expectedParts}`);
+    }
+    if (res.unplaced.length !== 0) {
+      fails.push(`${tag}: ${res.unplaced.length} unplaced part(s)`);
+    }
+    if (audit.overlaps !== 0) fails.push(`${tag}: ${audit.overlaps} overlap(s)`);
+    if (audit.gapViolations !== 0) fails.push(`${tag}: ${audit.gapViolations} gap violation(s)`);
+    if (audit.minGapMm < (options.partGap ?? 6) - 0.01) {
+      fails.push(`${tag}: minGap ${audit.minGapMm.toFixed(3)} < ${(options.partGap ?? 6) - 0.01}`);
+    }
+    if (audit.clippedVertices !== 0) fails.push(`${tag}: ${audit.clippedVertices} clipped vertex/vertices`);
+    if (audit.openSubpaths !== 0) fails.push(`${tag}: ${audit.openSubpaths} open sub-path(s)`);
+    if (audit.duplicateSegments !== 0) fails.push(`${tag}: ${audit.duplicateSegments} duplicate segment(s)`);
+    if (audit.zeroLengthSegments !== 0) fails.push(`${tag}: ${audit.zeroLengthSegments} zero-length segment(s)`);
+    if (!audit.sizeParity) fails.push(`${tag}: width/height/viewBox parity broken`);
+
+    // 1:1 millimetre header must carry an explicit `mm` unit.
+    const header = headerOf(res.svg);
+    if (!/\bwidth="[0-9]+(?:\.[0-9]+)?mm"/.test(header) || !/\bheight="[0-9]+(?:\.[0-9]+)?mm"/.test(header)) {
+      fails.push(`${tag}: SVG header is not an exact millimetre header`);
+    }
+    const wMatch = header.match(/\bwidth="([0-9.]+)mm"/);
+    const hMatch = header.match(/\bheight="([0-9.]+)mm"/);
+    const vbMatch = header.match(/\bviewBox="0 0 ([0-9.]+) ([0-9.]+)"/);
+    if (!wMatch || !hMatch || !vbMatch) {
+      fails.push(`${tag}: SVG header is missing width/height/viewBox`);
+    } else if (
+      Math.abs(Number(wMatch[1]) - Number(vbMatch[1])) > 1e-6 ||
+      Math.abs(Number(hMatch[1]) - Number(vbMatch[2])) > 1e-6
+    ) {
+      fails.push(`${tag}: width/height do not match the viewBox 1:1`);
+    }
+
+    // Colour-coded layer separation.
+    if (audit.mdfParts > 0 && !audit.layers.includes(SVG_REQUIRED_LAYERS.mdf)) {
+      fails.push(`${tag}: ${SVG_REQUIRED_LAYERS.mdf} layer missing`);
+    }
+    if (audit.acrylicParts > 0 && !audit.layers.includes(SVG_REQUIRED_LAYERS.acrylic)) {
+      fails.push(`${tag}: ${SVG_REQUIRED_LAYERS.acrylic} layer missing`);
+    }
+    if (audit.layers.includes(SVG_REQUIRED_LAYERS.mdf) && !res.svg.includes('stroke="#FF0000"')) {
+      fails.push(`${tag}: MDF layer is not red (#FF0000)`);
+    }
+    if (audit.layers.includes(SVG_REQUIRED_LAYERS.acrylic) && !res.svg.includes('stroke="#00AA00"')) {
+      fails.push(`${tag}: Acrylic layer is not green (#00AA00)`);
+    }
+    if (audit.layers.includes(SVG_REQUIRED_LAYERS.engrave) && !res.svg.includes('stroke="#0000FF"')) {
+      fails.push(`${tag}: engrave layer is not blue (#0000FF)`);
+    }
+    const engraveParts = res.parts.filter((part) => part.engraveCount > 0);
+    if (engraveParts.length > 0 && !audit.layers.includes(SVG_REQUIRED_LAYERS.engrave)) {
+      fails.push(`${tag}: ${engraveParts.length} part(s) carry engrave contours but LAYER_ENGRAVE is missing`);
+    }
+    if (expect.expectEngrave && !audit.layers.includes(SVG_REQUIRED_LAYERS.engrave)) {
+      fails.push(`${tag}: expected LAYER_ENGRAVE to be emitted for engraved decoration`);
+    }
+
+    // Every emitted path must be a closed subpath (`Z`-terminated) — parse the
+    // actual markup, never trust the layout alone.
+    const pathRe = /<path\b[^>]*\bd="([^"]*)"/g;
+    let pathMatch;
+    while ((pathMatch = pathRe.exec(res.svg)) !== null) {
+      const d = pathMatch[1];
+      if (d.split('Z').length - 1 !== (d.match(/\bM\b/g) || []).length) {
+        fails.push(`${tag}: a path has an open sub-path (missing Z)`);
+        break;
+      }
+      if (!d.trim().endsWith('Z')) {
+        fails.push(`${tag}: a path does not end with Z`);
+        break;
+      }
+    }
+
+    // Strict material separation: no sheet may mix wood and acrylic.
+    for (const sheet of res.sheets) {
+      const materials = new Set(sheet.placements.map((placement) => placement.material));
+      if (options.groupByMaterial !== false && materials.size > 1) {
+        fails.push(`${tag}: sheet ${sheet.index} mixes ${[...materials].join(' + ')}`);
+      }
+    }
+
+    // Separate-file mode really produces one file per material.
+    if (options.separateFiles) {
+      const expectedFiles =
+        (audit.mdfParts > 0 ? 1 : 0) + (audit.acrylicParts > 0 ? 1 : 0) || 1;
+      if (res.files.length !== expectedFiles) {
+        fails.push(`${tag}: expected ${expectedFiles} material file(s), got ${res.files.length}`);
+      }
+      const seenNames = new Set();
+      for (const file of res.files) {
+        if (!file.filename.endsWith('.svg')) fails.push(`${tag}: file ${file.filename} is not .svg`);
+        if (seenNames.has(file.filename)) fails.push(`${tag}: duplicate filename ${file.filename}`);
+        seenNames.add(file.filename);
+        if (!/<svg\b[^>]*\bwidth="[0-9.]+mm"/.test(file.svg)) {
+          fails.push(`${tag}: file ${file.filename} has no millimetre header`);
+        }
+      }
+    }
+
+    // Combined compound-path check: every part group must be present.
+    if ((res.svg.match(/<path\b/g) || []).length === 0) {
+      fails.push(`${tag}: SVG contains no part paths`);
+    }
+
+    totalParts += audit.partCount;
+    totalSheets += audit.sheetCount;
+    minGapMm = Math.min(minGapMm, audit.minGapMm);
+    for (const layer of audit.layers) layersSeen.add(layer);
+
+    if (expect.servingTray) {
+      if (audit.partCount === 0) fails.push(`${tag}: serving-tray exported no parts`);
+      if (audit.mdfParts + audit.acrylicParts !== audit.partCount) {
+        fails.push(`${tag}: serving-tray part count does not split cleanly into MDF + Acrylic`);
+      }
+      if (audit.mdfParts <= 0 || audit.acrylicParts <= 0) {
+        fails.push(`${tag}: serving-tray must contain BOTH wood and acrylic parts`);
+      }
+      // Centred st-base / st-deck / lids / drawer walls must never clip.
+      if (audit.clippedVertices !== 0 || audit.openSubpaths !== 0) {
+        fails.push(`${tag}: serving-tray has clipped/open geometry`);
+      }
+    }
+
+    evaluations.push({
+      label: tag,
+      parts: audit.partCount,
+      mdf: audit.mdfParts,
+      acrylic: audit.acrylicParts,
+      sheets: audit.sheetCount,
+      minGap: Number(audit.minGapMm.toFixed(3)),
+      width: Number(audit.widthMm.toFixed(3)),
+      height: Number(audit.heightMm.toFixed(3)),
+      layers: audit.layers.length,
+    });
+  };
+
+  let servingTrayChecked = false;
+  for (const testCase of cases) {
+    if (testCase.error) {
+      fails.push(`${testCase.label}: ${testCase.error}`);
+      continue;
+    }
+    for (const preset of SVG_EXPORT_PRESETS) {
+      for (const allowRotation of [true, false]) {
+        const options = {
+          sheetPreset: preset,
+          partGap: opts.partGap ?? 6,
+          sheetMargin: opts.sheetMargin ?? 5,
+          groupByMaterial: true,
+          allowRotation,
+          separateFiles: false,
+        };
+        runOne(testCase.label, testCase.parts, options, testCase.expect);
+        if (testCase.expect?.servingTray && preset === 'compact_auto' && allowRotation) {
+          servingTrayChecked = true;
+        }
+      }
+    }
+    // Extreme spacing / margin configurations.
+    runOne(testCase.label, testCase.parts, {
+      sheetPreset: '1200x800',
+      partGap: 2,
+      sheetMargin: 2,
+      groupByMaterial: true,
+      allowRotation: true,
+    }, testCase.expect);
+    runOne(testCase.label, testCase.parts, {
+      sheetPreset: '900x600',
+      partGap: 25,
+      sheetMargin: 20,
+      groupByMaterial: true,
+      allowRotation: true,
+    }, testCase.expect);
+    // Mixed single-sheet mode (colour layers, no material separation).
+    runOne(testCase.label, testCase.parts, {
+      sheetPreset: '1200x800',
+      partGap: opts.partGap ?? 6,
+      sheetMargin: opts.sheetMargin ?? 5,
+      groupByMaterial: false,
+      allowRotation: true,
+    }, testCase.expect);
+    // Per-material downloadable files.
+    runOne(testCase.label, testCase.parts, {
+      sheetPreset: 'compact_auto',
+      partGap: opts.partGap ?? 6,
+      sheetMargin: opts.sheetMargin ?? 5,
+      groupByMaterial: true,
+      allowRotation: true,
+      separateFiles: true,
+    }, testCase.expect);
+  }
+
+  // Root-cause regression: parts whose contours are centred on (0,0)
+  // (st-plate / st-deck / st-lid-* / centred drawer walls) MUST be normalized
+  // to a strict (0,0) origin with every vertex inside [0, width]×[0, height].
+  const trayCase = cases.find((entry) => entry.label === 'serving-tray' && entry.parts);
+  if (!trayCase) {
+    fails.push('serving-tray case is missing from the normalization gate');
+  } else {
+    const normalized = mod.normalizeParts(trayCase.parts);
+    const ids = new Set(normalized.map((part) => part.id));
+    for (const required of ['st-plate', 'st-deck']) {
+      if (!ids.has(required)) fails.push(`normalization: centred part ${required} was dropped`);
+    }
+    for (const part of normalized) {
+      for (const contour of part.contours) {
+        for (const point of contour.points) {
+          if (
+            point[0] < -1e-9 ||
+            point[1] < -1e-9 ||
+            point[0] > part.width + 1e-9 ||
+            point[1] > part.height + 1e-9
+          ) {
+            fails.push(
+              `normalization: ${part.id} vertex (${point[0]}, ${point[1]}) outside [0, ${part.width}]x[0, ${part.height}]`
+            );
+            break;
+          }
+        }
+      }
+    }
+    for (const partId of ['st-plate', 'st-deck']) {
+      const part = normalized.find((entry) => entry.id === partId);
+      if (!part) continue;
+      let minX = Infinity;
+      let minY = Infinity;
+      for (const contour of part.contours) {
+        for (const point of contour.points) {
+          minX = Math.min(minX, point[0]);
+          minY = Math.min(minY, point[1]);
+        }
+      }
+      if (Math.abs(minX) > 1e-6 || Math.abs(minY) > 1e-6) {
+        fails.push(`normalization: ${partId} origin is (${minX}, ${minY}) instead of (0, 0)`);
+      }
+    }
+    // Every normalized cut contour must be a closed ring with a canonical winding.
+    const signedAreaOf = (points) => {
+      let area = 0;
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        area += a[0] * b[1] - b[0] * a[1];
+      }
+      return area / 2;
+    };
+    for (const part of normalized) {
+      for (const contour of part.contours) {
+        if (contour.points.length < 3) {
+          fails.push(`normalization: ${part.id}/${contour.id} is an open ring`);
+          continue;
+        }
+        if (contour.layer === 'engrave') continue;
+        const area = signedAreaOf(contour.points);
+        if (contour.isHole && area > 1e-7) {
+          fails.push(`normalization: ${part.id}/${contour.id} hole is not CW`);
+        }
+        if (!contour.isHole && area < -1e-7) {
+          fails.push(`normalization: ${part.id}/${contour.id} outer ring is not CCW`);
+        }
+      }
+    }
+  }
+
+  // All seven CollageFrame presets (engrave + accent overlays).
+  for (const preset of mod.COLLAGE_FRAME_PRESETS ?? []) {
+    let parts;
+    try {
+      parts = mod.collageFrameGenerator(mod.presetSpec(preset.id, 520, thickness));
+    } catch (err) {
+      fails.push(`collage-frame/${preset.id}: generator threw: ${err?.message ?? err}`);
+      continue;
+    }
+    runOne(`collage-frame/${preset.id}`, parts, {
+      sheetPreset: 'compact_auto',
+      partGap: 6,
+      sheetMargin: 5,
+      groupByMaterial: true,
+      allowRotation: true,
+    });
+  }
+
+  // Engine façade parity: SvgExportEngine.exportSvg === exportPartsToSvgSheet.
+  if (typeof mod.SvgExportEngine?.exportSvg === 'function' && cases.some((c) => c.parts)) {
+    const probe = cases.find((c) => c.parts);
+    try {
+      const a = mod.SvgExportEngine.exportSvg(probe.parts, { sheetPreset: 'compact_auto', partGap: 6, sheetMargin: 5 });
+      const b = mod.exportPartsToSvgSheet(probe.parts, { sheetPreset: 'compact_auto', partGap: 6, sheetMargin: 5 });
+      if (a.svg !== b.svg) fails.push('SvgExportEngine.exportSvg differs from exportPartsToSvgSheet');
+      if (!a.audit.pass) fails.push(`SvgExportEngine.exportSvg audit failed: ${a.audit.failures.join('; ')}`);
+    } catch (err) {
+      fails.push(`SvgExportEngine.exportSvg threw: ${err?.message ?? err}`);
+    }
+  }
+
+  if (!servingTrayChecked) fails.push('serving-tray was never exported');
+  if (minGapMm === Infinity) minGapMm = opts.partGap ?? 6;
+  if (![...SVG_EXPORT_PRESETS].every((preset) => presetsSeen.has(preset))) {
+    fails.push(`not every sheet preset was exercised: ${[...SVG_EXPORT_PRESETS].join(', ')}`);
+  }
+
+  const passedCases = evaluations.length;
+  return {
+    mode: 'svg-export',
+    pass: fails.length === 0,
+    caseCount: evaluations.length + fails.length,
+    passedCases,
+    aggregate: {
+      exports: totalExports,
+      parts: totalParts,
+      sheets: totalSheets,
+      minGapMm: Number(minGapMm.toFixed(3)),
+      presets: [...presetsSeen],
+      layers: [...layersSeen],
+    },
+    evaluations: evaluations.slice(0, 24),
+    failures: fails.slice(0, 16),
+  };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const files = [];
@@ -6038,6 +6618,7 @@ async function main() {
   const joineryWorldMode = args.includes('--joinery-world');
   const joineryMatrixMode = args.includes('--joinery-matrix');
   const collageFrameMode = args.includes('--collage-frame');
+  const svgExportMode = args.includes('--svg-export');
 
   const anyMode =
     files.length > 0 ||
@@ -6052,7 +6633,8 @@ async function main() {
     deskOrganizerMode ||
     joineryWorldMode ||
     joineryMatrixMode ||
-    collageFrameMode;
+    collageFrameMode ||
+    svgExportMode;
 
   if (!anyMode) {
     // ── Default: run the COMPLETE native regression suite ──────────────────
@@ -6098,6 +6680,7 @@ async function main() {
         const { verifyCollageFrame } = await import('./verify-joinery-world.mjs');
         return verifyCollageFrame(root, {});
       }],
+      ['svg-export', () => verifySvgExport(root, baseOpts)],
     ];
     const summary = [];
     let allPass = true;
@@ -6142,7 +6725,8 @@ async function main() {
     !deskOrganizerMode &&
     !joineryWorldMode &&
     !joineryMatrixMode &&
-    !collageFrameMode
+    !collageFrameMode &&
+    !svgExportMode
   ) {
     console.error(
       'Usage: node scripts/verify-geometry.mjs --svg <file.svg> [...]\n' +
@@ -6157,7 +6741,8 @@ async function main() {
         '\n       node scripts/verify-geometry.mjs --desk-organizer  (modular sloped desk/file/drawer/pen organizer: 2D, exact joints, shelf depths, drawer clearances, DXF, 1200x800 nesting)' +
         '\\n       node scripts/verify-geometry.mjs --joinery-world  (SmartJoineryEngine: 3D world-space tab->slot mating across ALL native generators, 0 orphans, kerf responsiveness, DXF, nesting)' +
         '\\n       node scripts/verify-geometry.mjs --joinery-matrix  (SmartJoineryEngine: live JoineryConfig propagation matrix across every native generator)' +
-        '\\n       node scripts/verify-geometry.mjs --collage-frame  (all 7 CollageFrame presets: single welded front piece, topology, easel joints, DXF, nesting)'
+        '\\n       node scripts/verify-geometry.mjs --collage-frame  (all 7 CollageFrame presets: single welded front piece, topology, easel joints, DXF, nesting)' +
+        '\\n       node scripts/verify-geometry.mjs --svg-export  (SvgExportEngine: 0 overlaps, 0 clipping, 0 open paths, 0 duplicate segments, 1:1 mm, MDF/Acrylic layer separation across ALL native generators)'
     );
     process.exit(2);
   }
@@ -6210,6 +6795,22 @@ async function main() {
       process.exit(1);
     }
     console.log('\\nCollageFrame passed all 7 presets: single welded front piece, 0 topology defects, easel joints, DXF R12 and 1200x800 nesting.');
+    return;
+  }
+
+  if (svgExportMode) {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const result = await verifySvgExport(root, {});
+    console.log(JSON.stringify(result, null, 2));
+    if (result.error) {
+      console.error(`SVG export verification error: ${result.error}`);
+      process.exit(1);
+    }
+    if (!result.pass) {
+      console.error('\\nSvgExportEngine FAILED: overlaps, clipping, open paths, duplicate segments or 1:1 size parity.');
+      process.exit(1);
+    }
+    console.log('\\nSvgExportEngine passed: 0 overlaps, 0 clipped vertices, 0 open paths, 0 duplicate segments, exact 1:1 mm, MDF/Acrylic layer separation.');
     return;
   }
 

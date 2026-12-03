@@ -73,7 +73,21 @@ export type CollagePresetId =
 
 export type CollageFrameShape = 'rectangle' | 'rounded_rect' | 'circle' | 'heart';
 export type CollageShellMode = 'auto_frames' | 'rectangle' | 'circle' | 'heart' | 'custom_shape';
-export type CollageBackMode = 'photo_pockets' | 'solid_backer' | 'front_only';
+export type CollageBackMode =
+  | 'openwork_pockets'
+  | 'openwork_front_only'
+  | 'contrast_solid_backer'
+  | 'photo_pockets'
+  | 'solid_backer'
+  | 'front_only';
+export type CollageLayoutMode =
+  | 'around_text_rows'
+  | 'staggered_diamond'
+  | 'clean_grid'
+  | 'radial_circle'
+  | 'packed_heart'
+  | 'freeform';
+export type CollageReliefStyle = 'flat_welded' | 'raised_text' | 'full_3d_relief';
 export type CollageMountStyle = 'keyhole' | 'easel_stand' | 'none';
 export type CollageAttachmentMode = 'welded' | 'raised_overlay' | 'welded_plus_overlay';
 export type CollageTextMode = 'typed' | 'upload' | 'none';
@@ -147,6 +161,12 @@ export interface CollageFrameSpec {
   photoLip?: number;
   /** false → keep absolute mm coordinates (used by the island verification). */
   scaleToWidth?: boolean;
+  /** Smart auto-layout solver mode (`نمط التوزيع التلقائي`). */
+  layoutMode?: CollageLayoutMode;
+  /** Frames the auto-layout solver distributes (1…20). */
+  frameCount?: number;
+  /** Raised 3D relief (`مستوى التجسيم`). */
+  reliefStyle?: CollageReliefStyle;
   /**
    * Live SmartJoineryEngine configuration (`محرك التعشيق الذكي`). Drives the
    * easel-stand half-lap interlock (slot width = leg material + fit clearance)
@@ -203,6 +223,12 @@ export interface CollageFrameMetrics {
   keyholes: number;
   easel: { legs: number; slotWidth: number; slotDepth: number } | null;
   pieces: number;
+  /** The measured open text bay in final mm (the auto-fit guarantee). */
+  textBay: { width: number; height: number };
+  /** Welded decor letters (L-O-V-E / H-O-M-E stacks). */
+  decorLetters: number;
+  /** Decorative (non-photo) accent hearts. */
+  hearts: number;
 }
 
 export interface CollageFrameModel {
@@ -614,6 +640,19 @@ function normalisePaths(paths: readonly Path64[]): Path64[] {
   return input;
 }
 
+/** Drop an EXACTLY repeated vertex (the 1 µm grid can emit the same point twice). */
+function dedupePath(path: readonly { x: number; y: number }[]): Path64 {
+  const seen = new Set<string>();
+  const out: Path64 = [];
+  for (const p of path) {
+    const key = `${p.x},${p.y}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ x: p.x, y: p.y });
+  }
+  return out;
+}
+
 function intersectAreaWith(paths: readonly Point2D[][], other: readonly Point2D[][], cap = 1e9): number {
   if (paths.length === 0 || other.length === 0) return 0;
   try {
@@ -634,171 +673,356 @@ function intersectAreaWith(paths: readonly Point2D[][], other: readonly Point2D[
 /*  Deterministic block-glyph engine (Headless CLI + instant init)            */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-interface GlyphDef {
-  /** Advance width in em units (height is exactly 1 em). */
-  w: number;
-  /** Solid strokes as [x0, y0, x1, y1] rectangles in em units (y-up). */
-  strokes: [number, number, number, number][];
+interface GlyphStroke {
+  /** Centre-line points in em units (y-up, cap height = 1 em). */
+  pts: [number, number][];
+  /** Stroke half-thickness in em units (default GLYPH_HALF_T). */
+  t?: number;
 }
 
+interface GlyphDef {
+  /** Advance width in em units (cap height is exactly 1 em). */
+  w: number;
+  strokes: GlyphStroke[];
+}
+
+/** Default stroke half-thickness: an 0.18 em wide solid stroke. */
+const GLYPH_HALF_T = 0.09;
+
+/** A CLOSED ellipse centre-line (sampled) in em units, last point == first. */
+function ellipsePolyline(cx: number, cy: number, rx: number, ry: number, n = 32): [number, number][] {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (2 * Math.PI * i) / n;
+    pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]);
+  }
+  pts.push([pts[0][0], pts[0][1]]);
+  return pts;
+}
+
+/**
+ * Solid quads of a stroked centre-line: one quad per segment plus a square
+ * joint at every vertex, so a diagonal letter (V, W, X, K, A, M, N, Y, Z,
+ * digits) never tears into separate islands — every glyph must cut as ONE
+ * welded piece. All quads are emitted CCW so a NonZero union ADDS them.
+ */
+function strokePolyline(pts: readonly [number, number][], halfT: number): Point2D[][] {
+  const quads: Point2D[][] = [];
+  const n = pts.length;
+  if (n === 0) return quads;
+  if (n === 1) {
+    quads.push(rectPoints(pts[0][0], pts[0][1], 2 * halfT, 2 * halfT));
+    return quads;
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-9) continue;
+    const nx = (-dy / len) * halfT;
+    const ny = (dx / len) * halfT;
+    quads.push([
+      [a[0] + nx, a[1] + ny],
+      [a[0] - nx, a[1] - ny],
+      [b[0] - nx, b[1] - ny],
+      [b[0] + nx, b[1] + ny],
+    ]);
+    quads.push(rectPoints(b[0], b[1], 2 * halfT, 2 * halfT));
+  }
+  quads.push(rectPoints(pts[0][0], pts[0][1], 2 * halfT, 2 * halfT));
+  return quads;
+}
+
+/**
+ * Deterministic capital-letter set. Every letter is a set of stroked
+ * centre-lines (cap height exactly 1 em, y-up) whose joints overlap, so the
+ * union is one clean solid with valid CCW outer winding and CW counters
+ * (`groupRings` classifies them). Round letters are true rings.
+ */
 const GLYPHS: Record<string, GlyphDef> = {
   A: {
-    w: 0.62,
+    w: 0.7,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0.42, 0, 0.62, 1],
-      [0.1, 0.78, 0.52, 1],
-      [0, 0.4, 0.62, 0.58],
+      { pts: [[0, 0], [0.35, 1]] },
+      { pts: [[0.35, 1], [0.7, 0]] },
+      { pts: [[0.09, 0.3], [0.61, 0.3]] },
     ],
   },
   B: {
-    w: 0.6,
+    w: 0.64,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0, 0.8, 0.55, 1],
-      [0, 0.42, 0.6, 0.58],
-      [0, 0, 0.6, 0.2],
-      [0.4, 0.15, 0.6, 0.85],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0, 1], [0.4, 1], [0.55, 0.86], [0.4, 0.55], [0, 0.55]] },
+      { pts: [[0, 0.55], [0.44, 0.55], [0.6, 0.38], [0.44, 0], [0, 0]] },
     ],
   },
   C: {
     w: 0.6,
     strokes: [
-      [0, 0.1, 0.2, 0.9],
-      [0, 0.8, 0.6, 1],
-      [0, 0, 0.6, 0.2],
+      { pts: [[0.55, 0.82], [0.36, 1], [0.12, 0.84], [0, 0.52], [0.12, 0.14], [0.36, 0], [0.55, 0.18]] },
     ],
   },
   D: {
-    w: 0.62,
+    w: 0.64,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0, 0.8, 0.5, 1],
-      [0, 0, 0.5, 0.2],
-      [0.4, 0.1, 0.62, 0.9],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0, 1], [0.38, 0.94], [0.58, 0.64], [0.58, 0.34], [0.38, 0.06], [0, 0]] },
     ],
   },
   E: {
     w: 0.58,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0, 0.8, 0.58, 1],
-      [0, 0.42, 0.5, 0.58],
-      [0, 0, 0.58, 0.2],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0, 1], [0.58, 1]] },
+      { pts: [[0, 0.5], [0.46, 0.5]] },
+      { pts: [[0, 0], [0.58, 0]] },
     ],
   },
   F: {
     w: 0.56,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0, 0.8, 0.56, 1],
-      [0, 0.42, 0.5, 0.58],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0, 1], [0.56, 1]] },
+      { pts: [[0, 0.5], [0.46, 0.5]] },
+    ],
+  },
+  G: {
+    w: 0.66,
+    strokes: [
+      { pts: [[0.56, 0.82], [0.36, 1], [0.12, 0.84], [0, 0.52], [0.12, 0.14], [0.36, 0], [0.56, 0.16]] },
+      { pts: [[0.6, 0.44], [0.6, 0.16]] },
+      { pts: [[0.6, 0.44], [0.34, 0.44]] },
     ],
   },
   H: {
-    w: 0.62,
+    w: 0.64,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0.42, 0, 0.62, 1],
-      [0, 0.42, 0.62, 0.58],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0.64, 0], [0.64, 1]] },
+      { pts: [[0, 0.5], [0.64, 0.5]] },
     ],
   },
   I: {
-    w: 0.4,
+    w: 0.26,
     strokes: [
-      [0.1, 0, 0.3, 1],
-      [0, 0.84, 0.4, 1],
-      [0, 0, 0.4, 0.16],
+      { pts: [[0.13, 0], [0.13, 1]] },
+      { pts: [[0, 1], [0.26, 1]] },
+      { pts: [[0, 0], [0.26, 0]] },
+    ],
+  },
+  J: {
+    w: 0.48,
+    strokes: [
+      { pts: [[0.02, 0.9], [0.44, 0.9]] },
+      { pts: [[0.34, 0.9], [0.34, 0.16], [0.24, 0], [0.1, 0], [0, 0.14]] },
+    ],
+  },
+  K: {
+    w: 0.66,
+    strokes: [
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0.04, 0.48], [0.56, 1]] },
+      { pts: [[0.04, 0.52], [0.58, 0]] },
     ],
   },
   L: {
-    w: 0.56,
+    w: 0.54,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0, 0, 0.56, 0.2],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0, 0], [0.54, 0]] },
     ],
   },
   M: {
-    w: 0.9,
+    w: 0.92,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0.7, 0, 0.9, 1],
-      [0.2, 0.62, 0.4, 1],
-      [0.5, 0.62, 0.7, 1],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0, 1], [0.46, 0.36]] },
+      { pts: [[0.46, 0.36], [0.92, 1]] },
+      { pts: [[0.92, 1], [0.92, 0]] },
     ],
   },
   N: {
-    w: 0.66,
+    w: 0.68,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0.46, 0, 0.66, 1],
-      [0.2, 0.66, 0.3, 1],
-      [0.36, 0, 0.46, 0.34],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0, 1], [0.68, 0]] },
+      { pts: [[0.68, 0], [0.68, 1]] },
     ],
   },
   O: {
-    w: 0.64,
+    w: 0.72,
+    strokes: [{ pts: ellipsePolyline(0.36, 0.5, 0.28, 0.42) }],
+  },
+  P: {
+    w: 0.62,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0.44, 0, 0.64, 1],
-      [0, 0.8, 0.64, 1],
-      [0, 0, 0.64, 0.2],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0, 1], [0.4, 1], [0.56, 0.84], [0.4, 0.58], [0, 0.58]] },
+    ],
+  },
+  Q: {
+    w: 0.72,
+    strokes: [
+      { pts: ellipsePolyline(0.36, 0.5, 0.28, 0.42) },
+      { pts: [[0.4, 0.24], [0.7, -0.04]] },
     ],
   },
   R: {
-    w: 0.62,
+    w: 0.64,
     strokes: [
-      [0, 0, 0.2, 1],
-      [0, 0.8, 0.62, 1],
-      [0.42, 0.42, 0.62, 0.85],
-      [0, 0.42, 0.62, 0.6],
-      [0.3, 0, 0.5, 0.42],
+      { pts: [[0, 0], [0, 1]] },
+      { pts: [[0, 1], [0.4, 1], [0.56, 0.84], [0.4, 0.56], [0, 0.56]] },
+      { pts: [[0.26, 0.56], [0.62, 0]] },
     ],
   },
   S: {
-    w: 0.58,
+    w: 0.6,
     strokes: [
-      [0, 0.8, 0.58, 1],
-      [0, 0.52, 0.2, 0.85],
-      [0, 0.42, 0.58, 0.6],
-      [0.38, 0.15, 0.58, 0.52],
-      [0, 0, 0.58, 0.2],
+      { pts: [[0.54, 0.84], [0.34, 1], [0.1, 0.86], [0.1, 0.64], [0.34, 0.5], [0.5, 0.38], [0.5, 0.14], [0.32, 0], [0.08, 0.14]] },
     ],
   },
   T: {
-    w: 0.6,
+    w: 0.62,
     strokes: [
-      [0, 0.8, 0.6, 1],
-      [0.2, 0, 0.4, 0.85],
+      { pts: [[0, 1], [0.62, 1]] },
+      { pts: [[0.31, 1], [0.31, 0]] },
+    ],
+  },
+  U: {
+    w: 0.66,
+    strokes: [
+      { pts: [[0, 0.92], [0, 0.2], [0.16, 0], [0.5, 0], [0.66, 0.2], [0.66, 0.92]] },
     ],
   },
   V: {
-    w: 0.62,
+    w: 0.66,
     strokes: [
-      [0, 0.2, 0.2, 1],
-      [0.42, 0.2, 0.62, 1],
-      [0.12, 0, 0.5, 0.32],
+      { pts: [[0, 1], [0.33, 0]] },
+      { pts: [[0.33, 0], [0.66, 1]] },
+    ],
+  },
+  W: {
+    w: 0.96,
+    strokes: [
+      { pts: [[0, 1], [0.24, 0.04]] },
+      { pts: [[0.24, 0.04], [0.48, 0.62]] },
+      { pts: [[0.48, 0.62], [0.72, 0.04]] },
+      { pts: [[0.72, 0.04], [0.96, 1]] },
+    ],
+  },
+  X: {
+    w: 0.66,
+    strokes: [
+      { pts: [[0, 0], [0.66, 1]] },
+      { pts: [[0.66, 0], [0, 1]] },
     ],
   },
   Y: {
-    w: 0.62,
+    w: 0.66,
     strokes: [
-      [0, 0.6, 0.2, 1],
-      [0.42, 0.6, 0.62, 1],
-      [0.2, 0, 0.42, 0.68],
+      { pts: [[0, 1], [0.33, 0.48]] },
+      { pts: [[0.66, 1], [0.33, 0.48]] },
+      { pts: [[0.33, 0.48], [0.33, 0]] },
     ],
   },
+  Z: {
+    w: 0.62,
+    strokes: [
+      { pts: [[0, 1], [0.62, 1]] },
+      { pts: [[0.62, 1], [0, 0]] },
+      { pts: [[0, 0], [0.62, 0]] },
+    ],
+  },
+  '0': {
+    w: 0.7,
+    strokes: [
+      { pts: ellipsePolyline(0.35, 0.5, 0.26, 0.42) },
+      { pts: [[0.14, 0.22], [0.56, 0.78]] },
+    ],
+  },
+  '1': {
+    w: 0.4,
+    strokes: [
+      { pts: [[0.1, 0.72], [0.26, 0.92], [0.26, 0]] },
+      { pts: [[0.1, 0], [0.4, 0]] },
+    ],
+  },
+  '2': {
+    w: 0.62,
+    strokes: [
+      { pts: [[0.06, 0.8], [0.28, 1], [0.5, 0.86], [0.5, 0.62], [0.38, 0.4], [0.06, 0.06], [0.06, 0], [0.58, 0]] },
+    ],
+  },
+  '3': {
+    w: 0.6,
+    strokes: [
+      { pts: [[0.08, 0.86], [0.3, 1], [0.52, 0.86], [0.52, 0.62], [0.3, 0.52], [0.52, 0.42], [0.52, 0.14], [0.3, 0], [0.08, 0.14]] },
+    ],
+  },
+  '4': {
+    w: 0.64,
+    strokes: [
+      { pts: [[0.44, 0], [0.44, 1]] },
+      { pts: [[0.44, 1], [0.04, 0.3]] },
+      { pts: [[0.04, 0.3], [0.62, 0.3]] },
+    ],
+  },
+  '5': {
+    w: 0.6,
+    strokes: [
+      { pts: [[0.56, 1], [0.12, 1]] },
+      { pts: [[0.12, 1], [0.12, 0.56]] },
+      { pts: [[0.12, 0.56], [0.34, 0.62], [0.52, 0.5], [0.52, 0.16], [0.32, 0], [0.08, 0.14]] },
+    ],
+  },
+  '6': {
+    w: 0.62,
+    strokes: [
+      { pts: [[0.52, 0.98], [0.28, 0.66], [0.12, 0.36], [0.2, 0.1], [0.4, 0], [0.56, 0.18], [0.5, 0.44], [0.28, 0.5], [0.12, 0.34]] },
+    ],
+  },
+  '7': {
+    w: 0.6,
+    strokes: [
+      { pts: [[0, 1], [0.6, 1]] },
+      { pts: [[0.6, 1], [0.24, 0]] },
+    ],
+  },
+  '8': {
+    w: 0.64,
+    strokes: [
+      { pts: ellipsePolyline(0.32, 0.74, 0.2, 0.24) },
+      { pts: ellipsePolyline(0.32, 0.3, 0.26, 0.3) },
+    ],
+  },
+  '9': {
+    w: 0.62,
+    strokes: [
+      { pts: [[0.1, 0.02], [0.34, 0.34], [0.5, 0.64], [0.42, 0.9], [0.22, 1], [0.06, 0.82], [0.12, 0.56], [0.34, 0.5], [0.5, 0.66]] },
+    ],
+  },
+  '&': {
+    w: 0.72,
+    strokes: [
+      { pts: [[0.62, 0.02], [0.3, 0.34], [0.26, 0.58], [0.38, 0.8], [0.52, 0.86], [0.56, 0.7], [0.42, 0.52], [0.18, 0.4], [0.08, 0.22], [0.14, 0.04], [0.32, 0], [0.52, 0.12]] },
+    ],
+  },
+  '-': { w: 0.4, strokes: [{ pts: [[0, 0.48], [0.4, 0.48]] }] },
+  '.': { w: 0.26, strokes: [{ pts: [[0.13, 0.06], [0.13, 0.13]] }] },
+  ',': { w: 0.26, strokes: [{ pts: [[0.14, 0.1], [0.1, -0.06]] }] },
+  "'": { w: 0.24, strokes: [{ pts: [[0.12, 0.98], [0.12, 0.8]] }] },
   ' ': { w: 0.34, strokes: [] },
-  '-': { w: 0.4, strokes: [[0, 0.42, 0.4, 0.58]] },
-  '.': { w: 0.24, strokes: [[0, 0, 0.24, 0.2]] },
 };
 
 const FALLBACK_GLYPH: GlyphDef = {
-  w: 0.5,
+  w: 0.6,
   strokes: [
-    [0.06, 0, 0.26, 1],
-    [0.32, 0, 0.44, 1],
-    [0.06, 0.8, 0.44, 1],
+    { pts: [[0, 0], [0, 1]] },
+    { pts: [[0, 0], [0.6, 0]] },
+    { pts: [[0, 1], [0.6, 1]] },
+    { pts: [[0.6, 0], [0.6, 1]] },
   ],
 };
 
@@ -812,7 +1036,9 @@ export function estimateWordWidth(text: string, sizeMm: number, letterSpacing = 
   const chars = [...(text ?? '')];
   if (chars.length === 0) return 0;
   const size = Math.max(4, sizeMm);
-  const gapEm = 0.18 + Math.max(0, letterSpacing) / size;
+  // A 0.26 em letter gap keeps neighbouring serifs/strokes clear of each
+  // other, so the baseline weld tab can never enclose a stray letter slot.
+  const gapEm = 0.26 + Math.max(0, letterSpacing) / size;
   let w = 0;
   for (const ch of chars) w += glyphFor(ch).w + gapEm;
   return Math.max(0, (w - gapEm) * size);
@@ -821,7 +1047,8 @@ export function estimateWordWidth(text: string, sizeMm: number, letterSpacing = 
 /**
  * Deterministic block-letter contours for `text` (Arabic falls back to the
  * browser canvas vectorizer; unsupported Latin glyphs use a clean placeholder).
- * Returns upright (y-up) mm contours centred on the origin.
+ * Returns upright (y-up) mm contours centred on the origin. Adjacent glyphs of
+ * a word are welded by a thin baseline bar so the word is ONE cut piece.
  */
 export function buildGlyphContours(
   text: string,
@@ -831,58 +1058,83 @@ export function buildGlyphContours(
 ): TextContour[] {
   const chars = [...(text ?? '')];
   const size = Math.max(4, sizeMm);
-  const gapEm = 0.18 + Math.max(0, letterSpacing) / size;
-  const strokes: Point2D[][] = [];
+  const gapEm = 0.26 + Math.max(0, letterSpacing) / size;
+  const solids: Point2D[][] = [];
+  const baseBand = GLYPH_HALF_T * size;
   let pen = 0;
-  let minX = Infinity;
-  let maxX = -Infinity;
+  let prevBaseRight: number | null = null;
   for (const ch of chars) {
     const g = glyphFor(ch);
-    for (const [x0, y0, x1, y1] of g.strokes) {
-      strokes.push([
-        [(pen + x0) * size, y0 * size],
-        [(pen + x1) * size, y0 * size],
-        [(pen + x1) * size, y1 * size],
-        [(pen + x0) * size, y1 * size],
-      ]);
-      if ((pen + x0) * size < minX) minX = (pen + x0) * size;
-      if ((pen + x1) * size > maxX) maxX = (pen + x1) * size;
+    if (g.strokes.length === 0) {
+      // A space separates words; the solver's weld tabs join each word to the
+      // tableau, so no long underline bar is cut under the gap.
+      prevBaseRight = null;
+      pen += g.w + gapEm;
+      continue;
     }
+    let baseMin = Infinity;
+    let baseMax = -Infinity;
+    for (const stroke of g.strokes) {
+      const halfT = (stroke.t ?? GLYPH_HALF_T) * size;
+      const scaled = stroke.pts.map(
+        ([x, y]) => [(pen + x) * size, y * size] as [number, number]
+      );
+      for (const quad of strokePolyline(scaled, halfT)) solids.push(toCcwRing(quad));
+      // The material extent INSIDE the baseline band: a welded baseline tab
+      // must bite real stroke material on both sides, otherwise it only
+      // touches (a butt joint) and the letters stay separate islands.
+      for (let i = 0; i < scaled.length - 1; i++) {
+        const a = scaled[i];
+        const b = scaled[i + 1];
+        // SAMPLE the segment where it actually crosses the baseline band — a
+        // diagonal's whole bbox would wrongly claim the glyph reaches the
+        // baseline at its top vertex (the V/A/M defect).
+        for (let k = 0; k <= 12; k++) {
+          const t = k / 12;
+          const py = a[1] + (b[1] - a[1]) * t;
+          if (py < -baseBand - halfT || py > baseBand + halfT) continue;
+          const px = a[0] + (b[0] - a[0]) * t;
+          if (px - halfT < baseMin) baseMin = px - halfT;
+          if (px + halfT > baseMax) baseMax = px + halfT;
+        }
+      }
+    }
+    if (prevBaseRight !== null && connector && Number.isFinite(baseMin)) {
+      // A thin baseline tab biting 1 mm into BOTH glyphs keeps the word ONE
+      // cut piece without filling the open space between the letters.
+      // A real bite (stroke half + 2 mm) into both glyphs: a 1 mm bite only
+      // grazes the round letters and the union keeps them separate.
+      const x0 = Math.min(prevBaseRight, baseMin) - (baseBand + 2);
+      const x1 = Math.max(prevBaseRight, baseMin) + (baseBand + 2);
+      // A thin baseline tab: it bites the round letters' lowest stroke (their
+      // ring bottom reaches y ≈ 0) without filling the open letter spacing.
+      solids.push(
+        toCcwRing(rectPoints((x0 + x1) / 2, 0, Math.max(2, x1 - x0), Math.max(1.6, 0.06 * size)))
+      );
+    }
+    prevBaseRight = Number.isFinite(baseMax) ? baseMax : null;
     pen += g.w + gapEm;
   }
-  if (strokes.length === 0) return [];
-  const advance = Math.max(0, pen - gapEm) * size;
-  if (connector) {
-    // A thin welded baseline bar turns the word into one continuous cut piece.
-    const x0 = Math.min(0, minX);
-    const x1 = Math.max(advance, maxX);
-    if (x1 - x0 > 1) {
-      strokes.push(rectPoints((x0 + x1) / 2, 0.05 * size, x1 - x0, 0.1 * size));
-    }
-  }
-  const unioned = unionPaths(strokes);
-  const group = groupRings(unioned);
-  const all = [...group.outers, ...group.holes];
-  if (all.length === 0) return [];
-  const b = boundsOf(all.flat());
-  let cx = (b.minX + b.maxX) / 2;
-  let cy = (b.minY + b.maxY) / 2;
-  if (!Number.isFinite(cx)) {
-    cx = 0;
-    cy = 0;
-  }
+  if (solids.length === 0) return [];
+  const b = boundsOf(solids.flat());
+  if (!Number.isFinite(b.minX) || !Number.isFinite(b.minY)) return [];
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = (b.minY + b.maxY) / 2;
+  const group = groupRings(unionPaths(solids));
+  // A sub-mm Boolean speck is not a letter: drop it instead of cutting it.
+  const outers = group.outers.filter((p) => Math.abs(signedArea(p)) >= 0.5);
+  const holes = group.holes.filter((p) => Math.abs(signedArea(p)) >= 0.2);
   return [
-    ...group.outers.map((p) => ({
+    ...outers.map((p) => ({
       points: p.map(([x, y]) => [x - cx, y - cy] as Point2D),
       isHole: false,
     })),
-    ...group.holes.map((p) => ({
+    ...holes.map((p) => ({
       points: p.map(([x, y]) => [x - cx, y - cy] as Point2D),
       isHole: true,
     })),
   ];
 }
-
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Presets                                                                   */
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -978,7 +1230,7 @@ function memoriesGridLayout(): PresetLayout {
     text: { text: 'MEMORIES', cx: 0, cy: 0, sizeMm: 40, font: 'english_bold' },
     shell: 'rectangle',
     rimWidth: 16,
-    backLayerMode: 'photo_pockets',
+    backLayerMode: 'openwork_pockets',
   };
 }
 
@@ -1086,42 +1338,67 @@ function homeVerticalLayout(): PresetLayout {
 }
 
 function circleRingLayout(): PresetLayout {
+  // Open circular ring (`outer − inner`, rim = 16 mm) enclosing SEVEN photo
+  // frames in THREE horizontal tiers. Each tier fills its cells so neighbours
+  // share an edge and weld, and four clean radial bars bite into the annulus
+  // — never a solid wooden disc and never a frame floating inside the circle.
+  const cells: PresetCell[] = [];
+  const middle: [number, number][] = [
+    [-210, -70],
+    [-70, 70],
+    [70, 210],
+  ];
+  for (const [x0, x1] of middle) cells.push({ x: (x0 + x1) / 2, y: 0, w: x1 - x0, h: 120 });
+  const outer: [number, number][] = [
+    [-140, 0],
+    [0, 140],
+  ];
+  for (const [x0, x1] of outer) cells.push({ x: (x0 + x1) / 2, y: 115, w: x1 - x0, h: 110 });
+  for (const [x0, x1] of outer) cells.push({ x: (x0 + x1) / 2, y: -115, w: x1 - x0, h: 110 });
   return {
-    cells: [
-      { x: 0, y: 110, w: 170, h: 100 },
-      { x: -120, y: -80, w: 130, h: 130 },
-      { x: 120, y: -80, w: 130, h: 130 },
-    ],
-    baseWidth: 460,
+    cells,
+    baseWidth: 480,
     text: { text: '', cx: 0, cy: 0, sizeMm: 40 },
     struts: [
-      { x1: 0, y1: 160, x2: 0, y2: 250, width: 16 },
-      { x1: -185, y1: -80, x2: -245, y2: -80, width: 16 },
-      { x1: 185, y1: -80, x2: 245, y2: -80, width: 16 },
+      { x1: 0, y1: 168, x2: 0, y2: 272, width: 10 },
+      { x1: 0, y1: -168, x2: 0, y2: -272, width: 10 },
+      { x1: 208, y1: 0, x2: 272, y2: 0, width: 10 },
+      { x1: -208, y1: 0, x2: -272, y2: 0, width: 10 },
     ],
     shell: 'circle',
-    rimWidth: 40,
+    rimWidth: 16,
   };
 }
 
 function heartCollageLayout(): PresetLayout {
+  // Openwork heart lace: TEN heart photo frames on the heart curve around a
+  // central open bay with script `Love`. Each frame welds to its neighbours
+  // through a scalloped filler heart, and the decorative filler hearts weld
+  // the chain into the outer heart ring — never a solid heart slab and never
+  // a floating detached heart.
+  const curve = heartPoints(0, 0, 540, 490, 72);
+  const cells: PresetCell[] = [];
+  const hearts: PresetHeart[] = [];
+  const n = 10;
+  const at = (i: number): Point2D => curve[Math.floor((i * curve.length) / n) % curve.length];
+  for (let i = 0; i < n; i++) {
+    const p = at(i);
+    cells.push({ x: p[0], y: p[1], w: 122, h: 110, shape: 'heart' });
+  }
+  for (let i = 0; i < n; i++) {
+    const a = at(i);
+    const b = at(i + 1);
+    hearts.push({ cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2, w: 68, h: 61 });
+  }
   return {
-    cells: [
-      { x: 0, y: -30, w: 160, h: 140, shape: 'heart' },
-      { x: -125, y: 95, w: 105, h: 92, shape: 'heart' },
-      { x: 125, y: 95, w: 105, h: 92, shape: 'heart' },
-      { x: 0, y: -165, w: 95, h: 84, shape: 'heart' },
-    ],
-    baseWidth: 500,
-    text: { text: 'Love', cx: 0, cy: 190, sizeMm: 46, font: 'script' },
-    hearts: [
-      { cx: -215, cy: 20, w: 48, h: 44 },
-      { cx: 215, cy: 20, w: 48, h: 44 },
-    ],
+    cells,
+    baseWidth: 560,
+    text: { text: 'Love', cx: 0, cy: 40, sizeMm: 46, font: 'script' },
+    hearts,
     shell: 'heart',
     rimWidth: 18,
-    attachmentMode: 'raised_overlay',
-    backLayerMode: 'photo_pockets',
+    attachmentMode: 'welded',
+    backLayerMode: 'openwork_pockets',
   };
 }
 
@@ -1176,8 +1453,11 @@ export function presetSpec(id: CollagePresetId, targetWidth = COLLAGE_DEFAULT_WI
     rimWidth: layout.rimWidth ?? COLLAGE_DEFAULT_RIM,
     autoBridgeDetached: true,
     bridgeWidth: COLLAGE_DEFAULT_BRIDGE,
-    backLayerMode: layout.backLayerMode ?? 'photo_pockets',
+    backLayerMode: layout.backLayerMode ?? 'openwork_pockets',
     mountingStyle: 'keyhole',
+    layoutMode: 'freeform',
+    frameCount: layout.cells.length,
+    reliefStyle: 'flat_welded',
     text: {
       mode: 'typed',
       text: layout.text.text ?? '',
@@ -1208,18 +1488,369 @@ interface ResolvedLayout {
   mountingStyle: CollageMountStyle;
   attachmentMode: CollageAttachmentMode;
   designWidth: number;
+  /** Open text bay in FINAL mm (frames + rim already scaled). */
+  textBay: TextBayRect;
+}
+
+interface TextBayRect {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  valid: boolean;
+}
+
+/**
+ * The TRUE open text bay: the largest frame-free span around the probe point.
+ * It is measured on the exact frame rings (rim included), so a word placed in
+ * the bay can never be clipped by a frame — and the auto-fit uses the real
+ * available width/height.
+ */
+function freeTextBay(frames: readonly CollagePhotoFrame[], border: number, x: number, y: number): TextBayRect {
+  if (frames.length === 0) {
+    return { minX: x - 180, minY: y - 120, maxX: x + 180, maxY: y + 120, valid: true };
+  }
+  const rings = frames.map((f) => ringPolygon(f.shape, f.cx, f.cy, f.width, f.height, f.border ?? border));
+  const inAny = (px: number, py: number): boolean => rings.some((r) => pointInPolygon([px, py], r));
+  const limit = 1500;
+  const step = 2;
+  const runAt = (fixed: number, vertical: boolean): [number, number] | null => {
+    const centre = vertical ? y : x;
+    const covered = (t: number): boolean => (vertical ? inAny(fixed, t) : inAny(t, fixed));
+    if (covered(centre)) return null;
+    let lo = centre;
+    let hi = centre;
+    while (lo > -limit && !covered(lo - step)) lo -= step;
+    while (hi < limit && !covered(hi + step)) hi += step;
+    return [lo, hi];
+  };
+  const xs = runAt(y, false);
+  const ys = runAt(x, true);
+  if (!xs || !ys) {
+    return { minX: x - 20, minY: y - 20, maxX: x + 20, maxY: y + 20, valid: false };
+  }
+  return {
+    minX: xs[0],
+    minY: ys[0],
+    maxX: xs[1],
+    maxY: ys[1],
+    valid: xs[1] - xs[0] >= 60 && ys[1] - ys[0] >= 20,
+  };
+}
+
+/**
+ * Auto-fit typography (`ملاءمة الكلام تلقائياً`): the word is scaled down so
+ * it always fits inside the text bay with >= 8 mm side padding (never fewer
+ * than the required 6 mm) and at most a 1.5 mm bite into each top/bottom rail
+ * so it welds instead of clipping. A neighbour letter is never cut off.
+ */
+function fitTextToBay(text: CollageTextSpec, bay: TextBayRect): CollageTextSpec {
+  if ((text.mode ?? 'none') === 'none' || !bay.valid) return text;
+  const size = Math.max(4, text.sizeMm ?? 40);
+  const pad = 8;
+  const availW = Math.max(24, bay.maxX - bay.minX - 2 * pad);
+  const availH = Math.max(24, bay.maxY - bay.minY);
+  let next = size;
+  const supplied = !!(text.contours && text.contours.length > 0);
+  if (!supplied && (text.text ?? '').length > 0) {
+    const width = estimateWordWidth(text.text as string, size, text.letterSpacing ?? 0);
+    if (width > availW) next = size * (availW / width);
+  } else if (supplied) {
+    const b = boundsOf(text.contours!.flatMap((c) => c.points));
+    if (b.width > availW) next = size * (availW / b.width);
+  }
+  // The word may bite 1.5 mm into each rail — never more than the bay height.
+  next = Math.min(next, availH + 3);
+  next = Math.max(4, next);
+  if (Math.abs(next - size) < 0.05) return text;
+  const k = next / Math.max(1e-6, size);
+  return {
+    ...text,
+    sizeMm: next,
+    ...(supplied
+      ? {
+          contours: text.contours!.map((c) => ({
+            ...c,
+            points: c.points.map(([px, py]) => [px * k, py * k] as Point2D),
+          })),
+        }
+      : {}),
+  };
+}
+
+interface AutoArrangement {
+  frames: CollagePhotoFrame[];
+  /** Decorative filler hearts (they weld the frames, they are not photos). */
+  hearts?: PresetHeart[];
+  bay: TextBayRect;
+  designWidth: number;
+}
+
+/** Each preset's own architecture expressed as an auto-layout mode. */
+const PRESET_AUTO_MODES: Record<CollagePresetId, CollageLayoutMode> = {
+  family_cross: 'around_text_rows',
+  memories_grid: 'clean_grid',
+  love_checker: 'clean_grid',
+  love_rows: 'around_text_rows',
+  home_vertical: 'around_text_rows',
+  circle_ring: 'radial_circle',
+  heart_collage: 'packed_heart',
+};
+
+/**
+ * A frame whose RING fills `cellW × cellH` exactly: the photo window is the
+ * cell minus 2·border, so a neighbouring cell of the same size shares an edge
+ * and the two rings weld into one piece.
+ */
+function autoFrame(
+  id: string,
+  cx: number,
+  cy: number,
+  cellW: number,
+  cellH: number,
+  shape: CollageFrameShape,
+  border: number,
+  rotation = 0
+): CollagePhotoFrame {
+  return {
+    id,
+    cx,
+    cy,
+    width: Math.max(20, cellW - 2 * border),
+    height: Math.max(20, cellH - 2 * border),
+    shape,
+    rotation,
+    flipH: false,
+    flipV: false,
+    border,
+  };
+}
+
+/**
+ * SMART AUTO-LAYOUT SOLVER (`توزيع البراويز التلقائي`).
+ * Distributes `count` frames around a central word bay for the chosen
+ * architectural mode. Every returned frame has its ring exactly on its cell,
+ * so rows/tiers weld, the word welds into the rails, and the Front Face stays
+ * ONE cut piece.
+ */
+function autoArrangeFrames(
+  mode: CollageLayoutMode,
+  count: number,
+  border: number,
+  text: CollageTextSpec | undefined
+): AutoArrangement {
+  const n = Math.max(1, Math.min(COLLAGE_MAX_FRAMES, Math.round(count)));
+  const word = (text?.mode ?? 'none') !== 'none' ? text : undefined;
+  const wordSize = word ? Math.max(4, word.sizeMm ?? 40) : 0;
+  const wordWidth =
+    word && (word.text ?? '').length > 0
+      ? estimateWordWidth(word.text as string, wordSize, word.letterSpacing ?? 0)
+      : wordSize;
+  const wordBayH = word ? Math.max(12, wordSize - 3) : 0;
+
+  if (mode === 'staggered_diamond') {
+    const frameH = 100;
+    const frameW = Math.max(90, Math.min(140, (wordWidth + 240) / 2));
+    const dx = wordWidth / 2 + frameW + 24;
+    const dy = Math.max(140, wordBayH / 2 + frameH + 20);
+    const corners: [number, number][] = [
+      [0, dy],
+      [dx, 0],
+      [0, -dy],
+      [-dx, 0],
+    ];
+    const sideLen = Math.hypot(dx, dy);
+    const perSide = Math.max(1, Math.ceil(n / 4));
+    const frames: CollagePhotoFrame[] = [];
+    let placed = 0;
+    for (let side = 0; side < 4 && placed < n; side++) {
+      const a = corners[side];
+      const b = corners[(side + 1) % 4];
+      const inSide = Math.min(n - placed, perSide);
+      const cellW = sideLen / inSide;
+      for (let i = 0; i < inSide; i++) {
+        const t = (i + 0.5) / inSide;
+        frames.push(
+          autoFrame(
+            `cf-diamond-${placed + 1}`,
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            cellW,
+            frameH,
+            'rounded_rect',
+            border
+          )
+        );
+        placed++;
+      }
+    }
+    return {
+      frames,
+      bay: { minX: -wordWidth / 2, minY: -wordBayH / 2, maxX: wordWidth / 2, maxY: wordBayH / 2, valid: true },
+      designWidth: dx * 2 + frameW,
+    };
+  }
+
+  if (mode === 'clean_grid') {
+    const cells = n + (word ? 1 : 0);
+    const cols = Math.ceil(Math.sqrt(cells));
+    const rows = Math.ceil(cells / cols);
+    const cellW = Math.max(120, word ? wordWidth + 24 : 140);
+    const cellH = Math.max(110, word ? Math.min(160, wordSize + 50) : 130);
+    const bayIndex = word ? Math.floor(cells / 2) : -1;
+    const bayCol = bayIndex >= 0 ? bayIndex % cols : -1;
+    const bayRow = bayIndex >= 0 ? Math.floor(bayIndex / cols) : -1;
+    const ox = bayCol >= 0 ? -(bayCol - (cols - 1) / 2) * cellW : 0;
+    const oy = bayRow >= 0 ? -((rows - 1) / 2 - bayRow) * cellH : 0;
+    const frames: CollagePhotoFrame[] = [];
+    let idx = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (idx >= cells) break;
+        idx++;
+        if (bayIndex === idx - 1) continue;
+        frames.push(
+          autoFrame(
+            `cf-grid-${idx}`,
+            (c - (cols - 1) / 2) * cellW + ox,
+            ((rows - 1) / 2 - r) * cellH + oy,
+            cellW,
+            cellH,
+            'rectangle',
+            border
+          )
+        );
+      }
+    }
+    return {
+      frames,
+      bay: { minX: -wordWidth / 2, minY: -wordBayH / 2, maxX: wordWidth / 2, maxY: wordBayH / 2, valid: true },
+      designWidth: cols * cellW,
+    };
+  }
+
+  if (mode === 'radial_circle') {
+    const wordR = Math.hypot(wordWidth, wordBayH) / 2;
+    const chord = (2 * Math.PI * (wordR + 170)) / n;
+    // Frames sit just APART (0.9× chord) so a neighbour's photo window never
+    // slices a welded rim (that left a detached fragment at the centre), and a
+    // decorative filler heart in each gap welds the ring into ONE chain.
+    // 0.6× chord keeps the rotated corners clear of the neighbours (two
+    // rotated boxes overlap at 0.9× chord and a window then severs a rim),
+    // while the 8 mm gap lets the word's weld tab bite the nearest rim.
+    const frameW = Math.max(70, Math.min(260, chord * 0.6));
+    const radius = wordR + frameW / 2 + 8;
+    const frames: CollagePhotoFrame[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n;
+      frames.push(
+        autoFrame(
+          `cf-radial-${i + 1}`,
+          radius * Math.cos(a),
+          radius * Math.sin(a),
+          frameW,
+          frameW,
+          'rounded_rect',
+          border,
+          (a * 180) / Math.PI + 90
+        )
+      );
+    }
+    return {
+      frames,
+      bay: { minX: -wordWidth / 2, minY: -wordBayH / 2, maxX: wordWidth / 2, maxY: wordBayH / 2, valid: true },
+      designWidth: 2 * (radius + frameW / 2),
+    };
+  }
+
+  if (mode === 'packed_heart') {
+    const w = Math.max(wordWidth + 260, 460);
+    const h = Math.max(w * 0.9, wordSize * 2.6, 380);
+    const curve = heartPoints(0, 0, w, h, 72);
+    const frames: CollagePhotoFrame[] = [];
+    const frameSize = Math.max(80, Math.min(150, w / 4.2));
+    const at = (i: number): Point2D => curve[Math.floor((i * curve.length) / n) % curve.length];
+    for (let i = 0; i < n; i++) {
+      const p = at(i);
+      frames.push(
+        autoFrame(`cf-heart-${i + 1}`, p[0], p[1], frameSize, frameSize * 0.92, 'heart', border)
+      );
+    }
+    // Scalloped DECOR filler hearts weld each photo heart to its neighbours
+    // (they are decorative, so they must not inflate the photo-frame count).
+    const fillers: PresetHeart[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = at(i);
+      const b = at(i + 1);
+      const size = frameSize * 0.66;
+      fillers.push({
+        cx: (a[0] + b[0]) / 2,
+        cy: (a[1] + b[1]) / 2,
+        w: size,
+        h: size * 0.92,
+      });
+    }
+    return {
+      frames,
+      hearts: fillers,
+      bay: { minX: -wordWidth / 2, minY: -wordBayH / 2, maxX: wordWidth / 2, maxY: wordBayH / 2, valid: true },
+      designWidth: w,
+    };
+  }
+
+  // `around_text_rows` — balanced rows above and below the central word bay,
+  // the word biting 1.5 mm into both rails so it welds to them.
+  const top = Math.ceil(n / 2);
+  const bottom = n - top;
+  // Wider rows for many frames: a 360 mm row with 8 frames would shrink each
+  // photo window below the rim, so the width follows the frame count.
+  const rowW = Math.max(wordWidth + 120, top * 130, bottom * 130, 360);
+  const rowH = 120;
+  const frames: CollagePhotoFrame[] = [];
+  const placeRow = (countInRow: number, y: number, tag: string): void => {
+    for (let i = 0; i < countInRow; i++) {
+      const cellW = rowW / countInRow;
+      frames.push(
+        autoFrame(`${tag}-${i + 1}`, -rowW / 2 + cellW * (i + 0.5), y, cellW, rowH, 'rectangle', border)
+      );
+    }
+  };
+  if (top > 0) placeRow(top, wordBayH / 2 + rowH / 2, 'cf-top');
+  if (bottom > 0) placeRow(bottom, -(wordBayH / 2 + rowH / 2), 'cf-bottom');
+  return {
+    frames,
+    bay: { minX: -rowW / 2, minY: -wordBayH / 2, maxX: rowW / 2, maxY: wordBayH / 2, valid: true },
+    designWidth: rowW,
+  };
 }
 
 function buildLayout(spec: CollageFrameSpec): ResolvedLayout {
   const presetId = resolvePresetId(spec);
   const layout = presetId === 'custom' ? null : PRESET_BUILDERS[presetId]();
   const border = clamp(spec.frameBorder ?? COLLAGE_DEFAULT_BORDER, COLLAGE_MIN_BORDER, COLLAGE_MAX_BORDER, COLLAGE_DEFAULT_BORDER);
+  const explicit = Array.isArray(spec.frames) && spec.frames.length > 0;
+  const requestedCount = clamp(
+    spec.frameCount ??
+      (explicit ? (spec.frames as CollagePhotoFrame[]).length : layout ? layout.cells.length : 8),
+    1,
+    COLLAGE_MAX_FRAMES,
+    8
+  );
+  const mode: CollageLayoutMode = spec.layoutMode ?? 'freeform';
+  const autoMode: CollageLayoutMode =
+    mode === 'freeform'
+      ? presetId === 'custom'
+        ? 'around_text_rows'
+        : PRESET_AUTO_MODES[presetId]
+      : mode;
 
-  // Frames: explicit user frames win; otherwise the preset cells become frames.
   let frames: CollagePhotoFrame[];
   let designWidth: number;
-  if (Array.isArray(spec.frames) && spec.frames.length > 0) {
-    frames = spec.frames.slice(0, COLLAGE_MAX_FRAMES).map((f, i) => ({
+  let autoBay: TextBayRect | null = null;
+  let autoHearts: PresetHeart[] = [];
+
+  if (explicit) {
+    frames = (spec.frames as CollagePhotoFrame[]).slice(0, COLLAGE_MAX_FRAMES).map((f, i) => ({
       id: f.id || `frame-${i + 1}`,
       cx: Number.isFinite(f.cx) ? f.cx : 0,
       cy: Number.isFinite(f.cy) ? f.cy : 0,
@@ -1231,9 +1862,15 @@ function buildLayout(spec: CollageFrameSpec): ResolvedLayout {
       flipV: !!f.flipV,
       border: Number.isFinite(f.border) ? (f.border as number) : border,
     }));
-    const outs = frames.map((f) => ringPolygon(f.shape, f.cx, f.cy, f.width, f.height, border));
+    const outs = frames.map((f) => ringPolygon(f.shape, f.cx, f.cy, f.width, f.height, f.border ?? border));
     const b = boundsOf(outs.flat());
     designWidth = Math.max(80, b.width);
+  } else if (mode !== 'freeform' || (layout && requestedCount !== layout.cells.length)) {
+    const arranged = autoArrangeFrames(autoMode, requestedCount, border, spec.text);
+    frames = arranged.frames;
+    designWidth = arranged.designWidth;
+    autoBay = arranged.bay;
+    autoHearts = arranged.hearts ?? [];
   } else if (layout) {
     frames = layout.cells.map((cell, i) => ({
       id: `preset-${presetId}-${i + 1}`,
@@ -1289,6 +1926,13 @@ function buildLayout(spec: CollageFrameSpec): ResolvedLayout {
     throw new Error('CollageFrame: add at least one photo frame or choose a preset.');
   }
 
+  // Auto-fit the word into its REAL text bay BEFORE the uniform auto-scale, so
+  // the requested overall width and the breathing room both stay honest.
+  const textIn: CollageTextSpec = spec.text ?? { mode: 'none' };
+  const bay = autoBay ?? freeTextBay(frames, border, textIn.cx ?? 0, textIn.cy ?? 0);
+  const fitted = fitTextToBay(textIn, bay);
+  const textPlace: CollageTextSpec = autoBay ? { ...fitted, cx: 0, cy: 0 } : fitted;
+
   // Uniform auto-scale so the tableau matches the requested overall width.
   const targetWidth = clamp(spec.targetWidth ?? COLLAGE_DEFAULT_WIDTH, 160, 1600, COLLAGE_DEFAULT_WIDTH);
   const scaleOn = spec.scaleToWidth !== false;
@@ -1308,23 +1952,28 @@ function buildLayout(spec: CollageFrameSpec): ResolvedLayout {
     }));
   }
 
-  const textIn: CollageTextSpec = spec.text ?? { mode: 'none' };
   const text: CollageTextSpec = {
-    ...textIn,
-    cx: (textIn.cx ?? 0) * s,
-    cy: (textIn.cy ?? 0) * s,
-    sizeMm: (textIn.sizeMm ?? 40) * s,
-    letterSpacing: (textIn.letterSpacing ?? 0) * s,
-    boldOffset: textIn.boldOffset ?? 0,
-    scalePercent: textIn.scalePercent ?? 100,
-    rotation: textIn.rotation ?? 0,
+    ...textPlace,
+    cx: (textPlace.cx ?? 0) * s,
+    cy: (textPlace.cy ?? 0) * s,
+    sizeMm: (textPlace.sizeMm ?? 40) * s,
+    letterSpacing: (textPlace.letterSpacing ?? 0) * s,
+    boldOffset: textPlace.boldOffset ?? 0,
+    scalePercent: textPlace.scalePercent ?? 100,
+    rotation: textPlace.rotation ?? 0,
   };
   if (text.contours && s !== 1) {
     text.contours = text.contours.map((c) => ({ ...c, points: scalePolygon(c.points, s) }));
   }
 
   const decorLetters = (layout?.decorLetters ?? []).map((d) => ({ ...d, cx: d.cx * s, cy: d.cy * s, sizeMm: d.sizeMm * s }));
-  const hearts = (layout?.hearts ?? []).map((h) => ({ ...h, cx: h.cx * s, cy: h.cy * s, w: h.w * s, h: h.h * s }));
+  const hearts = [...(layout?.hearts ?? []), ...autoHearts].map((h) => ({
+    ...h,
+    cx: h.cx * s,
+    cy: h.cy * s,
+    w: h.w * s,
+    h: h.h * s,
+  }));
   const struts = (layout?.struts ?? []).map((st) => ({
     ...st,
     x1: st.x1 * s,
@@ -1343,12 +1992,20 @@ function buildLayout(spec: CollageFrameSpec): ResolvedLayout {
     shell: spec.outerShellMode ?? layout?.shell ?? 'auto_frames',
     rimWidth: clamp(spec.rimWidth ?? layout?.rimWidth ?? COLLAGE_DEFAULT_RIM, 4, 80, COLLAGE_DEFAULT_RIM),
     presetFrameShape: layout?.frameShape,
-    backLayerMode: spec.backLayerMode ?? layout?.backLayerMode ?? 'photo_pockets',
+    backLayerMode: spec.backLayerMode ?? layout?.backLayerMode ?? 'openwork_pockets',
     mountingStyle: spec.mountingStyle ?? layout?.mountingStyle ?? 'keyhole',
     attachmentMode: spec.text?.attachmentMode ?? layout?.attachmentMode ?? 'welded',
     designWidth: designWidth * s,
+    textBay: {
+      minX: bay.minX * s,
+      minY: bay.minY * s,
+      maxX: bay.maxX * s,
+      maxY: bay.maxY * s,
+      valid: bay.valid,
+    },
   };
 }
+
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Text pipeline                                                             */
@@ -1807,6 +2464,66 @@ function makeCollagePart(args: {
 /*  Photo print summary                                                       */
 /* ────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * Thin welded tabs between the word and the nearest frame rim in each open
+ * direction. A word sitting inside a text bay would otherwise be a floating
+ * island; the probe walks outward through rim material only (never the photo
+ * opening) and each tab bites 3 mm into the rim and 4 mm into the word, so the
+ * final Boolean union is ONE piece and no window cut can sever a tab.
+ */
+function textWeldBars(
+  textGeo: { outers: Point2D[][]; holes: Point2D[][] },
+  inFrameMaterial: (p: Point2D) => boolean,
+  width: number
+): Point2D[][] {
+  if (textGeo.outers.length === 0) return [];
+  const tb = boundsOf(textGeo.outers.flat());
+  if (!Number.isFinite(tb.minX) || !Number.isFinite(tb.minY)) return [];
+  const bars: Point2D[][] = [];
+  const reach = 60;
+  const dirs: [number, number, number, number][] = [
+    [tb.maxX, (tb.minY + tb.maxY) / 2, 1, 0],
+    [tb.minX, (tb.minY + tb.maxY) / 2, -1, 0],
+    [(tb.minX + tb.maxX) / 2, tb.maxY, 0, 1],
+    [(tb.minX + tb.maxX) / 2, tb.minY, 0, -1],
+  ];
+  const inWord = (p: Point2D): boolean =>
+    textGeo.outers.some((o) => pointInPolygon(p, o)) &&
+    !textGeo.holes.some((h) => pointInPolygon(p, h));
+  for (const [ex, ey, dx, dy] of dirs) {
+    // The bbox edge at mid-height may be empty for a concave glyph (Y, F, M),
+    // so the word end is found by probing INWARD for real word material, and
+    // the frame end by probing OUTWARD for rim material (never a photo window).
+    let wordHit: Point2D | null = null;
+    for (let d = 0; d <= reach; d++) {
+      const p: Point2D = [ex - dx * d, ey - dy * d];
+      if (inWord(p)) {
+        wordHit = p;
+        break;
+      }
+    }
+    if (!wordHit) continue;
+    let frameHit: Point2D | null = null;
+    for (let d = 1; d <= reach; d++) {
+      const p: Point2D = [ex + dx * d, ey + dy * d];
+      if (inFrameMaterial(p)) {
+        frameHit = p;
+        break;
+      }
+    }
+    if (!frameHit) continue;
+    bars.push(
+      bridgeRect(
+        [wordHit[0] - dx * 3, wordHit[1] - dy * 3],
+        [frameHit[0] + dx * 3, frameHit[1] + dy * 3],
+        width,
+        0
+      )
+    );
+  }
+  return bars;
+}
+
 function photoPrintList(frames: readonly CollagePhotoFrame[], lip: number): CollagePhotoPrint[] {
   const map = new Map<string, CollagePhotoPrint>();
   for (const f of frames) {
@@ -1856,10 +2573,17 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
 
   // Text / artwork geometry.
   const textGeo = resolveTextGeometry(layout.text);
+  // 3D relief (`مستوى التجسيم`): a raised word is cut as a SEPARATE overlay
+  // part, `full_3d_relief` also adds raised frame bezels, and only
+  // `flat_welded` welds the word into the Front Face.
+  const relief: CollageReliefStyle = spec.reliefStyle ?? 'flat_welded';
   const wantsOverlay =
-    layout.attachmentMode === 'raised_overlay' || layout.attachmentMode === 'welded_plus_overlay';
+    layout.attachmentMode === 'raised_overlay' ||
+    layout.attachmentMode === 'welded_plus_overlay' ||
+    relief !== 'flat_welded';
   const wantsWelded =
-    layout.attachmentMode === 'welded' || layout.attachmentMode === 'welded_plus_overlay';
+    (layout.attachmentMode === 'welded' || layout.attachmentMode === 'welded_plus_overlay') &&
+    relief === 'flat_welded';
   const weldedText = wantsWelded && textGeo.outers.length > 0;
   // Only warn when a WORDMARK was actually requested and produced nothing:
   // presets that carry their message as welded decor letters / hearts (and the
@@ -1897,6 +2621,17 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
   const contentH = Math.max(20, content.maxY - content.minY);
   const contentCx = (content.minX + content.maxX) / 2;
   const contentCy = (content.minY + content.maxY) / 2;
+
+  // Weld the word to the tableau (`لحام الكلمة بالبراويز`): thin tabs to the
+  // nearest frame RIM in each open direction. Without them a word inside a
+  // text bay would be a floating island; the probe walks only through rim
+  // material (never a photo opening), so a later window cut never severs a tab.
+  const inFrameMaterial = (p: Point2D): boolean =>
+    frameOuters.some((r) => pointInPolygon(p, r)) && !openings.some((o) => pointInPolygon(p, o));
+  if (weldedText) {
+    const bars = textWeldBars(textGeo, inFrameMaterial, clamp(border * 0.35, 3, 8, 4));
+    for (const b of bars) solids.push(toCcwRing(b));
+  }
 
   // Outer shell ring (a true ring: outer path + reversed inner path).
   let shellOuter: Point2D[] | null = null;
@@ -2003,8 +2738,12 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
   // opening, the welded frames, the bridge struts and the photo windows, so the
   // emitted rings are strictly simple (zero self-intersections).
   let frontPaths = normalisePaths(
-    pruneSlivers(closePaths(normalisePaths(weldedResult.paths), weldEps), sliverMin, 0.05)
-  );
+    pruneSlivers(closePaths(normalisePaths(weldedResult.paths), weldEps), sliverMin, 0.05).map(
+      dedupePath
+    )
+    // A NonZero union of weakly-simple rings can re-emit a vertex twice, so
+    // the emitted cut rings are de-duplicated again after the final union.
+  ).map(dedupePath);
   if (weldedResult.components > 1 && !autoBridge) {
     warnings.push(
       `يوجد ${weldedResult.components} قطعة غير متصلة — فعّل «لحام الجزر السائبة تلقائياً» لدمجها في قطعة واحدة.`
@@ -2018,11 +2757,33 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
   const ox = Number.isFinite(fb.minX) ? -(fb.minX + fb.maxX) / 2 : 0;
   const oy = Number.isFinite(fb.minY) ? -(fb.minY + fb.maxY) / 2 : 0;
   const shift = (pts: Point2D[]) => translatePolygon(pts, ox, oy);
-  const shiftAll = (rings: Point2D[][]) => rings.map(shift);
+  // Layer hygiene: a weakly-simple ring can carry the same vertex twice
+  // (the cutter then sees a zero-length edge), so every emitted ring is
+  // de-duplicated before it reaches a layer, the DXF or the 3D viewer.
+  const dedupeRing = (pts: Point2D[]): Point2D[] => {
+    const seen = new Set<string>();
+    const out: Point2D[] = [];
+    for (const p of pts) {
+      const key = `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(p);
+    }
+    return out;
+  };
+  const shiftAll = (rings: Point2D[][]) =>
+    rings.map((r) => dedupeRing(shift(r))).filter((r) => r.length >= 3);
   const shiftedOpenings = shiftAll(openings);
 
   const frontOuters = shiftAll(frontGroup.outers);
   const frontHoles = shiftAll(frontGroup.holes);
+  const textBayFinal = {
+    minX: layout.textBay.minX + ox,
+    minY: layout.textBay.minY + oy,
+    maxX: layout.textBay.maxX + ox,
+    maxY: layout.textBay.maxY + oy,
+    valid: layout.textBay.valid,
+  };
   const finalIslands = splitIslands(frontPaths);
 
   const plateauW = Number.isFinite(fb.width) ? fb.width : contentW;
@@ -2039,6 +2800,17 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
     overlayOuters.push(...decorOuters.map(shift));
     overlayHoles.push(...decorHoles.map(shift));
     overlayOuters.push(...heartOuters.map(shift));
+    // `full_3d_relief`: raised outer frame bezels around every photo opening
+    // (a separate accent layer on top of the rim) for genuine multi-level depth.
+    if (relief === 'full_3d_relief') {
+      const bezel = Math.max(2.5, Math.min(6, border * 0.5));
+      for (const f of frames) {
+        const outer = ringPolygon(f.shape, f.cx, f.cy, f.width, f.height, bezel);
+        const inner = openingPolygon(f.shape, f.cx, f.cy, f.width, f.height);
+        overlayOuters.push(toCcwRing(shift(outer)));
+        overlayHoles.push(toCwRing(shift(inner)));
+      }
+    }
   }
 
   /* ── Layer 2: backer / photo pockets + keyholes ──────────────────────── */
@@ -2047,10 +2819,20 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
   let backHoles: Point2D[][] = [];
   let keyholeCount = 0;
   const backMode: CollageBackMode = layout.backLayerMode;
+  // `openwork_pockets` (default) keeps the word bay and every decorative
+  // cutout 100% see-through and only recesses an open photo-pocket ring
+  // behind each photo; `openwork_front_only` exports the welded front alone;
+  // `contrast_solid_backer` adds a full charcoal backing silhouette.
+  const physicalBack: 'photo_pockets' | 'solid_backer' | 'front_only' =
+    backMode === 'openwork_front_only' || backMode === 'front_only'
+      ? 'front_only'
+      : backMode === 'contrast_solid_backer' || backMode === 'solid_backer'
+        ? 'solid_backer'
+        : 'photo_pockets';
 
-  if (backMode !== 'front_only' && silhouetteOuters.length > 0) {
+  if (physicalBack !== 'front_only' && silhouetteOuters.length > 0) {
     const pocketHoles: Point2D[][] = [];
-    if (backMode === 'photo_pockets' && pocketClearance > 0) {
+    if (physicalBack === 'photo_pockets' && pocketClearance > 0) {
       for (const opening of shiftedOpenings) {
         const pocket = inflateRing(opening, pocketClearance);
         if (pocket.length >= 3) pocketHoles.push(pocket);
@@ -2326,6 +3108,12 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
     keyholes: keyholeCount,
     easel: easelMetrics,
     pieces: partCount,
+    textBay: {
+      width: Math.max(0, textBayFinal.maxX - textBayFinal.minX),
+      height: Math.max(0, textBayFinal.maxY - textBayFinal.minY),
+    },
+    decorLetters: layout.decorLetters.length,
+    hearts: layout.hearts.length,
   };
 
   const resolvedSpec = {
@@ -2346,6 +3134,9 @@ export function solveCollageFrame(spec: CollageFrameSpec = {}): CollageFrameMode
     photoLip,
     scaleToWidth: spec.scaleToWidth !== false,
     joinery: joineryConfig,
+    layoutMode: spec.layoutMode ?? 'freeform',
+    frameCount: frames.length,
+    reliefStyle: relief,
   };
 
   return { spec: resolvedSpec, layers, parts, metrics, warnings };
@@ -2358,7 +3149,7 @@ export function collageFrameGenerator(spec: CollageFrameSpec = {}): Part2D[] {
 
 /** Convenience: a fully-resolved preset spec for the UI. */
 export function collageFramePresetSpec(id: CollagePresetId): Required<
-  Pick<CollageFrameSpec, 'preset' | 'targetWidth' | 'frameBorder' | 'thickness' | 'outerShellMode' | 'rimWidth' | 'autoBridgeDetached' | 'bridgeWidth' | 'backLayerMode' | 'mountingStyle' | 'text'>
+  Pick<CollageFrameSpec, 'preset' | 'targetWidth' | 'frameBorder' | 'thickness' | 'outerShellMode' | 'rimWidth' | 'autoBridgeDetached' | 'bridgeWidth' | 'backLayerMode' | 'mountingStyle' | 'layoutMode' | 'frameCount' | 'reliefStyle' | 'text'>
 > {
   const spec = presetSpec(id);
   return {
@@ -2372,6 +3163,9 @@ export function collageFramePresetSpec(id: CollagePresetId): Required<
     bridgeWidth: COLLAGE_DEFAULT_BRIDGE,
     backLayerMode: spec.backLayerMode as CollageBackMode,
     mountingStyle: spec.mountingStyle as CollageMountStyle,
+    layoutMode: spec.layoutMode as CollageLayoutMode,
+    frameCount: spec.frameCount as number,
+    reliefStyle: spec.reliefStyle as CollageReliefStyle,
     text: spec.text as CollageTextSpec,
   };
 }

@@ -35,8 +35,8 @@ const root = path.resolve('.');
 const bundled = await build({
   stdin: {
     contents: `
-import { solveCollageFrame, presetSpec } from './src/engine-2d/generators/collage-frame';
-export { solveCollageFrame, presetSpec };
+import { solveCollageFrame, presetSpec, estimateWordWidth } from './src/engine-2d/generators/collage-frame';
+export { solveCollageFrame, presetSpec, estimateWordWidth };
 `,
     resolveDir: root,
     sourcefile: 'audit-entry.ts',
@@ -228,6 +228,27 @@ for (const shell of ['custom_shape', 'auto_frames']) {
   });
 }
 
+// 6. SMART AUTO-LAYOUT: every mode at 1..16 frames.
+const LAYOUT_MODES = ['around_text_rows', 'staggered_diamond', 'clean_grid', 'radial_circle', 'packed_heart'];
+for (const mode of LAYOUT_MODES) {
+  for (const frameCount of [1, 3, 6, 10, 16]) {
+    variants.push({
+      name: `auto/${mode}/${frameCount}`,
+      spec: { ...mod.presetSpec('memories_grid'), layoutMode: mode, frameCount, frames: [] },
+    });
+  }
+}
+
+// 7. Openwork / back-layer and raised-3D-relief styles on every preset.
+for (const p of PRESETS) {
+  for (const back of ['openwork_pockets', 'openwork_front_only', 'contrast_solid_backer']) {
+    variants.push({ name: `${p}/back:${back}`, spec: { ...mod.presetSpec(p), backLayerMode: back } });
+  }
+  for (const relief of ['flat_welded', 'raised_text', 'full_3d_relief']) {
+    variants.push({ name: `${p}/relief:${relief}`, spec: { ...mod.presetSpec(p), reliefStyle: relief } });
+  }
+}
+
 /* ── run ───────────────────────────────────────────────────────────────── */
 const results = [];
 for (const v of variants) {
@@ -297,7 +318,12 @@ for (const v of variants) {
       problems.push(`${cutWindows}/${wanted} photo windows are not open in the front face`);
     }
 
-    if (model.spec.mountingStyle === 'keyhole' && model.spec.backLayerMode !== 'front_only' && model.metrics.keyholes === 0) {
+    if (
+      model.spec.mountingStyle === 'keyhole' &&
+      model.spec.backLayerMode !== 'front_only' &&
+      model.spec.backLayerMode !== 'openwork_front_only' &&
+      model.metrics.keyholes === 0
+    ) {
       problems.push('keyhole mounting requested but no keyhole was placed');
     }
     if (model.spec.mountingStyle === 'easel_stand') {
@@ -310,9 +336,97 @@ for (const v of variants) {
   results.push({ name: v.name, problems });
 }
 
+/* ── preset architecture gate ───────────────────────────────────────────── */
+
+function filledArea(model) {
+  const { outers, holes } = model.layers.front;
+  return (
+    outers.reduce((s, r) => s + Math.abs(area(r)), 0) -
+    holes.reduce((s, r) => s + Math.abs(area(r)), 0)
+  );
+}
+
+function outerBox(model) {
+  const all = [...model.layers.front.outers, ...model.layers.front.holes].flat();
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of all) {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  return { w: maxX - minX, h: maxY - minY };
+}
+
+const presetResults = [];
+function checkPreset(id, fn) {
+  const problems = [];
+  let model = null;
+  try {
+    model = mod.solveCollageFrame(mod.presetSpec(id));
+  } catch (err) {
+    problems.push(`threw: ${err?.message ?? err}`);
+  }
+  if (model) fn(model, problems);
+  presetResults.push({ preset: id, problems });
+}
+
+checkPreset('memories_grid', (m, p) => {
+  const word = m.spec.text.text ?? '';
+  if (word !== 'MEMORIES') p.push(`expected the full word MEMORIES, got ${JSON.stringify(word)}`);
+  const width = mod.estimateWordWidth(word, m.spec.text.sizeMm, m.spec.text.letterSpacing ?? 0);
+  const bay = m.metrics.textBay.width;
+  if (bay > 0 && width > bay - 16 + 0.5) {
+    p.push(`MEMORIES is clipped: ${width.toFixed(1)} mm wide in a ${bay.toFixed(1)} mm bay`);
+  }
+  if (m.spec.backLayerMode !== 'openwork_pockets') p.push('memories_grid must default to openwork photo pockets');
+});
+
+checkPreset('family_cross', (m, p) => {
+  if (m.spec.outerShellMode !== 'auto_frames') p.push('family_cross must be built from frames only (no solid outer slab)');
+  if (m.spec.frames.length !== 8) p.push(`family_cross has ${m.spec.frames.length} frames (expected 8)`);
+});
+
+checkPreset('home_vertical', (m, p) => {
+  if (m.spec.outerShellMode !== 'auto_frames') p.push('home_vertical must be built from frames only (no solid outer slab)');
+  if (m.metrics.decorLetters !== 4) p.push('home_vertical must stack H-O-M-E as four welded letters');
+});
+
+checkPreset('love_checker', (m, p) => {
+  if (m.metrics.decorLetters !== 4) p.push('love_checker must carry the four L-O-V-E letters');
+  if (m.spec.frames.length !== 4) p.push(`love_checker has ${m.spec.frames.length} photo frames (expected 4)`);
+});
+
+checkPreset('love_rows', (m, p) => {
+  if (m.spec.frames.length !== 6) p.push(`love_rows has ${m.spec.frames.length} photo frames (expected 6)`);
+});
+
+checkPreset('circle_ring', (m, p) => {
+  if (m.spec.frames.length !== 7) p.push(`circle_ring has ${m.spec.frames.length} frames (expected 7 in three tiers)`);
+  if (!(m.spec.rimWidth >= 12 && m.spec.rimWidth <= 22)) {
+    p.push(`circle_ring rim is ${m.spec.rimWidth} mm (expected an open ring, 12..22 mm)`);
+  }
+  const box = outerBox(m);
+  if (box.w > 0 && filledArea(m) > 0.75 * box.w * box.h) p.push('circle_ring is a solid disc instead of openwork');
+});
+
+checkPreset('heart_collage', (m, p) => {
+  if (m.spec.frames.length < 10) {
+    p.push(`heart_collage has ${m.spec.frames.length} heart photo frames (expected 10..12)`);
+  }
+  if (m.metrics.hearts < 8) p.push('heart_collage must weld its frames with decorative filler hearts');
+  const box = outerBox(m);
+  if (box.w > 0 && filledArea(m) > 0.68 * box.w * box.h) p.push('heart_collage is a solid heart slab instead of openwork lace');
+});
+
 const failed = results.filter((r) => r.problems.length > 0);
+const failedPresets = presetResults.filter((r) => r.problems.length > 0);
 if (verbose) {
   for (const r of results) console.log(r.problems.length ? `✗ ${r.name}` : `✓ ${r.name}`);
+  for (const r of presetResults) console.log(r.problems.length ? `✗ preset:${r.preset}` : `✓ preset:${r.preset}`);
 }
 console.log(
   JSON.stringify(
@@ -320,9 +434,12 @@ console.log(
       variants: results.length,
       passed: results.length - failed.length,
       failed: failed.map((f) => ({ variant: f.name, problems: f.problems })),
+      presets: presetResults.length,
+      presetsPassed: presetResults.length - failedPresets.length,
+      presetFailures: failedPresets.map((f) => ({ preset: f.preset, problems: f.problems })),
     },
     null,
     2
   )
 );
-process.exit(failed.length === 0 ? 0 : 1);
+process.exit(failed.length === 0 && failedPresets.length === 0 ? 0 : 1);
