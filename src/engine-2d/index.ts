@@ -4,6 +4,45 @@ export * from './joint-solver';
 export * from './complex-generator';
 export * from './dxf-exporter';
 
+// Dedicated 2D SVG export & sheet nesting engine (the single authoritative SVG
+// exporter: contour normalization, 2D guillotine nesting, MDF/Acrylic layer
+// separation and the built-in geometric audit).
+export {
+  SvgExportEngine,
+  exportPartsToSvgSheet,
+  nestParts2D,
+  nestNormalizedParts2D,
+  normalizePart,
+  normalizeParts,
+  verifySvgExportResult,
+  resolveSvgExportOptions,
+  sanitizeContourPoints,
+  parseCompoundPathData,
+  formatSvgMm,
+  ringSignedArea,
+  SVG_SHEET_PRESETS,
+  SVG_LAYER_NAMES,
+  SVG_LAYER_STYLES,
+  GAP_TOLERANCE_MM,
+} from './svg-export-engine';
+export type {
+  SvgExportOptions,
+  ResolvedSvgExportOptions,
+  SvgExportResult,
+  SvgExportFile,
+  SvgExportAudit,
+  SvgExportStats,
+  SvgSheetPreset,
+  SvgSheetMaterial,
+  SvgContourLayer,
+  NormalizedContour,
+  NormalizedPart,
+  SheetPlacement2D,
+  SvgSheetLayout,
+  NestingResult2D,
+  UnplacedPart2D,
+} from './svg-export-engine';
+
 // SmartJoineryEngine public surface. Exported explicitly (not `export *`) so
 // the geometry helpers it shares with the legacy joint solver
 // (`rectPoints`, `signedArea`, …) cannot collide.

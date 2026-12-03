@@ -109,6 +109,43 @@ export interface Contour2D {
   layer?: LaserLayerType;
 }
 
+/** Physical role of one panel inside a five-piece sliding drawer. */
+export type DrawerPanelRole = 'bottom' | 'side-left' | 'side-right' | 'back' | 'front' | 'handle';
+
+/**
+ * Drawer / mechanism metadata carried by every part that belongs to a moving
+ * drawer. The 3D viewer groups parts by `drawerId` and slides them along the
+ * exact unit `slideDirection` by `maxSlideDistance` (0.70 × drawer depth).
+ * Clearance envelope fields document the real, isolated moving fits.
+ */
+export interface PartMeta {
+  /** One physical drawer, shared by all five+ of its panels. */
+  drawerId?: string;
+  /** Optional looser group tag (kept for future multi-drawer mechanisms). */
+  drawerGroupId?: string;
+  drawerRole?: DrawerPanelRole;
+  /** Unit outward glide axis in world/part coordinates. */
+  slideAxis?: [number, number, number];
+  /** Unit outward slide direction (same as slideAxis, explicit alias). */
+  slideDirection?: [number, number, number];
+  /** Maximum travel at 100 % open (mm); 0.70 × drawer outer depth. */
+  maxSlideDistance?: number;
+  /** Exact receiving-bay opening this drawer was sized from (mm). */
+  bayInnerW?: number;
+  bayInnerH?: number;
+  bayInnerD?: number;
+  /** Drawer outer envelope (mm). */
+  drawerOuterW?: number;
+  drawerOuterH?: number;
+  drawerOuterD?: number;
+  /** Isolated MOVING clearances used to compute the envelope (mm). */
+  sideSlideClearance?: number;
+  topSlideClearance?: number;
+  rearStopClearance?: number;
+  /** Free-form producer tag (e.g. 'serving-tray', 'cajonera'). */
+  source?: string;
+}
+
 export interface Part2D {
   id: string;
   name: string;
@@ -133,6 +170,11 @@ export interface Part2D {
    * Render-only parts must never be exported, nested or counted as cut pieces.
    */
   renderOnly?: boolean;
+  /**
+   * Mechanism metadata (drawer id, slide direction/distance, bay envelope).
+   * Consumed by the interactive 3D viewer and the drawer/grounding auditor.
+   */
+  meta?: PartMeta;
   /**
    * SmartJoineryEngine telemetry: every structural joint this part takes part
    * in (as male, female, or both). Populated by the generators through

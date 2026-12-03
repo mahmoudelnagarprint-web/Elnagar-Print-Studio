@@ -8,14 +8,15 @@
  *    SVGLoader, extruded as a flat sheet on the wood bed.
  */
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
-import { Box, Layers } from 'lucide-react';
+import { Box, Layers, MousePointerClick } from 'lucide-react';
 import type { Contour2D, Part2D, Point2D, JointRect } from '../engine-2d/types';
 import { partLocalToWorld, rectPolygon } from '../engine-2d/joinery-engine';
 import { countSvgParts, formatMm, getSvgSizeMm } from '../engine-2d/raw-svg';
+import { computeGrounding, gridPlan, type GroundingPlacement } from './grounding';
 
 export interface Viewer3DProps {
   parts: Part2D[];
@@ -51,6 +52,12 @@ export interface Viewer3DProps {
   showJointGuides?: boolean;
   /** One-click toggle rendered in the 3D navigation HUD (optional). */
   onToggleJoinery?: () => void;
+  /**
+   * Interactive click-to-open drawers (default ON). When the model contains
+   * drawer parts, clicking any of them toggles that drawer; orbit-dragging is
+   * guarded against accidental toggles.
+   */
+  interactiveDrawers?: boolean;
 }
 
 /* ── Joinery inspector constants / helpers ──────────────────────────────── */
@@ -379,6 +386,9 @@ export function part2DToMesh(
   mesh.name = part.id;
   mesh.userData.partId = part.id;
   mesh.userData.baseColor = defaultColor;
+  // Drawer hit-testing: every mesh of one drawer shares its drawerId, so a
+  // click on any panel (front, handle, side, bottom) toggles the whole drawer.
+  if (part.meta?.drawerId) mesh.userData.drawerId = part.meta.drawerId;
 
   const edgesMaterial = new THREE.LineBasicMaterial({
     color: selected ? 0xffffff : 0x4a3520,
@@ -928,6 +938,10 @@ interface PlacedPart {
   shellRadius?: number;
   /** Set for a sliding mechanism (drawer): world-space travel direction × distance. */
   slide?: THREE.Vector3;
+  /** Interactive drawer id (groups every panel mesh of one drawer). */
+  drawerId?: string;
+  /** Full 100 % travel vector for meta-driven click-to-open drawers. */
+  drawerTravel?: THREE.Vector3;
 }
 
 export const Viewer3D: React.FC<Viewer3DProps> = ({
@@ -943,7 +957,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   rawSvg = null,
   showJoinery = false,
   showJointGuides = false,
-  onToggleJoinery
+  onToggleJoinery,
+  interactiveDrawers = true
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -960,7 +975,36 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   /** Male-tab → female-slot pairs whose guides must follow the render state. */
   const jointGuidesRef = useRef<JointSeamGuide[]>([]);
 
+  /** Root group of the native assembly: carries the grounding offset. */
+  const assemblyRootRef = useRef<THREE.Group | null>(null);
+  /** Grounding result for the last built model (grid size / camera centre). */
+  const groundingRef = useRef<GroundingPlacement | null>(null);
+  /** Grounded model centre (x = z = 0, y = height / 2). */
+  const modelCenterRef = useRef(new THREE.Vector3(0, 0, 0));
+  /** Live slider values read by the render loop (never stale). */
+  const viewStateRef = useRef({ separation, lidOpening, drawerPreview });
+  /** Per-drawer animated open amount 0..1 (independent of the global slider). */
+  const drawerStateRef = useRef<Map<string, { value: number; target: number }>>(new Map());
+  /** Last hovered drawer id (for mesh highlight / cursor). */
+  const hoveredDrawerRef = useRef<string | null>(null);
+  /** Pointer gesture record used for the click-vs-orbit guard. */
+  const pointerRef = useRef<{ x: number; y: number; down: boolean } | null>(null);
+  /** Set by the component on every render; called from the rAF loop. */
+  const applyTransformsRef = useRef<() => void>(() => {});
+  const raycasterRef = useRef(new THREE.Raycaster());
+
   const [activeCameraView, setActiveCameraView] = useState<'iso' | 'top' | 'front'>('iso');
+  const [hoveredDrawer, setHoveredDrawer] = useState<string | null>(null);
+
+  /** Every drawer this model exposes (front/side/bottom/handle all count). */
+  const drawerIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const part of parts) {
+      if (part.meta?.drawerId) ids.add(part.meta.drawerId);
+    }
+    return ids;
+  }, [parts]);
+  const hasInteractiveDrawers = interactiveDrawers && !rawSvg && drawerIds.size > 0;
 
   // Initialize Three.js Scene
   useEffect(() => {
@@ -1012,13 +1056,115 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     scene.add(dirLight2);
 
     const grid = new THREE.GridHelper(maxDim * 3, 30, 0x334155, 0x1e293b);
-    grid.position.y = -boxDimensions.height / 2 - 2;
+    // Closed product rests at y = 0; the grid sits 0.05 mm below it to kill
+    // Z-fighting between the bottom wood face and the grid lines.
+    grid.position.y = -0.05;
     gridRef.current = grid;
     scene.add(grid);
+
+    // Every native part lives under this root group, which carries the exact
+    // ground offset (min.y = 0, centre.x = centre.z = 0).
+    const assemblyRoot = new THREE.Group();
+    assemblyRoot.name = 'native-assembly-root';
+    scene.add(assemblyRoot);
+    assemblyRootRef.current = assemblyRoot;
+
+    /* ── Interactive drawer picking ─────────────────────────────────────── */
+    const canvas = renderer.domElement;
+    const raycaster = raycasterRef.current;
+
+    const pickDrawer = (clientX: number, clientY: number): string | null => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(assemblyRoot.children, true);
+      for (const hit of hits) {
+        let obj: THREE.Object3D | null = hit.object;
+        while (obj) {
+          const id = obj.userData?.drawerId;
+          if (typeof id === 'string' && id.length > 0) return id;
+          obj = obj.parent;
+        }
+      }
+      return null;
+    };
+
+    const applyHover = (id: string | null) => {
+      if (hoveredDrawerRef.current === id) {
+        canvas.style.cursor = id ? 'pointer' : '';
+        return;
+      }
+      hoveredDrawerRef.current = id;
+      setHoveredDrawer(id);
+      canvas.style.cursor = id ? 'pointer' : '';
+      meshesMapRef.current.forEach((entry) => {
+        const active = Boolean(id && entry.drawerId === id);
+        entry.group.traverse((child) => {
+          const mesh = child as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+          if (mat && mat.emissive) {
+            mat.emissive.setHex(active ? 0x6b3400 : 0x000000);
+            mat.emissiveIntensity = active ? 0.9 : 1;
+          }
+        });
+      });
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      pointerRef.current = { x: event.clientX, y: event.clientY, down: true };
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (!interactiveDrawers) return;
+      // Never churn hover while the user is orbiting/panning the camera.
+      if (pointerRef.current?.down) return;
+      applyHover(pickDrawer(event.clientX, event.clientY));
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      const start = pointerRef.current;
+      pointerRef.current = null;
+      if (!interactiveDrawers || !start) return;
+      // CLICK vs ORBIT-DRAG GUARD: a drag of ≥ 5 px never toggles a drawer.
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 5) return;
+      const id = pickDrawer(event.clientX, event.clientY);
+      if (!id) return;
+      const state = drawerStateRef.current.get(id) ?? { value: 0, target: 0 };
+      state.target = state.target > 0.5 ? 0 : 1;
+      drawerStateRef.current.set(id, state);
+      applyHover(id);
+    };
+    const onPointerLeave = () => applyHover(null);
+
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerleave', onPointerLeave);
+    window.addEventListener('pointerup', onPointerUp);
+
+    const clock = new THREE.Clock();
+    /** Damped lerp per drawer (~300–400 ms settle, cubic ease-out feel). */
+    const stepDrawerAnimation = (dt: number) => {
+      const k = 1 - Math.exp(-Math.min(dt, 0.05) / 0.085);
+      drawerStateRef.current.forEach((state) => {
+        const diff = state.target - state.value;
+        if (Math.abs(diff) < 1e-4) {
+          state.value = state.target;
+          return;
+        }
+        state.value += diff * k;
+        if (Math.abs(state.target - state.value) < 5e-4) state.value = state.target;
+      });
+    };
 
     let animId: number;
     const animate = () => {
       animId = requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      stepDrawerAnimation(dt);
+      applyTransformsRef.current();
       controls.update();
       renderer.render(scene, camera);
     };
@@ -1038,6 +1184,10 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', handleResize);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
+      window.removeEventListener('pointerup', onPointerUp);
       renderer.dispose();
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
@@ -1091,7 +1241,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     if (!scene) return;
 
     meshesMapRef.current.forEach(({ group }) => {
-      scene.remove(group);
+      group.removeFromParent();
       disposeObject(group);
     });
     meshesMapRef.current.clear();
@@ -1136,9 +1286,24 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
 
       scene.add(built.group);
       rawGroupRef.current = built.group;
+
+      // Adaptive grid under the flat sheet (bed top is y = 0).
+      const plan = gridPlan(Math.max(built.width, built.height));
+      if (gridRef.current) {
+        scene.remove(gridRef.current);
+        gridRef.current.geometry.dispose();
+        (gridRef.current.material as THREE.Material).dispose();
+      }
+      const grid = new THREE.GridHelper(plan.size, plan.divisions, 0x334155, 0x1e293b);
+      grid.position.y = -2.1;
+      scene.add(grid);
+      gridRef.current = grid;
+      modelCenterRef.current.set(0, 0, 0);
       return;
     }
 
+    const assemblyRoot = assemblyRootRef.current;
+    if (!assemblyRoot) return;
     const { width: W, depth: D, height: H } = boxDimensions;
     const t = materialThickness;
 
@@ -1154,7 +1319,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         const built = buildShellMesh(shellSpec);
         if (built) {
           if (isSelected) applySelection(built.mesh, true);
-          scene.add(built.mesh);
+          assemblyRoot.add(built.mesh);
           meshesMapRef.current.set(part.id, {
             group: built.mesh,
             initialPos: new THREE.Vector3(0, 0, 0),
@@ -1204,6 +1369,15 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         hingeOrigin = [0, H / 2, -D / 2];
       }
 
+      // Interactive drawer metadata (click-to-open / per-drawer animation).
+      const drawerId = part.meta?.drawerId;
+      const metaDir = part.meta?.slideDirection;
+      const metaDistance = part.meta?.maxSlideDistance;
+      const drawerTravel =
+        drawerId && metaDir && metaDistance && metaDistance > 0
+          ? new THREE.Vector3(metaDir[0], metaDir[1], metaDir[2]).multiplyScalar(metaDistance)
+          : undefined;
+
       if (hingeOrigin) {
         // The lid pivots around its hinge edge, not its centre.
         const pivot = new THREE.Group();
@@ -1216,7 +1390,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
           position[2] - hingeOrigin[2]
         );
         pivot.add(mesh);
-        scene.add(pivot);
+        assemblyRoot.add(pivot);
         meshesMapRef.current.set(part.id, {
           group: pivot,
           initialPos: pivot.position.clone(),
@@ -1228,15 +1402,70 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       } else {
         mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
         mesh.position.copy(initialPos);
-        scene.add(mesh);
+        assemblyRoot.add(mesh);
         meshesMapRef.current.set(part.id, {
           group: mesh,
           initialPos,
           normal,
-          slide
+          slide,
+          drawerId,
+          drawerTravel
         });
       }
     });
+
+    // ── EXACT GROUND-GRID ALIGNMENT (closed assembly) ───────────────────────
+    // Compute the true assembled bounds from the RENDERED part geometries and
+    // their world transforms, then offset the whole root group so:
+    //   min.y = 0  (bottom face exactly on the grid plane)
+    //   center.x = center.z = 0  (perfectly centred on the grid)
+    // The offset is fixed for the seated assembly; drawers slide inside it and
+    // never move the product vertically or sideways.
+    const renderedParts = parts.filter((part) => !(part.id === 'panel-top' && !showLid));
+    const grounding = computeGrounding(renderedParts, t);
+    assemblyRoot.position.set(
+      grounding.offset[0],
+      grounding.offset[1],
+      grounding.offset[2]
+    );
+    groundingRef.current = grounding;
+    modelCenterRef.current.set(
+      grounding.groundedBounds.centerX,
+      grounding.groundedBounds.centerY,
+      grounding.groundedBounds.centerZ
+    );
+
+    // Adaptive reference grid: always comfortably beyond the footprint, 0.05 mm
+    // below the grounded base to eliminate Z-fighting.
+    const plan = gridPlan(
+      Math.max(
+        grounding.bounds.width || boxDimensions.width,
+        grounding.bounds.depth || boxDimensions.depth
+      )
+    );
+    if (gridRef.current) {
+      scene.remove(gridRef.current);
+      gridRef.current.geometry.dispose();
+      (gridRef.current.material as THREE.Material).dispose();
+    }
+    const grid = new THREE.GridHelper(plan.size, plan.divisions, 0x334155, 0x1e293b);
+    grid.position.y = plan.y;
+    scene.add(grid);
+    gridRef.current = grid;
+
+    // ── Per-drawer interactive state ────────────────────────────────────────
+    // Drop stale drawers from a previous model and seed every drawer of this
+    // model at the current global preview amount.
+    const seed = THREE.MathUtils.clamp(drawerPreview, 0, 1);
+    for (const id of [...drawerStateRef.current.keys()]) {
+      if (!drawerIds.has(id)) drawerStateRef.current.delete(id);
+    }
+    drawerIds.forEach((id) => {
+      if (!drawerStateRef.current.has(id)) {
+        drawerStateRef.current.set(id, { value: seed, target: seed });
+      }
+    });
+
     // ── LIVE JOINERY INSPECTOR — engagement seams + mating guides ──────────
     // Baking the seams per toggle is intentional (deps below). Every rect is
     // attached as a child of its own panel mesh, so explosion / hinge / drawer
@@ -1361,41 +1590,61 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     });
   }, [selectedPartId, parts]);
 
-  // Explosion and lid kinematics are pure functions of their sliders.
-  useEffect(() => {
+  // ── Authoritative transform pass (called from the rAF loop every frame) ────
+  const applyTransforms = useCallback(() => {
+    const { separation: sep, lidOpening: lid } = viewStateRef.current;
     const maxDim = Math.max(boxDimensions.width, boxDimensions.depth, boxDimensions.height, 40);
-    const explodeDist = separation * maxDim * 0.6;
-    // Keep the reference bed below the exploded assembly so the bottom panel
-    // never appears to sink through the floor.
+    const explodeDist = sep * maxDim * 0.6;
+    // The grid follows the explosion downward but rests 0.05 mm under the
+    // grounded base when closed (anti-Z-fighting).
     if (gridRef.current) {
-      gridRef.current.position.y =
-        -boxDimensions.height / 2 - 2 - explodeDist - materialThickness / 2 - 1;
+      gridRef.current.position.y = -0.05 - explodeDist;
     }
-    meshesMapRef.current.forEach(({ group, initialPos, normal, lidPivot, openAngle, hingeAxis, shellRadius, slide }) => {
-      if (shellRadius !== undefined) {
-        // Wrapped hinge shell: expand radially outward about the centred origin.
-        const s = 1 + explodeDist / Math.max(40, shellRadius);
-        group.position.copy(initialPos);
-        group.scale.set(s, 1, s);
-        return;
+    meshesMapRef.current.forEach(
+      ({ group, initialPos, normal, lidPivot, openAngle, hingeAxis, shellRadius, slide, drawerId, drawerTravel }) => {
+        if (shellRadius !== undefined) {
+          // Wrapped hinge shell: expand radially outward about the centred origin.
+          const s = 1 + explodeDist / Math.max(40, shellRadius);
+          group.position.copy(initialPos);
+          group.scale.set(s, 1, s);
+          return;
+        }
+        group.position.copy(initialPos).addScaledVector(normal, explodeDist);
+        if (drawerId && drawerTravel) {
+          // Per-drawer click state (also seeded by the global preview slider).
+          const amount = drawerStateRef.current.get(drawerId)?.value ?? 0;
+          group.position.addScaledVector(drawerTravel, THREE.MathUtils.clamp(amount, 0, 1));
+        } else if (slide) {
+          // Legacy kinematics without metadata: follow the preview/lid channel.
+          const travel = THREE.MathUtils.clamp(lid, 0, 1);
+          group.position.addScaledVector(slide, travel);
+        }
+        if (lidPivot) {
+          const angle = -THREE.MathUtils.clamp(lid, 0, 1) * (openAngle ?? Math.PI / 2);
+          if (hingeAxis === 'y') lidPivot.rotation.y = angle;
+          else if (hingeAxis === 'z') lidPivot.rotation.z = angle;
+          else lidPivot.rotation.x = angle;
+        }
       }
-      group.position.copy(initialPos).addScaledVector(normal, explodeDist);
-      if (slide) {
-        // Drawers follow their own preview slider; anything else that ever uses
-        // `slide` still follows the lid-opening channel.
-        const travel = THREE.MathUtils.clamp(drawerPreview > 0 ? drawerPreview : lidOpening, 0, 1);
-        group.position.addScaledVector(slide, travel);
-      }
-      if (lidPivot) {
-        const angle = -THREE.MathUtils.clamp(lidOpening, 0, 1) * (openAngle ?? Math.PI / 2);
-        if (hingeAxis === 'y') lidPivot.rotation.y = angle;
-        else if (hingeAxis === 'z') lidPivot.rotation.z = angle;
-        else lidPivot.rotation.x = angle;
-      }
-    });
-    // Keep the joinery mating guides glued to the exploded tab/slot centres.
+    );
+  }, [boxDimensions.width, boxDimensions.depth, boxDimensions.height]);
+  applyTransformsRef.current = applyTransforms;
+
+  // Keep the render-loop state refs in sync with React props.
+  useEffect(() => {
+    viewStateRef.current = { separation, lidOpening, drawerPreview };
+    applyTransformsRef.current();
     syncJointGuides(separation);
-  }, [separation, lidOpening, drawerPreview, boxDimensions.width, boxDimensions.depth, boxDimensions.height, materialThickness, parts, rawSvg, syncJointGuides]);
+  }, [separation, lidOpening, drawerPreview, parts, rawSvg, syncJointGuides]);
+
+  // Moving the "معاينة فتح الأدراج" slider overrides ALL drawers smoothly;
+  // clicking an individual drawer afterwards toggles just that drawer.
+  useEffect(() => {
+    const value = THREE.MathUtils.clamp(drawerPreview, 0, 1);
+    drawerStateRef.current.forEach((state) => {
+      state.target = value;
+    });
+  }, [drawerPreview]);
 
   // Frame the native assembly whenever its dimensions change.
   useEffect(() => {
@@ -1404,10 +1653,15 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     const controls = controlsRef.current;
     if (!camera || !controls) return;
     const maxDim = Math.max(boxDimensions.width, boxDimensions.depth, boxDimensions.height, 40);
-    camera.position.set(maxDim * 1.45, maxDim * 1.15, maxDim * 1.75);
+    const center = modelCenterRef.current;
+    camera.position.set(
+      center.x + maxDim * 1.45,
+      center.y + maxDim * 1.15,
+      center.z + maxDim * 1.75
+    );
     camera.far = Math.max(5000, maxDim * 20);
     camera.updateProjectionMatrix();
-    controls.target.set(0, 0, 0);
+    controls.target.copy(center);
     controls.update();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boxDimensions.width, boxDimensions.depth, boxDimensions.height, rawSvg]);
@@ -1480,16 +1734,17 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     if (!camera || !controls) return;
 
     const maxDim = Math.max(boxDimensions.width, boxDimensions.depth, boxDimensions.height, 160);
+    const center = modelCenterRef.current;
 
     if (view === 'iso') {
-      camera.position.set(maxDim * 1.45, maxDim * 1.15, maxDim * 1.75);
+      camera.position.set(center.x + maxDim * 1.45, center.y + maxDim * 1.15, center.z + maxDim * 1.75);
     } else if (view === 'top') {
-      camera.position.set(0, maxDim * 2.5, 0.001);
+      camera.position.set(center.x, center.y + maxDim * 2.5, center.z + 0.001);
     } else if (view === 'front') {
-      camera.position.set(0, 0, maxDim * 2.5);
+      camera.position.set(center.x, center.y, center.z + maxDim * 2.5);
     }
 
-    controls.target.set(0, 0, 0);
+    controls.target.copy(center);
     controls.update();
   }, [boxDimensions.width, boxDimensions.depth, boxDimensions.height]);
 
@@ -1599,6 +1854,19 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
           <div className="text-[11px] text-slate-400 text-center">
             تفكيك رأسي على طول المتجه العمودي لكل وجه
           </div>
+        </div>
+      )}
+
+      {/* Interactive drawer hint pill (only when the model has drawers) */}
+      {hasInteractiveDrawers && (
+        <div
+          dir="rtl"
+          className="absolute bottom-24 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#161b22]/95 backdrop-blur-md border border-[#30363d] shadow-xl text-[10.5px] font-bold text-orange-200 pointer-events-none"
+        >
+          <MousePointerClick size={13} className="text-orange-400" />
+          {hoveredDrawer
+            ? 'اضغط لفتح / إغلاق هذا الدرج'
+            : 'اضغط على أي جزء من الدرج لفتحه / إغلاقه'}
         </div>
       )}
 

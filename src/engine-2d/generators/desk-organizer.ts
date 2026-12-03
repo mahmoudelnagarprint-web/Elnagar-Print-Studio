@@ -39,9 +39,11 @@
  *   overcut that is trimmed at the boundary and therefore invisible).
  *
  * ── Sliding contract (drawers ONLY) ───────────────────────────────────────
- *   side 1.0 mm per side, top 1.5 mm, back 2.0 mm. Each drawer is a five-piece
- *   interlocked box (bottom + front + back + left + right) whose own joints are
- *   fixed 0 mm, plus the selected handle parts.
+ *   side 1.0 mm per side, top 1.5 mm, rear stop 1.5 mm. Each drawer is a
+ *   five-piece interlocked box (bottom + front + back + left + right) whose
+ *   own joints are fixed 0 mm, plus the selected handle parts. Every panel
+ *   carries `meta.drawerId` / `meta.slideDirection` / `meta.maxSlideDistance`
+ *   (0.70 × drawer depth) so the 3D viewer can click-to-open it as one unit.
  */
 
 import type { Contour2D, JoineryConfig, JointRecord, Part2D, Point2D } from '../types';
@@ -103,6 +105,9 @@ export interface DeskOrganizerOptions {
 
   tabWidth?: number;
 
+  /** Per-side MOVING drawer clearance (0.5–2.5 mm, default 1.0). */
+  drawerSideClearance?: number;
+
   /**
    * SmartJoineryEngine configuration — the ONE studio-wide joinery contract.
    *
@@ -111,7 +116,7 @@ export interface DeskOrganizerOptions {
    * solvers. When absent the historical hard-coded finger distribution is
    * preserved byte-for-byte.
    *
-   * It NEVER touches `DESK_ORGANIZER_DRAWER_CLEARANCES`: those 1.0 / 1.5 / 2.0
+   * It NEVER touches `DESK_ORGANIZER_DRAWER_CLEARANCES`: those 1.0 / 1.5 / 1.5
    * mm values are MOVING clearances for a sliding drawer, not wood joints.
    */
   joinery?: Partial<JoineryConfig>;
@@ -121,7 +126,7 @@ export interface DeskOrganizerOptions {
 export const DESK_ORGANIZER_DRAWER_CLEARANCES = {
   side: 1.0,
   top: 1.5,
-  back: 2.0,
+  back: 1.5,
 } as const;
 
 /** Fixed wood-to-wood joints are pinned at exactly zero. */
@@ -305,6 +310,7 @@ export interface ResolvedDeskOrganizerOptions {
   bottomDrawerHeight: number;
   bottomDrawerSpan: DeskOrganizerBottomDrawerSpan;
   drawerHandleStyle: DeskOrganizerDrawerHandleStyle;
+  drawerSideClearance: number;
   penStorageMode: DeskOrganizerPenMode;
   penCompartments: number;
   penGridCols: number;
@@ -339,6 +345,11 @@ export function resolveDeskOrganizerOptions(
     bottomDrawerHeight: clamp(opts.bottomDrawerHeight ?? 62, 42, 95),
     bottomDrawerSpan: opts.bottomDrawerSpan === 'full_width' ? 'full_width' : 'shelves_only',
     drawerHandleStyle: opts.drawerHandleStyle ?? 'finger_notch',
+    drawerSideClearance: clamp(
+      opts.drawerSideClearance ?? DESK_ORGANIZER_DRAWER_CLEARANCES.side,
+      0.5,
+      2.5
+    ),
     penStorageMode: opts.penStorageMode ?? 'top_rear',
     penCompartments: clampInt(opts.penCompartments ?? 2, 2, 4),
     penGridCols: clampInt(opts.penGridCols ?? 3, 2, 4),
@@ -659,8 +670,8 @@ export function computeDeskOrganizerLayout(
 
   // ── Drawer specs ─────────────────────────────────────────────────────────
   const drawers: DeskOrganizerDrawerSpec[] = [];
-  const { side: sideClear, top: topClear, back: backClear } =
-    DESK_ORGANIZER_DRAWER_CLEARANCES;
+  const { top: topClear, back: backClear } = DESK_ORGANIZER_DRAWER_CLEARANCES;
+  const sideClear = opts.drawerSideClearance;
 
   if (bottomTier) {
     const bayY0 = bottomTier.y0;
@@ -1060,7 +1071,7 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
 
   // ── THE one structural joinery contract for this generation ───────────────
   // `clearance` is the FIXED wood-to-wood fit clearance (0). The moving drawer
-  // clearances (1.0 / 1.5 / 2.0 mm) live in DESK_ORGANIZER_DRAWER_CLEARANCES
+  // clearances (1.0 / 1.5 / 1.5 mm) live in DESK_ORGANIZER_DRAWER_CLEARANCES
   // and are deliberately NOT routed through this config.
   const joineryEnabled = options.joinery != null;
   const joinery = resolveJoineryConfig({
@@ -1132,8 +1143,8 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
     return Math.atan(Math.abs(slope));
   };
 
-  const { side: sideClear, top: topClear, back: backClear } =
-    DESK_ORGANIZER_DRAWER_CLEARANCES;
+  const { top: topClear, back: backClear } = DESK_ORGANIZER_DRAWER_CLEARANCES;
+  const sideClear = opts.drawerSideClearance;
 
   const backX0 = -W / 2 + t;
   const backWidth = W - 2 * t;
@@ -1375,7 +1386,11 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
     id: string; body: Point2D[]; tabs: Point2D[][]; assembly: Assembly;
   }
   const deferredLips: DeferredLip[] = [];
-  layout.fileBaySpans.forEach((bay, bi) => {
+  // A full-width bottom drawer tier closes the whole front at the base, so a
+  // front retaining lip would occupy the same volume as the drawer faces.
+  // In that build the drawer faces ARE the front closure.
+  const fullWidthBottomDrawers = layout.bottomTier?.span === 'full_width';
+  (fullWidthBottomDrawers ? [] : layout.fileBaySpans).forEach((bay, bi) => {
     const w = bay.x1 - bay.x0;
     const body = rectPts(0, 0, w, profile.plateauZ);
     const bottomTab = rectPts(w / 2 - tabW / 2, 0, tabW, t + TAB_ROOT);
@@ -1499,7 +1514,7 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
       const nDiv = Math.max(0, opts.penCompartments - 1);
       for (let k = 0; k < nDiv; k++) {
         const xd = zoneX0 + ((k + 1) * zoneW) / opts.penCompartments - t / 2;
-        const divDepth = baffleZ0 + t - layout.zBackInner;
+        const divDepth = baffleZ0 - layout.zBackInner;
         const dBody = rectPts(t, t, divDepth, baffleH - t);
         const rearTab = rectPts(0, baffleH * 0.55, t + TAB_ROOT, tabW);
         const frontTab = rectPts(t + divDepth - TAB_ROOT, baffleH * 0.3, t + TAB_ROOT, tabW);
@@ -1982,7 +1997,7 @@ export function solveDeskOrganizer(options: DeskOrganizerOptions): DeskOrganizer
 
   // ── 11. Drawers ──────────────────────────────────────────────────────────
   for (const spec of layout.drawers) {
-    parts.push(...buildDrawer(spec, t, tabW, recordTab));
+    parts.push(...buildDrawer(spec, t, tabW, opts.drawerSideClearance, recordTab));
   }
 
   // ── 12. Metrics ──────────────────────────────────────────────────────────
@@ -2076,6 +2091,7 @@ function buildDrawer(
   spec: DeskOrganizerDrawerSpec,
   t: number,
   tabW: number,
+  sideClear: number,
   recordTab: (
     id: string, tabPartId: string, hostPartId: string, tabWmm: number, tabDmm: number,
     slot: { cx: number; cy: number; w: number; h: number; angleDeg?: number },
@@ -2083,7 +2099,7 @@ function buildDrawer(
   ) => void
 ): Part2D[] {
   const { bay, box } = spec;
-  const sideClear = DESK_ORGANIZER_DRAWER_CLEARANCES.side;
+  const { top: topClear, back: backClear } = DESK_ORGANIZER_DRAWER_CLEARANCES;
   const bx0 = bay.x0 + sideClear;
   const bx1 = bay.x1 - sideClear;
   const by0 = bay.y0;
@@ -2106,7 +2122,7 @@ function buildDrawer(
   // (worldZ ∈ [bz0, bz0 + t]) now nests BETWEEN them and its side nibs land in
   // the side panels' rear notches — one physical interface instead of two
   // surfaces one material thickness apart. The box's outer footprint is
-  // unchanged, so the drawer's 1.0 / 1.5 / 2.0 mm running clearances are not
+  // unchanged, so the drawer's 1.0 / 1.5 / 1.5 mm running clearances are not
   // affected.
   const sideLen = Dd - t;
 
@@ -2304,14 +2320,40 @@ function buildDrawer(
   // its own depth at drawerPreview = 1. This is the ONLY motion the organizer
   // exposes, and it never affects the 2D / DXF geometry.
   const slideDistance = box.depth * 0.7;
+  const slideDirection: [number, number, number] = [0, 0, 1];
   for (const p of out) {
     if (p.assemblyTransform) {
       p.assemblyTransform.kinematics = {
         type: 'slide',
-        axis: [0, 0, 1],
+        axis: slideDirection,
         distance: slideDistance,
       };
     }
+    // Mechanism metadata for the interactive 3D viewer + drawer auditor.
+    const suffix = p.id.slice(pfx.length + 1);
+    const role =
+      suffix === 'bottom' || suffix === 'front' || suffix === 'back' ||
+      suffix === 'side-left' || suffix === 'side-right'
+        ? (suffix as 'bottom' | 'front' | 'back' | 'side-left' | 'side-right')
+        : 'handle';
+    p.meta = {
+      drawerId: spec.id,
+      drawerGroupId: spec.id,
+      drawerRole: role,
+      slideAxis: slideDirection,
+      slideDirection,
+      maxSlideDistance: slideDistance,
+      bayInnerW: bay.clearWidth,
+      bayInnerH: bay.clearHeight,
+      bayInnerD: bay.clearDepth,
+      drawerOuterW: box.width,
+      drawerOuterH: box.height,
+      drawerOuterD: box.depth,
+      sideSlideClearance: sideClear,
+      topSlideClearance: topClear,
+      rearStopClearance: backClear,
+      source: 'desk-organizer',
+    };
   }
 
   // Ledger entries for the drawer's own fixed joints.

@@ -49,6 +49,15 @@ import {
   subtractPolys,
   unionRects,
 } from '../variant-kit';
+import {
+  DRAWER_BOTTOM_RISE_MM,
+  DRAWER_MAX_SIDE_CLEARANCE_MM,
+  DRAWER_MIN_SIDE_CLEARANCE_MM,
+  DRAWER_REAR_CLEARANCE_MM,
+  DRAWER_SLIDE_RATIO,
+  DRAWER_TOP_CLEARANCE_MM,
+  buildFivePieceDrawer,
+} from '../drawer-box';
 
 /* ─────────────────────────────────────────────────────────────────────────────
  *  MOVING vs STRUCTURAL clearance — THE isolation rule of this generator
@@ -114,6 +123,8 @@ export interface ServingTrayOptions {
   tissueSlotLength?: number;
   /** Slot short-axis width, mm (default 36, clamped 22–55). */
   tissueSlotWidth?: number;
+  /** Per-side MOVING drawer slide clearance, mm (0.5–2.5, default 1.0). */
+  drawerSideClearance?: number;
   // Decoration / hardware
   sidePattern?: ServingTraySidePattern;
   includeSideHandles?: boolean;
@@ -229,24 +240,34 @@ export interface ServingTrayDrawer {
   outerW: number;
   outerD: number;
   boxH: number;
-  /** X extent. */
+  /** X extent at rest. */
   x0: number; x1: number;
-  /** Z extent at rest (preview 0). */
+  /** Z extent at rest (preview 0) — front face outer plane to rear face. */
   rearZ: number;
   frontZ: number;
-  /** Window in the exit wall (world Y for the vertical span). */
+  /** Opening in the exit wall (world Y for the vertical span). */
   winW: number;
   winH: number;
   winCx: number;
   winCy: number;
   winBottom: number;
   winTop: number;
+  /** Per-side MOVING slide clearance (mm). */
   clearance: number;
+  /** Isolated top / rear running clearances (mm). */
+  topClearance: number;
+  rearClearance: number;
+  /** Bay clear inner opening this drawer was sized from (mm). */
+  bayInnerW: number;
+  bayInnerH: number;
+  bayInnerD: number;
   bottomY: number;
   faceW: number;
   faceH: number;
   faceZ: number;
   slideDistance: number;
+  slideDirection: 1 | -1;
+  drawerId: string;
 }
 
 export interface ServingTrayHinge {
@@ -1100,27 +1121,50 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
     },
   ];
 
-  // ── Drawer: derived from the bay rect, fully contained at preview 0 ───────
+  // ── Drawer: sized STRICTLY from the bay opening + isolated MOVING fits ────
   let drawer: ServingTrayDrawer | null = null;
   if (bay && drawerBay) {
     const exit: 'front' | 'back' = tissuePosition === 'back' ? 'back' : 'front';
-    // MOVING clearance (drawer slides out of the bay). Both fields below are
-    // consumed verbatim by geometry + the mechanism verifier. NOT structural:
-    // never add `joinery.clearance` / kerf here.
-    const c = SERVING_TRAY_DRAWER_CLEARANCE_MM;
-    const bx0 = bay.x0 + c;
-    const bx1 = bay.x1 - c;
-    const bz0 = bay.z0 + c;
-    const bz1 = bay.z1 - c;
-    const outerW = bx1 - bx0;
-    const outerD = bz1 - bz0;
-    const bottomY = t + 3.0;
-    const boxH = Math.min(H - 8.0, 55);
-    const winW = outerW + 2 * c;
-    const winH = boxH + 2 * c;
-    const winBottom = bottomY - c;
+    // MOVING clearances (drawer slides out of the bay). These are consumed
+    // verbatim by the geometry + the drawer/grounding verifier. NOT structural:
+    // never route `joinery.clearance` / kerf or any wood-joint value in here.
+    const c = clamp(
+      options.drawerSideClearance ?? SERVING_TRAY_DRAWER_CLEARANCE_MM,
+      DRAWER_MIN_SIDE_CLEARANCE_MM,
+      DRAWER_MAX_SIDE_CLEARANCE_MM
+    );
+    const topClear = DRAWER_TOP_CLEARANCE_MM;
+    const rearClear = DRAWER_REAR_CLEARANCE_MM;
+    const rise = DRAWER_BOTTOM_RISE_MM;
+    // Bay opening in the exit wall = the sliding corridor. The deck opening is
+    // bounded by dividers/walls whose panels are centred on the opening edges,
+    // so the TRUE clear corridor is the panel-face-to-panel-face span.
+    const bayOpeningW = bay.x1 - bay.x0;
+    const bayOpeningD = bay.z1 - bay.z0;
+    const bayInnerW = bayOpeningW - t; // divider inner faces (t/2 each)
+    const bayInnerD = bayOpeningD - t / 2; // face plane → rear wall inner face
+    // Nominal drawer outer height target (unchanged workshop proportion).
+    const drawerH = Math.min(H - 8.0, 55);
+    const bayInnerH = drawerH + topClear;
+    // Outer envelope: bay − moving clearances, exactly.
+    const outerW = bayInnerW - 2 * c;
+    const outerD = bayInnerD - rearClear;
+    const boxH = bayInnerH - topClear;
+    const centerX = (bay.x0 + bay.x1) / 2;
+    const bx0 = centerX - outerW / 2;
+    const bx1 = centerX + outerW / 2;
+    // Face plane = the opening plane (front flush / back flush).
+    const faceZ = exit === 'front' ? bay.z1 : bay.z0;
+    const frontZ = exit === 'front' ? faceZ : faceZ + outerD;
+    const rearZ = frontZ - outerD;
+    // Opening in the wall: exactly the clear sliding corridor.
+    const winW = bayInnerW;
+    const winH = bayInnerH;
+    const winCx = centerX;
+    // Bottom face floats `rise` above the bay floor.
+    const winBottom = t + 2.5;
     const winTop = winBottom + winH;
-    const winCx = (bay.x0 + bay.x1) / 2;
+    const bottomY = winBottom + rise;
     if (outerW >= 30 && outerD >= 30 && boxH >= 10 && winTop <= t + H - 0.5) {
       drawer = {
         exit,
@@ -1129,8 +1173,8 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
         boxH,
         x0: bx0,
         x1: bx1,
-        rearZ: bz0,
-        frontZ: bz1,
+        rearZ,
+        frontZ,
         winW,
         winH,
         winCx,
@@ -1138,11 +1182,18 @@ export function solveServingTray(options: ServingTrayOptions): ServingTrayModel 
         winBottom,
         winTop,
         clearance: c,
+        topClearance: topClear,
+        rearClearance: rearClear,
+        bayInnerW,
+        bayInnerH,
+        bayInnerD,
         bottomY,
         faceW: outerW,
         faceH: boxH,
-        faceZ: exit === 'front' ? bz1 - t / 2 : bz0 + t / 2,
-        slideDistance: outerD * 0.9,
+        faceZ,
+        slideDistance: outerD * DRAWER_SLIDE_RATIO,
+        slideDirection: exit === 'front' ? 1 : -1,
+        drawerId: 'st-drawer',
       };
       // A drawer window cannot share the wall with a divider mortise.
       if (exit === 'front' || exit === 'back') {
@@ -1498,10 +1549,23 @@ export function assertServingTrayClearanceIsolation(
       `ServingTray: drop-in lid clearance ${m.lidClearance} mm is not the isolated moving value ${expectedLid} mm`
     );
   }
-  if (m.drawer && Math.abs(m.drawer.clearance - SERVING_TRAY_DRAWER_CLEARANCE_MM) > 1e-12) {
-    throw new Error(
-      `ServingTray: drawer clearance ${m.drawer.clearance} mm is not the isolated moving value ${SERVING_TRAY_DRAWER_CLEARANCE_MM} mm`
+  if (m.drawer) {
+    const expectedDrawer = clamp(
+      Number(options.drawerSideClearance ?? SERVING_TRAY_DRAWER_CLEARANCE_MM),
+      DRAWER_MIN_SIDE_CLEARANCE_MM,
+      DRAWER_MAX_SIDE_CLEARANCE_MM
     );
+    if (Math.abs(m.drawer.clearance - expectedDrawer) > 1e-12) {
+      throw new Error(
+        `ServingTray: drawer clearance ${m.drawer.clearance} mm is not the isolated moving value ${expectedDrawer} mm`
+      );
+    }
+    if (
+      Math.abs(m.drawer.topClearance - DRAWER_TOP_CLEARANCE_MM) > 1e-12 ||
+      Math.abs(m.drawer.rearClearance - DRAWER_REAR_CLEARANCE_MM) > 1e-12
+    ) {
+      throw new Error('ServingTray: drawer top/rear clearances are not the isolated moving values.');
+    }
   }
 }
 
@@ -1931,82 +1995,57 @@ export function servingTrayGenerator(options: ServingTrayOptions): Part2D[] {
     }
   }
 
-  // ── Drawer: fully contained inside the bay at preview 0 ───────────────────
+  // ── Drawer: true five-piece interlocked box, seated inside the bay ────────
   if (m.drawer) {
     const d = m.drawer;
-    const sign = d.exit === 'front' ? 1 : -1;
-    const kin: Kinematics = { type: 'slide', axis: [0, 0, sign], distance: d.slideDistance };
-
-    parts.push(
-      horiz(
-        'st-drawer-bottom',
-        'Drawer bottom',
-        'قاع الدرج',
-        rectPts(d.x0, -d.frontZ, d.outerW, d.outerD),
-        [],
-        d.bottomY + t / 2,
-        t,
-        [0, -1, 0],
-        kin
-      )
+    const tabW = clamp(
+      m.joinery?.tabWidth ?? Math.max(8, options.tabWidth ?? 10),
+      6,
+      Math.min(d.outerW, d.boxH) / 3
     );
-    for (const [x, idx] of [
-      [d.x0 + t / 2, 2],
-      [d.x1 - t / 2, 1],
-    ] as const) {
-      parts.push(
-        vert(
-          `st-drawer-side-${idx}`,
-          'Drawer side',
-          'جانب الدرج',
-          rectPts(d.rearZ, t, d.outerD, d.boxH - t),
-          [],
-          'X',
-          x,
-          d.bottomY,
-          t,
-          [x < 0 ? -1 : 1, 0, 0],
-          kin
-        )
-      );
+    const built = buildFivePieceDrawer({
+      drawerId: d.drawerId,
+      idPrefix: d.drawerId,
+      partIds: {
+        bottom: 'st-drawer-bottom',
+        'side-left': 'st-drawer-side-2',
+        'side-right': 'st-drawer-side-1',
+        back: 'st-drawer-back',
+        front: 'st-drawer-face',
+      },
+      thickness: t,
+      tabWidth: tabW,
+      outerW: d.outerW,
+      outerH: d.boxH,
+      outerD: d.outerD,
+      centerX: (d.x0 + d.x1) / 2,
+      faceZ: d.faceZ,
+      bottomY: d.bottomY,
+      slideSign: d.slideDirection,
+      bayInnerW: d.bayInnerW,
+      bayInnerH: d.bayInnerH,
+      bayInnerD: d.bayInnerD,
+      clearances: {
+        side: d.clearance,
+        top: d.topClearance,
+        rear: d.rearClearance,
+      },
+      handle: 'finger_notch',
+      joinery: m.joineryEnabled ? m.joinery : null,
+      source: 'serving-tray',
+    });
+    // Backwards-compatible kinematics (the viewer now also uses `meta`).
+    const slideAxis: [number, number, number] = [0, 0, d.slideDirection];
+    for (const part of built.parts) {
+      if (part.assemblyTransform) {
+        part.assemblyTransform.kinematics = {
+          type: 'slide',
+          axis: slideAxis,
+          distance: d.slideDistance,
+        };
+      }
     }
-    const innerPanelZ = d.exit === 'front' ? d.rearZ + t / 2 : d.frontZ - t / 2;
-    parts.push(
-      vert(
-        'st-drawer-back',
-        'Drawer back',
-        'ظهر الدرج',
-        rectPts(d.x0 + t, t, d.outerW - 2 * t, d.boxH - t),
-        [],
-        'Z',
-        innerPanelZ,
-        d.bottomY,
-        t,
-        [0, 0, -sign],
-        kin
-      )
-    );
-    const handleW = Math.min(44, d.outerW * 0.6);
-    const handleCx = (d.x0 + d.x1) / 2;
-    const handleHole = holeFromPolygon(
-      'st-drawer-face-handle',
-      roundedRectPoints(handleCx - handleW / 2, d.boxH * 0.58 - 5, handleW, 10, 4.5, 10)
-    );
-    parts.push(
-      vert(
-        'st-drawer-face',
-        'Drawer pull face',
-        'واجهة الدرج',
-        rectPts(d.x0, 0, d.outerW, d.boxH),
-        [handleHole],
-        'Z',
-        d.faceZ,
-        d.bottomY,
-        t,
-        [0, 0, sign],
-        kin
-      )
-    );
+    parts.push(...built.parts);
   }
 
   // ── Hinged wooden MDF tissue lid (flush in the deck opening) ──────────────

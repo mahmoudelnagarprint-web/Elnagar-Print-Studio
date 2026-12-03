@@ -55,6 +55,10 @@
 import { inflatePathsD, areaD, PointD, JoinType, EndType } from 'clipper2-ts';
 import type { Part2D, Point2D, KerfOptions, ExportOptions } from './types';
 import { CadExporter } from './dxf-exporter';
+import {
+  exportPartsToSvgSheet,
+  type SvgSheetPreset,
+} from './svg-export-engine';
 
 /** Overcut stub (mm) that extends a cut PAST the panel boundary so boolean
  *  ops never rely on zero-width edge contact. Visible depth is trimmed at
@@ -399,8 +403,41 @@ export function exportPartsToDxfR12(kerfCompensatedParts: Part2D[], options: Exp
 
 /** Serialize NATIVE parts to a 1:1 mm SVG (same contract as the DXF path). */
 export function exportPartsToSvg(kerfCompensatedParts: Part2D[], options: ExportOptions = {}): string {
-  return CadExporter.exportToSvg(kerfCompensatedParts, options);
+  // THE single authoritative SVG path: normalisation + real 2D nesting +
+  // MDF/Acrylic colour layers + the built-in geometric audit. The legacy
+  // 1D-ribbon exporter in dxf-exporter.ts is no longer used by any UI code.
+  const preset: SvgSheetPreset =
+    options.bedWidth === 900 && options.bedHeight === 600
+      ? '900x600'
+      : options.bedWidth === 600 && options.bedHeight === 400
+        ? '600x400'
+        : '1200x800';
+  return exportPartsToSvgSheet(kerfCompensatedParts, {
+    sheetPreset: preset,
+    partGap: 6,
+    sheetMargin: 5,
+    groupByMaterial: true,
+    allowRotation: true,
+    fileBaseName: 'elnagar-export',
+  }).svg;
 }
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  5. Dedicated SVG export engine (re-exported on the shared CAD surface)    */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export {
+  SvgExportEngine,
+  exportPartsToSvgSheet,
+  nestParts2D,
+  verifySvgExportResult,
+} from './svg-export-engine';
+export type {
+  SvgExportOptions,
+  SvgExportResult,
+  SvgExportAudit,
+  SvgSheetPreset,
+} from './svg-export-engine';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  5. SmartJoineryEngine — the studio-wide authoritative joinery core        */

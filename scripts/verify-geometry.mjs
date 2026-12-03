@@ -1986,7 +1986,11 @@ async function verifyNativeCajonera(root, opts) {
   const expectedIds = ['panel-bottom', 'panel-front', 'panel-back', 'panel-right', 'panel-left'];
   if (hasLid) expectedIds.push('panel-top');
   for (let s = 1; s < N; s++) expectedIds.push(`caj-shelf-${s}`);
-  for (let i = 0; i < N; i++) expectedIds.push(`caj-front-${i + 1}`);
+  for (let i = 0; i < N; i++) {
+    for (const piece of ['bottom', 'front', 'back', 'side-left', 'side-right']) {
+      expectedIds.push(`caj-drawer-${i + 1}-${piece}`);
+    }
+  }
 
   const fails = [];
   const checks = {};
@@ -2066,18 +2070,17 @@ async function verifyNativeCajonera(root, opts) {
       expBounds = { minX: 0, minY: 0, width: boxDims[part.id][0], height: boxDims[part.id][1] };
       expTransform = boxTransforms[part.id];
       if (part.id === 'panel-front') {
-        // N window holes (window ∪ tab notches) in wall-local coords.
+        // N plain rectangular drawer openings, each centred in its cavity.
         expHoles = [];
         for (let i = 0; i < N; i++) {
-          const y0 = band + i * (hWin + t);
-          const y1 = y0 + hWin;
-          // Window hole bbox: y from y0-(tabP+c) to y1+(tabP+c); the notches
-          // sit inside the window's x range.
+          const c0 = innerBottom + i * (cavityH + t);
+          const centreWorldY = c0 + cavityH / 2;
+          const y0 = centreWorldY + H / 2 - hWin / 2;
           expHoles.push({
             cx: winX0 + wWin / 2,
-            cy: (y0 + y1) / 2,
+            cy: y0 + hWin / 2,
             w: wWin,
-            h: hWin + 2 * (tabP + c)
+            h: hWin
           });
         }
       } else if (part.id === 'panel-right' || part.id === 'panel-left') {
@@ -2099,16 +2102,11 @@ async function verifyNativeCajonera(root, opts) {
         normal: [0, 1, 0]
       };
       expHoles = [];
-    } else if (part.id.startsWith('caj-front-')) {
-      const idx = Number(part.id.split('-')[2]);
-      const y0 = band + (idx - 1) * (hWin + t);
-      const y1 = y0 + hWin;
-      expBounds = { minX: winX0, minY: y0 - tabP, width: wWin, height: hWin + 2 * tabP };
-      expTransform = {
-        position: [0, (y0 + y1) / 2 - H / 2, (D - t) / 2],
-        rotation: [0, 0, 0],
-        normal: [0, 0, 1]
-      };
+    } else if (part.id.startsWith('caj-drawer-')) {
+      // True five-piece drawer panel: exact geometry is asserted by the
+      // dedicated drawer-envelope block below (world boxes + clearances).
+      expBounds = null;
+      expTransform = null;
       expHoles = [];
     } else {
       contoursClean = false;
@@ -2117,22 +2115,27 @@ async function verifyNativeCajonera(root, opts) {
     }
 
     if (
-      !expBounds ||
-      !near(b.minX, expBounds.minX) ||
-      !near(b.minY, expBounds.minY) ||
-      !near(b.width, expBounds.width) ||
-      !near(b.height, expBounds.height)
+      expBounds &&
+      (!near(b.minX, expBounds.minX) ||
+        !near(b.minY, expBounds.minY) ||
+        !near(b.width, expBounds.width) ||
+        !near(b.height, expBounds.height))
     ) {
       contoursClean = false;
       fails.push(
-        `${part.id}: bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${expBounds?.width}×${expBounds?.height} at (${expBounds?.minX}, ${expBounds?.minY}).`
+        `${part.id}: bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${expBounds.width}×${expBounds.height} at (${expBounds.minX}, ${expBounds.minY}).`
       );
     }
 
     const tf = part.assemblyTransform;
-    if (!tf || !expTransform || !vecNear(tf.position, expTransform.position) || !vecNear(tf.rotation, expTransform.rotation) || !vecNear(tf.normal, expTransform.normal)) {
+    if (expTransform) {
+      if (!tf || !vecNear(tf.position, expTransform.position) || !vecNear(tf.rotation, expTransform.rotation) || !vecNear(tf.normal, expTransform.normal)) {
+        transformsClean = false;
+        fails.push(`${part.id}: transform mismatch.`);
+      }
+    } else if (!tf) {
       transformsClean = false;
-      fails.push(`${part.id}: transform mismatch.`);
+      fails.push(`${part.id}: missing assemblyTransform.`);
     }
 
     if (holes.length !== (expHoles?.length ?? 0)) {
@@ -2202,21 +2205,59 @@ async function verifyNativeCajonera(root, opts) {
       }
     }
   }
+  // Five-piece drawer boxes: every drawer must expose all five real panels,
+  // valid mechanism metadata and a bay-derived clearance envelope.
   for (let i = 0; i < N; i++) {
-    const y0 = band + i * (hWin + t);
-    const y1 = y0 + hWin;
-    const front = recById.get(`caj-front-${i + 1}`);
-    const wall = recById.get('panel-front');
-    const probes = [
-      { p: [tabTopX - W / 2, (y1 + tabP / 2) - H / 2, (D - t) / 2], what: 'top tab' },
-      { p: [tabBotX - W / 2, (y0 - tabP / 2) - H / 2, (D - t) / 2], what: 'bottom tab' },
-      { p: [0, (y0 + y1) / 2 - H / 2, (D - t) / 2], what: 'body' }
-    ];
-    for (const { p, what } of probes) {
-      if (!front || !contains(front, p) || contains(wall, p)) {
+    const drawerId = `caj-drawer-${i + 1}`;
+    const roles = ['bottom', 'front', 'back', 'side-left', 'side-right'];
+    const panels = roles.map((role) => parts.find((candidate) => candidate.id === `${drawerId}-${role}`));
+    if (panels.some((panel) => !panel)) {
+      seatingOk = false;
+      fails.push(`Drawer ${i + 1} is not a complete five-piece box.`);
+      continue;
+    }
+    const metas = panels.map((panel) => panel.meta);
+    if (metas.some((meta) => !meta || meta.drawerId !== drawerId)) {
+      seatingOk = false;
+      fails.push(`Drawer ${i + 1}: panel metadata is missing or not grouped.`);
+      continue;
+    }
+    const meta = metas[0];
+    if (meta.bayInnerW - meta.drawerOuterW < 1.5 - 1e-6) {
+      seatingOk = false;
+      fails.push(`Drawer ${i + 1}: width clearance ${(meta.bayInnerW - meta.drawerOuterW).toFixed(3)} < 1.5 mm`);
+    }
+    if (meta.bayInnerH - meta.drawerOuterH < 1.0 - 1e-6) {
+      seatingOk = false;
+      fails.push(`Drawer ${i + 1}: height clearance ${(meta.bayInnerH - meta.drawerOuterH).toFixed(3)} < 1.0 mm`);
+    }
+    if (meta.bayInnerD - meta.drawerOuterD < 1.0 - 1e-6) {
+      seatingOk = false;
+      fails.push(`Drawer ${i + 1}: depth clearance ${(meta.bayInnerD - meta.drawerOuterD).toFixed(3)} < 1.0 mm`);
+    }
+    const slide = meta.slideDirection;
+    if (!slide || Math.abs(Math.hypot(...slide) - 1) > 1e-6 || !(meta.maxSlideDistance > 0)) {
+      seatingOk = false;
+      fails.push(`Drawer ${i + 1}: invalid slide metadata.`);
+    }
+    // The closed drawer box must stay inside the cabinet envelope.
+    for (const panel of panels) {
+      const wb = partWorldBox3(panel, t);
+      if (
+        wb.minX < -W / 2 - 1e-6 || wb.maxX > W / 2 + 1e-6 ||
+        wb.minY < -H / 2 - 1e-6 || wb.maxY > H / 2 + 1e-6 ||
+        wb.minZ < -D / 2 - 1e-6 || wb.maxZ > D / 2 + 1e-6
+      ) {
         seatingOk = false;
-        fails.push(`Drawer front ${i + 1} ${what} not seated in the front-wall window.`);
+        fails.push(`Drawer ${i + 1}/${panel.id}: panel leaves the cabinet envelope.`);
       }
+    }
+    // Front face must be flush with the cabinet front.
+    const front = parts.find((candidate) => candidate.id === `${drawerId}-front`);
+    const frontBox = partWorldBox3(front, t);
+    if (Math.abs(frontBox.maxZ - D / 2) > 0.01) {
+      seatingOk = false;
+      fails.push(`Drawer ${i + 1}: front face is not flush with the cabinet front.`);
     }
   }
   checks.tenonsAndTabsSeated = seatingOk;
@@ -2237,10 +2278,6 @@ async function verifyNativeCajonera(root, opts) {
       expOuter = { minX: -k / 2, minY: -k / 2, width: boxDims[part.id][0] + k, height: boxDims[part.id][1] + k };
     } else if (part.id.startsWith('caj-shelf-')) {
       expOuter = { minX: -t - k / 2, minY: -k / 2, width: W + k, height: innerD + k };
-    } else if (part.id.startsWith('caj-front-')) {
-      const idx = Number(part.id.split('-')[2]);
-      const y0 = band + (idx - 1) * (hWin + t);
-      expOuter = { minX: winX0 - k / 2, minY: y0 - tabP - k / 2, width: wWin + k, height: hWin + 2 * tabP + k };
     }
     if (expOuter) {
       if (
@@ -4629,37 +4666,89 @@ function stContourKey(c) {
     .join('|');
 }
 
-/** World plan box of a part (used to prove the drawer stays inside the bay). */
+/** World plan (X/Z) AABB of a part using the exact Euler-XYZ assembly maths. */
 function stPartPlanBox(part, model) {
   const tf = part.assemblyTransform;
   const b = part.bounds;
-  const px = tf.position[0];
-  const pz = tf.position[2];
+  if (!tf) {
+    return { minX: b.minX, maxX: b.maxX, minZ: b.minY, maxZ: b.maxY };
+  }
   const rot = tf.rotation;
-  const isVerticalX = Math.abs(rot[1] + Math.PI / 2) < 1e-6;
-  const isVerticalZ = Math.abs(rot[2]) < 1e-6 && Math.abs(rot[1]) < 1e-6 && Math.abs(rot[0]) < 1e-6;
-  if (isVerticalX) {
-    return {
-      minX: px - model.t / 2,
-      maxX: px + model.t / 2,
-      minZ: pz - b.height / 2,
-      maxZ: pz + b.height / 2,
-    };
-  }
-  if (isVerticalZ || Math.abs(rot[0] + Math.PI / 2) < 1e-6) {
-    return {
-      minX: px - b.width / 2,
-      maxX: px + b.width / 2,
-      minZ: pz - model.t / 2,
-      maxZ: pz + model.t / 2,
-    };
-  }
-  return {
-    minX: px - b.width / 2,
-    maxX: px + b.width / 2,
-    minZ: pz - b.height / 2,
-    maxZ: pz + b.height / 2,
+  const halfT = Math.max(part.extrudeDepth ?? model.t, 0.1) / 2;
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = (b.minY + b.maxY) / 2;
+  const rotate = (x, y, z) => {
+    let [rx, ry, rz] = [x, y, z];
+    const [ax, ay, az] = rot;
+    if (az) {
+      const c = Math.cos(az), s = Math.sin(az);
+      [rx, ry] = [rx * c - ry * s, rx * s + ry * c];
+    }
+    if (ay) {
+      const c = Math.cos(ay), s = Math.sin(ay);
+      [rx, rz] = [rx * c + rz * s, -rx * s + rz * c];
+    }
+    if (ax) {
+      const c = Math.cos(ax), s = Math.sin(ax);
+      [ry, rz] = [ry * c - rz * s, ry * s + rz * c];
+    }
+    return [rx, ry, rz];
   };
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const lx of [b.minX - cx, b.maxX - cx]) {
+    for (const ly of [b.minY - cy, b.maxY - cy]) {
+      for (const lz of [-halfT, halfT]) {
+        const [wx, , wz] = rotate(lx, ly, lz);
+        minX = Math.min(minX, wx + tf.position[0]);
+        maxX = Math.max(maxX, wx + tf.position[0]);
+        minZ = Math.min(minZ, wz + tf.position[2]);
+        maxZ = Math.max(maxZ, wz + tf.position[2]);
+      }
+    }
+  }
+  return { minX, maxX, minZ, maxZ };
+}
+
+/** Full 3D world AABB of a part (exact Euler-XYZ + extrusion), mm. */
+function partWorldBox3(part, fallbackThickness = 2.6) {
+  const tf = part.assemblyTransform;
+  const b = part.bounds;
+  if (!b) return { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
+  const rot = tf?.rotation ?? [0, 0, 0];
+  const pos = tf?.position ?? [0, 0, 0];
+  const halfT = Math.max(part.extrudeDepth ?? part.materialThickness ?? fallbackThickness, 0.1) / 2;
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = (b.minY + b.maxY) / 2;
+  const rotate = ([x, y, z]) => {
+    let [rx, ry, rz] = [x, y, z];
+    const [ax, ay, az] = rot;
+    if (az) {
+      const c = Math.cos(az), s = Math.sin(az);
+      [rx, ry] = [rx * c - ry * s, rx * s + ry * c];
+    }
+    if (ay) {
+      const c = Math.cos(ay), s = Math.sin(ay);
+      [rx, rz] = [rx * c + rz * s, -rx * s + rz * c];
+    }
+    if (ax) {
+      const c = Math.cos(ax), s = Math.sin(ax);
+      [ry, rz] = [ry * c - rz * s, ry * s + rz * c];
+    }
+    return [rx, ry, rz];
+  };
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const lx of [b.minX - cx, b.maxX - cx]) {
+    for (const ly of [b.minY - cy, b.maxY - cy]) {
+      for (const lz of [-halfT, halfT]) {
+        const [wx, wy, wz] = rotate([lx, ly, lz]);
+        const X = wx + pos[0], Y = wy + pos[1], Z = wz + pos[2];
+        minX = Math.min(minX, X); maxX = Math.max(maxX, X);
+        minY = Math.min(minY, Y); maxY = Math.max(maxY, Y);
+        minZ = Math.min(minZ, Z); maxZ = Math.max(maxZ, Z);
+      }
+    }
+  }
+  return { minX, minY, minZ, maxX, maxY, maxZ };
 }
 
 function stVerifyCase(mod, opts, label) {
@@ -5132,17 +5221,29 @@ function stVerifyCase(mod, opts, label) {
   }
   if (model.drawer) {
     const d = model.drawer;
-    const clear = Math.min(
-      d.x0 - model.bay.x0,
-      model.bay.x1 - d.x1,
-      d.rearZ - model.bay.z0,
-      model.bay.z1 - d.frontZ
-    );
-    stats.minDrawerClearance = Math.min(stats.minDrawerClearance, clear);
-    if (!(clear >= 0.99)) fails.push(`drawer plan clearance ${clear.toFixed(3)} is not ~1 mm`);
+    const sideClear = Math.min(d.x0 - model.bay.x0, model.bay.x1 - d.x1);
+    const endGaps = [d.rearZ - model.bay.z0, model.bay.z1 - d.frontZ];
+    const openingGap = Math.min(...endGaps);
+    const rearStopGap = Math.max(...endGaps);
+    stats.minDrawerClearance = Math.min(stats.minDrawerClearance, sideClear);
+    if (!(sideClear >= d.clearance - 0.01)) {
+      fails.push(`drawer side clearance ${sideClear.toFixed(3)} is below ${d.clearance}`);
+    }
+    if (!(rearStopGap >= 0.99)) fails.push(`drawer rear-stop clearance ${rearStopGap.toFixed(3)} < 1.0`);
+    if (openingGap < -0.001) fails.push('drawer face overshoots its opening plane');
+    // Strict bay-derived envelope: outerW/H/D = bay − isolated moving fits.
+    if (Math.abs(d.outerW - (d.bayInnerW - 2 * d.clearance)) > 0.001) {
+      fails.push('drawer outerW is not bayInnerW − 2·sideClearance');
+    }
+    if (Math.abs(d.outerD - (d.bayInnerD - d.rearClearance)) > 0.001) {
+      fails.push('drawer outerD is not bayInnerD − rearStopClearance');
+    }
+    if (Math.abs(d.boxH - (d.bayInnerH - d.topClearance)) > 0.001) {
+      fails.push('drawer outerH is not bayInnerH − topClearance');
+    }
     if (!(d.bottomY > t + 0.5)) fails.push('drawer bottom is not above the plate');
     if (!(d.bottomY + d.boxH <= t + H - 0.5)) fails.push('drawer top is not below the deck');
-    if (!(d.winW > d.outerW && d.winH > d.boxH)) fails.push('drawer window is not a clearance fit');
+    if (!(d.winW >= d.outerW && d.winH >= d.boxH)) fails.push('drawer window is smaller than the drawer');
     for (const id of ['st-drawer-bottom', 'st-drawer-side-1', 'st-drawer-side-2', 'st-drawer-back', 'st-drawer-face']) {
       const p = byId.get(id);
       if (!p) {
@@ -5156,15 +5257,24 @@ function stVerifyCase(mod, opts, label) {
         if (Math.abs(kin.axis[2] - sign) > 1e-6) fails.push(`${id}: slide axis is not the exit direction`);
         if (!(kin.distance > 0)) fails.push(`${id}: slide distance is not positive`);
       }
+      // Mechanism metadata (viewer grouping / drawer auditor).
+      if (!p.meta || p.meta.drawerId !== d.drawerId) fails.push(`${id}: missing drawer meta`);
+      else {
+        if (Math.abs(Math.hypot(...p.meta.slideDirection) - 1) > 1e-6) {
+          fails.push(`${id}: slideDirection is not a unit vector`);
+        }
+        if (!(p.meta.maxSlideDistance > 0)) fails.push(`${id}: maxSlideDistance is not positive`);
+      }
       const pb = stPartPlanBox(p, model);
-      const cMin = Math.min(
-        pb.minX - model.bay.x0,
-        model.bay.x1 - pb.maxX,
-        pb.minZ - model.bay.z0,
-        model.bay.z1 - pb.maxZ
-      );
-      if (cMin < 0.99) fails.push(`${id}: plan box leaves the bay (${cMin.toFixed(3)} mm)`);
-      stats.minDrawerClearance = Math.min(stats.minDrawerClearance, cMin);
+      const partSide = Math.min(pb.minX - model.bay.x0, model.bay.x1 - pb.maxX);
+      const partOpening = Math.min(pb.minZ - model.bay.z0, model.bay.z1 - pb.maxZ);
+      if (partSide < d.clearance - 0.01) {
+        fails.push(`${id}: plan box leaves the bay sideways (${partSide.toFixed(3)} mm)`);
+      }
+      if (partOpening < -0.001) {
+        fails.push(`${id}: plan box overshoots the bay opening (${partOpening.toFixed(3)} mm)`);
+      }
+      stats.minDrawerClearance = Math.min(stats.minDrawerClearance, partSide);
     }
   } else if (model.bay && model.tissueAccessMode === 'drawer') {
     fails.push('drawer bay requested but no drawer was solved');
@@ -5739,10 +5849,10 @@ function deskVerifyCase(mod, opts, label) {
   for (const d of sol.layout.drawers) {
     const wantW = d.bay.clearWidth - 2 * 1.0;
     const wantH = d.bay.clearHeight - 1.5;
-    const wantD = d.bay.clearDepth - 2.0;
+    const wantD = d.bay.clearDepth - 1.5;
     if (Math.abs(d.box.width - wantW) > 0.001) fails.push(d.id + ': width ' + d.box.width.toFixed(3) + ' != bay-2*1.0');
     if (Math.abs(d.box.height - wantH) > 0.001) fails.push(d.id + ': height ' + d.box.height.toFixed(3) + ' != bay-1.5');
-    if (Math.abs(d.box.depth - wantD) > 0.001) fails.push(d.id + ': depth ' + d.box.depth.toFixed(3) + ' != bay-2.0');
+    if (Math.abs(d.box.depth - wantD) > 0.001) fails.push(d.id + ': depth ' + d.box.depth.toFixed(3) + ' != bay-1.5 (rear stop)');
     const clear = Math.min(
       (d.bay.clearWidth - d.box.width) / 2,
       d.bay.clearHeight - d.box.height,
@@ -6286,6 +6396,7 @@ async function verifySvgExport(root, opts = {}) {
     }
     if (audit.overlaps !== 0) fails.push(`${tag}: ${audit.overlaps} overlap(s)`);
     if (audit.gapViolations !== 0) fails.push(`${tag}: ${audit.gapViolations} gap violation(s)`);
+    if (audit.marginViolations !== 0) fails.push(`${tag}: ${audit.marginViolations} margin violation(s)`);
     if (audit.minGapMm < (options.partGap ?? 6) - 0.01) {
       fails.push(`${tag}: minGap ${audit.minGapMm.toFixed(3)} < ${(options.partGap ?? 6) - 0.01}`);
     }
@@ -6599,6 +6710,411 @@ async function verifySvgExport(root, opts = {}) {
   };
 }
 
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Drawers & 3D grounding gate                                               */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+const DRAWER_GROUNDING_ENTRY = `
+import { generatorMap } from './src/generators/index';
+import { FingerJointSolver } from './src/engine-2d/joint-solver';
+import { dividersGenerator } from './src/generators/dividers-generator';
+import { cajoneraGenerator } from './src/generators/cajonera-generator';
+import { shape2boxGenerator } from './src/engine-2d/generators/shape2box';
+import { quadLanternGenerator } from './src/engine-2d/generators/quad-lantern';
+import { deskOrganizerGenerator, solveDeskOrganizer } from './src/engine-2d/generators/desk-organizer';
+import { servingTrayGenerator, solveServingTray } from './src/engine-2d/generators/serving-tray';
+import { collageFrameGenerator, presetSpec, COLLAGE_FRAME_PRESETS } from './src/engine-2d/generators/collage-frame';
+import { partLocalToWorld } from './src/engine-2d/joinery-engine';
+import { DEFAULT_JOINERY_CONFIG } from './src/engine-2d/joinery-engine';
+import { computeGrounding, verifyAssemblyGrounding, gridPlan, partWorldBox, GRID_Z_OFFSET_MM } from './src/engine-3d/grounding';
+export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, solveDeskOrganizer, servingTrayGenerator, solveServingTray, collageFrameGenerator, presetSpec, COLLAGE_FRAME_PRESETS, partLocalToWorld, DEFAULT_JOINERY_CONFIG, computeGrounding, verifyAssemblyGrounding, gridPlan, partWorldBox, GRID_Z_OFFSET_MM };
+`;
+
+/** Build a prism record (outer polygon + holes + assembly transform). */
+function dgRecord(part, positionOverride) {
+  const outer = part.contours.find((c) => !c.isHole && c.layer !== 'engrave') ?? part.contours[0];
+  if (!outer) return null;
+  const holes = part.contours.filter((c) => c.isHole).map((h) => h.points);
+  const b = pointsBounds(outer.points);
+  const tf = part.assemblyTransform ?? { position: [0, 0, 0], rotation: [0, 0, 0] };
+  return {
+    id: part.id,
+    points: outer.points,
+    holes,
+    bounds: b,
+    cx: (b.minX + b.maxX) / 2,
+    cy: (b.minY + b.maxY) / 2,
+    position: positionOverride ?? tf.position,
+    rotation: tf.rotation,
+  };
+}
+
+/** True geometric prism collisions between a drawer's panels and the housing. */
+function dgDrawerCollisions(parts, thickness, drawerIds, slide, amount, excludeIds) {
+  const drawerParts = parts.filter((p) => drawerIds.has(p.meta?.drawerId));
+  const housingParts = parts.filter(
+    (p) => !drawerIds.has(p.meta?.drawerId) && !excludeIds.has(p.id)
+  );
+  const dx = slide[0] * amount;
+  const dy = slide[1] * amount;
+  const dz = slide[2] * amount;
+  const records = [];
+  for (const part of drawerParts) {
+    const rec = dgRecord(part);
+    if (!rec) continue;
+    rec.position = [rec.position[0] + dx, rec.position[1] + dy, rec.position[2] + dz];
+    records.push(rec);
+  }
+  for (const part of housingParts) {
+    const rec = dgRecord(part);
+    if (rec) records.push(rec);
+  }
+  const drawerSet = new Set(drawerParts.map((p) => p.id));
+  const hits = assembledOverlap(records, thickness, 0.02, 0.6).filter((hit) => {
+    const aDrawer = drawerSet.has(hit.a);
+    const bDrawer = drawerSet.has(hit.b);
+    return aDrawer !== bDrawer;
+  });
+  return hits;
+}
+
+/**
+ * `--drawers-and-grounding` gate.
+ *
+ * 1. TRUE five-piece drawer architecture for ServingTray, DeskOrganizer and
+ *    NativeCajonera: five panels, valid meta, strict sliding clearance
+ *    envelope, exact SmartJoineryEngine world-space mating (≤ 0.001 mm) and
+ *    zero geometric collisions at 0 %, 50 % and 100 % open.
+ * 2. Exact 3D floor grounding across ALL native generators:
+ *    |min.y| ≤ 0.001, |center.x| ≤ 0.001, |center.z| ≤ 0.001.
+ */
+async function verifyDrawersAndGrounding(root, opts = {}) {
+  let mod;
+  try {
+    mod = await loadNativeBoxModule(root, DRAWER_GROUNDING_ENTRY);
+  } catch (err) {
+    return { mode: 'drawers-and-grounding', pass: false, error: `Could not bundle: ${err?.message ?? err}` };
+  }
+
+  const fails = [];
+  const drawerReports = [];
+  const groundingReports = [];
+  let maxJointWorldErrorMm = 0;
+  let maxDrawerClearance = 0;
+  let minDrawerClearance = Infinity;
+  let totalCollisions = 0;
+  let drawerCount = 0;
+
+  const t = opts.thickness ?? 2.6;
+
+  const drawerCheck = (label, parts, excludeIds) => {
+    const groups = new Map();
+    for (const part of parts) {
+      const id = part.meta?.drawerId;
+      if (!id) continue;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(part);
+    }
+    if (groups.size === 0) {
+      fails.push(`${label}: no drawer parts found.`);
+      return;
+    }
+    const roles = ['bottom', 'front', 'back', 'side-left', 'side-right'];
+    for (const [drawerId, panels] of groups) {
+      drawerCount++;
+      const roleSet = new Set(panels.map((p) => p.meta?.drawerRole));
+      const missing = roles.filter((role) => !roleSet.has(role));
+      if (missing.length > 0 || panels.length < 5) {
+        fails.push(`${label}/${drawerId}: incomplete five-piece box (${[...roleSet].join(', ')}).`);
+      }
+      const meta = panels[0].meta;
+      const drawerThickness = panels[0].materialThickness || t;
+      const dir = meta.slideDirection;
+      const distance = meta.maxSlideDistance;
+      if (!Array.isArray(dir) || Math.abs(Math.hypot(...dir) - 1) > 1e-6) {
+        fails.push(`${label}/${drawerId}: slideDirection is not a unit vector.`);
+        continue;
+      }
+      if (!(distance > 0)) fails.push(`${label}/${drawerId}: maxSlideDistance is not positive.`);
+      if (Math.abs(distance - meta.drawerOuterD * 0.7) > 1e-6) {
+        fails.push(`${label}/${drawerId}: maxSlideDistance is not 0.70 × outer depth.`);
+      }
+      const widthClear = meta.bayInnerW - meta.drawerOuterW;
+      const heightClear = meta.bayInnerH - meta.drawerOuterH;
+      const depthClear = meta.bayInnerD - meta.drawerOuterD;
+      minDrawerClearance = Math.min(minDrawerClearance, widthClear / 2, heightClear, depthClear);
+      maxDrawerClearance = Math.max(maxDrawerClearance, widthClear, heightClear, depthClear);
+      // Width gate: standard/loose fits must keep ≥ 1.5 mm total (≥ 0.75 mm
+      // per side); the shop-tuned 0.5 mm minimum is asserted against its own
+      // exact envelope instead.
+      const minWidthClear =
+        meta.sideSlideClearance >= 0.75 - 1e-9 ? 1.5 : 2 * meta.sideSlideClearance;
+      if (widthClear < minWidthClear - 1e-6) {
+        fails.push(`${label}/${drawerId}: width clearance ${widthClear.toFixed(3)} < ${minWidthClear.toFixed(3)} mm`);
+      }
+      if (heightClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: height clearance ${heightClear.toFixed(3)} < 1.0 mm`);
+      if (depthClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: depth clearance ${depthClear.toFixed(3)} < 1.0 mm`);
+      if (Math.abs(meta.sideSlideClearance * 2 - widthClear) > 1e-6) {
+        fails.push(`${label}/${drawerId}: width clearance is not 2 × sideSlideClearance.`);
+      }
+      if (Math.abs(meta.topSlideClearance - heightClear) > 1e-6) {
+        fails.push(`${label}/${drawerId}: height clearance is not topSlideClearance.`);
+      }
+      if (Math.abs(meta.rearStopClearance - depthClear) > 1e-6) {
+        fails.push(`${label}/${drawerId}: depth clearance is not rearStopClearance.`);
+      }
+      // SmartJoineryEngine world-space mating of the drawer's OWN fixed joints.
+      const panelIds = new Set(panels.map((p) => p.id));
+      const records = new Map();
+      for (const panel of panels) {
+        for (const record of panel.joints ?? []) {
+          if (panelIds.has(record.malePartId) && panelIds.has(record.femalePartId)) {
+            records.set(record.id, record);
+          }
+        }
+      }
+      if (records.size < 8) fails.push(`${label}/${drawerId}: ${records.size} drawer joint records (expected ≥ 8).`);
+      for (const record of records.values()) {
+        const male = parts.find((p) => p.id === record.malePartId);
+        const female = parts.find((p) => p.id === record.femalePartId);
+        if (!male || !female) {
+          fails.push(`${label}/${drawerId}: orphan joint record ${record.id}.`);
+          continue;
+        }
+        const mw = mod.partLocalToWorld(male, record.maleLocalCenter);
+        const fw = mod.partLocalToWorld(female, record.femaleLocalCenter);
+        const err = Math.hypot(mw[0] - fw[0], mw[1] - fw[1], mw[2] - fw[2]);
+        maxJointWorldErrorMm = Math.max(maxJointWorldErrorMm, err);
+        if (err > 0.001) fails.push(`${label}/${drawerId}: joint ${record.id} world error ${err.toFixed(6)} mm.`);
+        if (Math.abs(record.tabWidth - record.slotWidth) > 0.001) {
+          fails.push(`${label}/${drawerId}: joint ${record.id} tab/slot width mismatch.`);
+        }
+        if (record.slotDepth !== undefined && Math.abs(record.slotDepth - drawerThickness) > 0.001) {
+          fails.push(`${label}/${drawerId}: joint ${record.id} slot depth != t.`);
+        }
+      }
+      // Collision envelope at 0 %, 50 % and 100 % open.
+      const slide = [dir[0] * distance, dir[1] * distance, dir[2] * distance];
+      let drawerHits = 0;
+      for (const amount of [0, 0.5, 1]) {
+        const hits = mod && dgDrawerCollisions
+          ? dgDrawerCollisions(parts, drawerThickness, new Set([drawerId]), slide, amount, new Set(excludeIds))
+          : [];
+        if (hits.length > 0) {
+          drawerHits += hits.length;
+          if (fails.length < 20) {
+            fails.push(
+              `${label}/${drawerId} @${amount * 100}%: collision ${hits[0].a} ↔ ${hits[0].b} at ${JSON.stringify(hits[0].sample)}`
+            );
+          }
+        }
+      }
+      totalCollisions += drawerHits;
+      drawerReports.push({
+        drawerId,
+        panels: panels.length,
+        widthClearance: +widthClear.toFixed(3),
+        heightClearance: +heightClear.toFixed(3),
+        depthClearance: +depthClear.toFixed(3),
+        travel: +distance.toFixed(3),
+        jointRecords: records.size,
+        collisions: drawerHits,
+      });
+    }
+  };
+
+  // ── ServingTray: every bay / access / lid / clearance variant ────────────
+  const servingBase = {
+    width: 340, depth: 240, height: 75, thickness: t, lidThickness: 2.0,
+    rimMargin: 12, cornerRadius: 10, tabWidth: 10, overhang: 6, layoutPreset: 'grid',
+    cols: 2, rows: 2, lidShape: 'rounded_square', lidMountStyle: 'drop_in',
+    lidClearance: 0.6, includeLidKnobs: true, includeTissueBox: true,
+    tissuePosition: 'right', tissueBayWidth: 115, tissueAccessMode: 'drawer',
+    tissueSlotStyle: 'oval', tissueSlotLength: 110, tissueSlotWidth: 36,
+    sidePattern: 'islamic_geo', includeSideHandles: false, lidDecorMode: 'engrave',
+    mechanismPreview: 0,
+  };
+  const servingCases = [
+    ['default', {}],
+    ['back drawer', { tissuePosition: 'back' }],
+    ['center drawer', { tissuePosition: 'center' }],
+    ['left drawer', { tissuePosition: 'left' }],
+    ['circular lids', { lidShape: 'circle', includeLidKnobs: false }],
+    ['tight 0.5 mm', { drawerSideClearance: 0.5 }],
+    ['loose 2.5 mm', { drawerSideClearance: 2.5 }],
+    ['large tray', { width: 600, depth: 450, height: 130 }],
+    ['compact tray', { width: 180, depth: 150, height: 45, thickness: 4 }],
+  ];
+  for (const [label, patch] of servingCases) {
+    let parts;
+    try {
+      parts = mod.servingTrayGenerator({ ...servingBase, joinery: mod.DEFAULT_JOINERY_CONFIG, ...patch });
+    } catch (err) {
+      fails.push(`serving-tray/${label}: generator threw: ${err?.message ?? err}`);
+      continue;
+    }
+    const exit = patch.tissuePosition === 'back' ? 'st-wall-back' : 'st-wall-front';
+    drawerCheck(`serving-tray/${label}`, parts, [exit, 'st-wall-back', 'st-wall-front']);
+  }
+
+  // ── DeskOrganizer: bottom + converted shelf drawers, all handle styles ───
+  const deskBase = {
+    width: 340, depth: 245, height: 280, thickness: t,
+    sideProfile: 'sloped_stepped', topDepthRatio: 0.48, frontLipHeight: 55,
+    includeFeet: false, fileBayCount: 2, fileBaySide: 'right', fileBayWidth: 75,
+    shelfCount: 3, shelfCols: 1, shelfAsDrawer: [false, false, false],
+    bottomDrawerCount: 1, bottomDrawerHeight: 62, bottomDrawerSpan: 'shelves_only',
+    drawerHandleStyle: 'finger_notch', penStorageMode: 'top_rear',
+    penCompartments: 2, penGridCols: 3, penGridRows: 2,
+    sidePattern: 'islamic_geo', drawerPreview: 0, tabWidth: 10,
+  };
+  const deskCases = [
+    ['default', {}],
+    ['all shelf drawers', { shelfAsDrawer: [true, true, true] }],
+    ['3 bottom drawers', { bottomDrawerCount: 3, bottomDrawerSpan: 'full_width' }],
+    ['shelf drawers + knobs', { shelfAsDrawer: [true, true, true], drawerHandleStyle: 'cross_knob' }],
+    ['shelf drawers + bar pull', { shelfAsDrawer: [true, true, true], drawerHandleStyle: 'bar_pull' }],
+    ['tight 0.5 mm', { drawerSideClearance: 0.5, shelfAsDrawer: [true, true, true] }],
+    ['loose 2.5 mm', { drawerSideClearance: 2.5, shelfAsDrawer: [true, true, true] }],
+    ['flat profile', { sideProfile: 'sloped_straight', shelfAsDrawer: [true, true, true] }],
+    ['curved profile', { sideProfile: 'curved_arch', shelfAsDrawer: [true, true, true] }],
+    ['large', { width: 520, depth: 350, height: 380 }],
+  ];
+  for (const [label, patch] of deskCases) {
+    let parts;
+    try {
+      parts = mod.deskOrganizerGenerator({ ...deskBase, joinery: mod.DEFAULT_JOINERY_CONFIG, ...patch });
+    } catch (err) {
+      fails.push(`desk-organizer/${label}: generator threw: ${err?.message ?? err}`);
+      continue;
+    }
+    drawerCheck(`desk-organizer/${label}`, parts, []);
+  }
+
+  // ── NativeCajonera: 1..4 stacked five-piece drawers ─────────────────────
+  const cajBase = {
+    width: 160, depth: 120, height: 80, thickness: t, fingerWidth: 10,
+    fingerCount: undefined, clearance: 0, hasLid: true, gridRows: 3,
+    gridCols: 3, letterText: '', loadedFont: undefined,
+  };
+  for (const gridRows of [1, 2, 3, 4]) {
+    let parts;
+    try {
+      parts = mod.cajoneraGenerator({ ...cajBase, joinery: mod.DEFAULT_JOINERY_CONFIG, gridRows, height: gridRows === 4 ? 120 : 80 });
+    } catch (err) {
+      fails.push(`native-cajonera/rows=${gridRows}: generator threw: ${err?.message ?? err}`);
+      continue;
+    }
+    drawerCheck(`native-cajonera/rows=${gridRows}`, parts, ['panel-front']);
+  }
+
+  // ── 3D floor grounding across ALL native generators ─────────────────────
+  const groundingCases = [];
+  const baseParams = {
+    width: 160, depth: 120, height: 80, thickness: t, fingerWidth: 10,
+    fingerCount: 0, clearance: 0, hasLid: true, gridRows: 3, gridCols: 3,
+    letterText: 'A', loadedFont: undefined,
+  };
+  groundingCases.push(['native-box', () => mod.FingerJointSolver.createInterlockingBox(baseParams)]);
+  groundingCases.push(['grid-box', () => mod.dividersGenerator({ ...baseParams })]);
+  groundingCases.push(['native-cajonera', () => mod.cajoneraGenerator({ ...cajBase })]);
+  groundingCases.push([
+    'shape2box',
+    () => mod.shape2boxGenerator({
+      points: [[0, 0], [160, 0], [160, 120], [0, 120]], mode: 'flat',
+      width: 220, height: 55, thickness: t, hasLid: true, minEdge: 5,
+      tabWidth: 10, fingerCount: 0, maxSides: 16, hingePitch: 3,
+    }),
+  ]);
+  groundingCases.push([
+    'shape2box-hinge',
+    () => mod.shape2boxGenerator({
+      points: [[0, 0], [160, 0], [160, 120], [0, 120]], mode: 'hinge',
+      width: 220, height: 55, thickness: t, hasLid: true, minEdge: 5,
+      tabWidth: 10, fingerCount: 0, maxSides: 16, hingePitch: 3,
+    }),
+  ]);
+  groundingCases.push(['quad-lantern', () => mod.quadLanternGenerator({
+    thickness: t, sideCount: 4, totalHeight: 240, baseBottomDiameter: 105,
+    waistDiameter: 82, crownDiameter: 126, domeTopDiameter: 54, skirtRatio: 0.22,
+    bodyRatio: 0.52, domeRatio: 0.26, cutoutStyle: 'classic_ramadan',
+    crownStyle: 'ogee', includeHangingRing: true, includeTopCap: true,
+    includeLEDOpening: true, customMainBody: null, customBaseSkirt: null,
+    customBasePlate: null,
+  })]);
+  groundingCases.push(['serving-tray', () => mod.servingTrayGenerator(servingBase)]);
+  groundingCases.push(['serving-tray-hinged', () => mod.servingTrayGenerator({ ...servingBase, tissueAccessMode: 'hinged_lid' })]);
+  groundingCases.push(['desk-organizer', () => mod.deskOrganizerGenerator(deskBase)]);
+  for (const preset of mod.COLLAGE_FRAME_PRESETS ?? []) {
+    groundingCases.push([
+      `collage-frame/${preset.id}`,
+      () => mod.collageFrameGenerator(mod.presetSpec(preset.id, 520, t)),
+    ]);
+  }
+  // Native variants (rounded / trapezoidal / sliding / eye-hinge / hexagonal /
+  // flex) use the very same assembly contract.
+  const variantParams = JSON.parse(JSON.stringify(baseParams));
+  for (const type of ['box', 'rounded', 'trapezoidal', 'sliding', 'eye_hinge', 'hexagonal', 'integrated_hinge', 'flex_box', 'cajonera', 'dividers']) {
+    groundingCases.push([`variant/${type}`, () => mod.generatorMap[type](variantParams)]);
+  }
+  for (const [label, factory] of groundingCases) {
+    let parts;
+    try {
+      parts = factory();
+    } catch (err) {
+      fails.push(`grounding/${label}: generator threw: ${err?.message ?? err}`);
+      continue;
+    }
+    const report = mod.verifyAssemblyGrounding(parts, t, 0.001);
+    if (!report.pass) {
+      for (const failure of report.failures) fails.push(`grounding/${label}: ${failure}`);
+    }
+    // Adaptive grid: always ≥ 1.6 × footprint and 0.05 mm below y = 0.
+    const grounding = mod.computeGrounding(parts, t);
+    const plan = mod.gridPlan(Math.max(grounding.bounds.width, grounding.bounds.depth));
+    if (!(plan.size >= Math.max(grounding.bounds.width, grounding.bounds.depth) * 1.6 - 1e-6)) {
+      fails.push(`grounding/${label}: grid is smaller than 1.6 × footprint.`);
+    }
+    if (Math.abs(plan.y - -mod.GRID_Z_OFFSET_MM) > 1e-9) {
+      fails.push(`grounding/${label}: grid is not 0.05 mm below the floor.`);
+    }
+    groundingReports.push({
+      generator: label,
+      minY: +report.minY.toFixed(6),
+      centerX: +report.centerX.toFixed(6),
+      centerZ: +report.centerZ.toFixed(6),
+      footprint: +Math.max(grounding.bounds.width, grounding.bounds.depth).toFixed(3),
+      gridSize: +plan.size.toFixed(3),
+    });
+  }
+
+  if (drawerCount === 0) fails.push('no drawer was found in any drawer-bearing generator.');
+  if (totalCollisions > 0) fails.push(`${totalCollisions} drawer collisions across the open envelope.`);
+  if (minDrawerClearance === Infinity) minDrawerClearance = 0;
+
+  return {
+    mode: 'drawers-and-grounding',
+    pass: fails.length === 0,
+    caseCount: drawerReports.length + groundingReports.length,
+    passedCases: fails.length === 0 ? drawerReports.length + groundingReports.length : 0,
+    aggregate: {
+      drawers: drawerCount,
+      drawerPanels: drawerReports.length * 5,
+      minDrawerClearanceMm: +minDrawerClearance.toFixed(3),
+      maxDrawerClearanceMm: +maxDrawerClearance.toFixed(3),
+      maxJointWorldErrorMm: +maxJointWorldErrorMm.toFixed(6),
+      totalCollisions,
+      groundingGenerators: groundingReports.length,
+      maxGroundedMinY: Math.max(...groundingReports.map((r) => Math.abs(r.minY)), 0),
+      maxGroundedCenterX: Math.max(...groundingReports.map((r) => Math.abs(r.centerX)), 0),
+      maxGroundedCenterZ: Math.max(...groundingReports.map((r) => Math.abs(r.centerZ)), 0),
+    },
+    drawers: drawerReports.slice(0, 24),
+    grounding: groundingReports,
+    failures: fails.slice(0, 24),
+  };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const files = [];
@@ -6619,6 +7135,7 @@ async function main() {
   const joineryMatrixMode = args.includes('--joinery-matrix');
   const collageFrameMode = args.includes('--collage-frame');
   const svgExportMode = args.includes('--svg-export');
+  const drawersGroundingMode = args.includes('--drawers-and-grounding');
 
   const anyMode =
     files.length > 0 ||
@@ -6634,7 +7151,8 @@ async function main() {
     joineryWorldMode ||
     joineryMatrixMode ||
     collageFrameMode ||
-    svgExportMode;
+    svgExportMode ||
+    drawersGroundingMode;
 
   if (!anyMode) {
     // ── Default: run the COMPLETE native regression suite ──────────────────
@@ -6681,6 +7199,7 @@ async function main() {
         return verifyCollageFrame(root, {});
       }],
       ['svg-export', () => verifySvgExport(root, baseOpts)],
+      ['drawers-and-grounding', () => verifyDrawersAndGrounding(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
     ];
     const summary = [];
     let allPass = true;
@@ -6726,7 +7245,8 @@ async function main() {
     !joineryWorldMode &&
     !joineryMatrixMode &&
     !collageFrameMode &&
-    !svgExportMode
+    !svgExportMode &&
+    !drawersGroundingMode
   ) {
     console.error(
       'Usage: node scripts/verify-geometry.mjs --svg <file.svg> [...]\n' +
@@ -6742,7 +7262,8 @@ async function main() {
         '\\n       node scripts/verify-geometry.mjs --joinery-world  (SmartJoineryEngine: 3D world-space tab->slot mating across ALL native generators, 0 orphans, kerf responsiveness, DXF, nesting)' +
         '\\n       node scripts/verify-geometry.mjs --joinery-matrix  (SmartJoineryEngine: live JoineryConfig propagation matrix across every native generator)' +
         '\\n       node scripts/verify-geometry.mjs --collage-frame  (all 7 CollageFrame presets: single welded front piece, topology, easel joints, DXF, nesting)' +
-        '\\n       node scripts/verify-geometry.mjs --svg-export  (SvgExportEngine: 0 overlaps, 0 clipping, 0 open paths, 0 duplicate segments, 1:1 mm, MDF/Acrylic layer separation across ALL native generators)'
+        '\\n       node scripts/verify-geometry.mjs --svg-export  (SvgExportEngine: 0 overlaps, 0 clipping, 0 open paths, 0 duplicate segments, 1:1 mm, MDF/Acrylic layer separation across ALL native generators)' +
+        '\\n       node scripts/verify-geometry.mjs --drawers-and-grounding  (5-piece sliding drawers: envelope, 0 collisions at 0/50/100 %, exact SmartJoineryEngine mating; 3D floor grounding min.y=0 across ALL native generators)'
     );
     process.exit(2);
   }
@@ -6811,6 +7332,22 @@ async function main() {
       process.exit(1);
     }
     console.log('\\nSvgExportEngine passed: 0 overlaps, 0 clipped vertices, 0 open paths, 0 duplicate segments, exact 1:1 mm, MDF/Acrylic layer separation.');
+    return;
+  }
+
+  if (drawersGroundingMode) {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const result = await verifyDrawersAndGrounding(root, {});
+    console.log(JSON.stringify(result, null, 2));
+    if (result.error) {
+      console.error(`Drawers & grounding verification error: ${result.error}`);
+      process.exit(1);
+    }
+    if (!result.pass) {
+      console.error('\\nDrawers & grounding gate FAILED.');
+      process.exit(1);
+    }
+    console.log('\\nFive-piece sliding drawers passed (bay-derived clearances, exact joints, 0 collisions at 0/50/100 %) and every native generator grounds exactly at min.y = 0.');
     return;
   }
 

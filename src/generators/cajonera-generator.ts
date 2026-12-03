@@ -36,6 +36,12 @@ import {
   planEdgeIntervals,
   resolveJoineryConfig,
 } from '../engine-2d/joinery-engine';
+import {
+  DRAWER_BOTTOM_RISE_MM,
+  DRAWER_SLIDE_RATIO,
+  buildFivePieceDrawer,
+  resolveDrawerSlideClearances,
+} from '../engine-2d/drawer-box';
 
 export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
   const {
@@ -114,9 +120,7 @@ export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
   const tabW = config
     ? Math.min(Math.max(config.minTabWidth, config.tabWidth), wWin / 4)
     : Math.min(Math.max(2 * t, 8), wWin / 4);
-  const tabP = t / 2;
-  const tabTopX = winX0 + wWin * 0.25;
-  const tabBotX = winX0 + wWin * 0.75;
+  void tabW;
 
   // Shelf end-tenon width along the shelf depth edge. With a live engine config
   // the edge planner decides it, so the tenon and its wall slot always match.
@@ -130,8 +134,9 @@ export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
       )
     : Math.min(Math.max(2 * t, fingerWidth), innerD);
 
-  // 1. Verified carcass + shelf tenon slots + drawer-face windows.
-  const frontWindows = buildFrontWindows(band, wWin, hWin, t, tabW, tabP, tabTopX, tabBotX, c, drawers);
+  // 1. Verified carcass + shelf tenon slots + plain drawer openings centred on
+  //    each real cavity, so a full drawer box can never foul a shelf.
+  const frontWindows = buildFrontWindows(H, innerBottom, cavityH, hWin, wWin, band, t, drawers);
   const parts = FingerJointSolver.createInterlockingBox({
     width: W,
     depth: D,
@@ -174,48 +179,71 @@ export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
     });
   }
 
-  // 3. Drawer fronts seated co-planar inside the front-wall windows.
-  const frontZ = (D - t) / 2;
+  // 3. TRUE five-piece sliding drawers — each one a complete interlocked box
+  //    sized STRICTLY from its front-wall opening and the isolated MOVING
+  //    clearances (side 1.0 mm/side, top 1.5 mm, rear stop 1.5 mm). The front
+  //    face is flush with the cabinet front and the box slides forward (+Z).
+  const clearances = resolveDrawerSlideClearances({
+    side: params.drawerClearanceMm ?? 1.0,
+  });
+  const faceZ = D / 2;
+  const bayInnerD = D - t;
+  const drawerTabW = Math.min(
+    Math.max(2 * t, 8),
+    Math.max(6, Math.min(wWin, hWin) / 4)
+  );
   for (let i = 0; i < drawers; i++) {
-    const y0 = band + i * (hWin + t);
-    const y1 = y0 + hWin;
-
-    // Panel outline in wall-local coordinates (tabs share the wall's x axis).
-    const outline = unionPolygons([
-      toPath(rectPoints(winX0, y0, wWin, hWin)),
-      toPath(rectPoints(tabTopX - tabW / 2, y1, tabW, tabP)),
-      toPath(rectPoints(tabBotX - tabW / 2, y0 - tabP, tabW, tabP))
-    ]);
-
-    parts.push({
-      id: `caj-front-${i + 1}`,
-      name: `Drawer Front ${i + 1}`,
-      nameAr: `واجهة الدرج ${i + 1}`,
-      materialThickness: t,
-      contours: [
-        {
-          id: `caj-front-${i + 1}-outer`,
-          points: outline,
-          isHole: false,
-          closed: true,
-          layer: 'cut'
-        }
-      ],
-      bounds: boundsOf(outline),
-      assemblyTransform: {
-        position: [0, (y0 + y1) / 2 - H / 2, frontZ],
-        rotation: [0, 0, 0] as [number, number, number],
-        normal: [0, 0, 1] as [number, number, number]
-      }
+    // Opening is centred inside cavity i (same geometry as the front windows).
+    const c0 = innerBottom + i * (cavityH + t);
+    const winBottomWorld = c0 + cavityH / 2 - hWin / 2;
+    const bayInnerW = wWin;
+    const bayInnerH = hWin;
+    const outerW = bayInnerW - 2 * clearances.side;
+    const outerH = bayInnerH - clearances.top;
+    const outerD = bayInnerD - clearances.rear;
+    if (outerW < 3 * t || outerH < 3 * t || outerD < 3 * t) {
+      throw new Error(`Cajonera drawer ${i + 1} collapses at this cabinet size.`);
+    }
+    const bottomY = winBottomWorld + DRAWER_BOTTOM_RISE_MM;
+    const built = buildFivePieceDrawer({
+      drawerId: `caj-drawer-${i + 1}`,
+      idPrefix: `caj-drawer-${i + 1}`,
+      thickness: t,
+      tabWidth: drawerTabW,
+      outerW,
+      outerH,
+      outerD,
+      centerX: 0,
+      faceZ,
+      bottomY,
+      slideSign: 1,
+      bayInnerW,
+      bayInnerH,
+      bayInnerD,
+      clearances,
+      handle: 'finger_notch',
+      joinery: config ?? null,
+      source: 'cajonera',
     });
+    const slideAxis: [number, number, number] = [0, 0, 1];
+    const slideDistance = outerD * DRAWER_SLIDE_RATIO;
+    for (const part of built.parts) {
+      if (part.assemblyTransform) {
+        part.assemblyTransform.kinematics = {
+          type: 'slide',
+          axis: slideAxis,
+          distance: slideDistance,
+        };
+      }
+    }
+    parts.push(...built.parts);
   }
 
   // 4. Structural-joint telemetry (engine path only): every shelf end tenon is
   //    one real finger joint into the left/right wall slot. Both local centres
   //    are inverse-transformed from ONE shared 3D world mating point, so they
   //    provably describe the same physical interface (never fabricated).
-  //    The drawer-front tabs/windows are decorative face alignment and are
-  //    deliberately NOT registered.
+  //    The five-piece drawer's own fixed joints are attached by its builder.
   if (config) {
     const records: JointRecord[] = [];
     const byId = new Map(parts.map((part) => [part.id, part]));
@@ -249,35 +277,33 @@ export function cajoneraGenerator(params: GeneratorParams): Part2D[] {
 }
 
 /**
- * Window holes for the front wall: each window is the drawer rectangle union
- * its two tab notches (female side widened by the clearance, centred). The
- * notch overlapping the window edge keeps the union a single closed loop.
+ * Drawer openings in the front wall: plain rectangular windows.
+ *
+ * The old design seated a tabbed front inlay co-planar inside each window.
+ * A TRUE sliding drawer must pass through the window, so the opening is now a
+ * clean rectangle equal to the drawer's clear bay: `wWin × hWin`. The 1.0 mm /
+ * side + 1.5 mm top MOVING clearances are applied to the drawer envelope, not
+ * to the opening, so the drawer never binds.
  */
 function buildFrontWindows(
-  band: number,
-  wWin: number,
+  H: number,
+  innerBottom: number,
+  cavityH: number,
   hWin: number,
+  wWin: number,
+  band: number,
   t: number,
-  tabW: number,
-  tabP: number,
-  tabTopX: number,
-  tabBotX: number,
-  clearance: number,
   drawers: number
 ): Point2D[][] {
   const windows: Point2D[][] = [];
   for (let i = 0; i < drawers; i++) {
-    const y0 = band + i * (hWin + t);
-    const y1 = y0 + hWin;
-    const notchW = tabW + clearance;
-    const notchD = tabP + clearance;
-    windows.push(
-      unionPolygons([
-        toPath(rectPoints(band, y0, wWin, hWin)),
-        toPath(rectPoints(tabTopX - notchW / 2, y1, notchW, notchD)),
-        toPath(rectPoints(tabBotX - notchW / 2, y0 - notchD, notchW, notchD))
-      ])
-    );
+    // Cavity i occupies [c0, c0 + cavityH] in world Y; the opening is centred
+    // inside it so the drawer box clears the shelves above and below.
+    const c0 = innerBottom + i * (cavityH + t);
+    const centreWorldY = c0 + cavityH / 2;
+    // Wall-local y is measured from the wall's bottom edge (world −H/2).
+    const y0 = centreWorldY + H / 2 - hWin / 2;
+    windows.push(rectPoints(band, y0, wWin, hWin));
   }
   return windows;
 }

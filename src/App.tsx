@@ -81,6 +81,11 @@ import {
 } from './engine-2d/joinery-engine';
 import type { Shape2BoxMode } from './engine-2d/generators/shape2box';
 import { getSvgSizeMm } from './engine-2d/raw-svg';
+import {
+  SvgExportEngine,
+  type SvgExportOptions,
+  type SvgSheetPreset,
+} from './engine-2d/svg-export-engine';
 import { generateEngineSvg } from './services/engine-client';
 
 // ── Flat grid assembly layout for Python-engine parts ────────────────────────
@@ -132,6 +137,14 @@ function layoutPartsFlat(parts: Part2D[], gap: number): Part2D[] {
   }));
 }
 
+// ── Arabic export popover sheet presets ─────────────────────────────────────
+const SVG_SHEET_PRESET_OPTIONS: { id: SvgSheetPreset; ar: string; en: string }[] = [
+  { id: 'compact_auto', ar: 'تلقائي مضغوط (2D)', en: 'Compact auto (2D)' },
+  { id: '1200x800', ar: '1200×800 مم', en: '1200×800 mm' },
+  { id: '900x600', ar: '900×600 مم', en: '900×600 mm' },
+  { id: '600x400', ar: '600×400 مم', en: '600×400 mm' },
+];
+
 export default function App() {
   const [lang, setLang] = useState<Language>('ar');
   const t = translations[lang];
@@ -159,11 +172,31 @@ export default function App() {
   const [height, setHeight] = useState<number>(60);
 
   // Laser Manufacturing & Calibration (mm)
-  /** Fixed workshop bed: 1200 × 800 mm. */
-  const SHEET_W = 1200;
-  const SHEET_H = 800;
-  const [sheetMargin, setSheetMargin] = useState<number>(10);
-  const [sheetGap, setSheetGap] = useState<number>(5);
+  // The sheet size / gap / margin now live in `svgExportOptions` below and are
+  // shared by the export button and the sheet-nesting view.
+
+  // ── Dedicated SVG 1:1 export / 2D nesting options ─────────────────────────
+  // One authoritative SvgExportEngine drives BOTH the export button and the
+  // "رصّ اللوح والقطع" view. Defaults follow the engine contract.
+  const [svgExportOptions, setSvgExportOptions] = useState<SvgExportOptions>({
+    sheetPreset: '1200x800',
+    partGap: 6,
+    sheetMargin: 5,
+    groupByMaterial: true,
+    allowRotation: true,
+    separateFiles: false,
+    includeSheetFrame: true,
+  });
+  const [svgExportOptionsOpen, setSvgExportOptionsOpen] = useState(false);
+  const [exportToast, setExportToast] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
+  /** Global MOVING clearance for every sliding drawer (mm per side). */
+  const [drawerClearanceMm, setDrawerClearanceMm] = useState<number>(1.0);
+
+  useEffect(() => {
+    if (!exportToast) return;
+    const timer = window.setTimeout(() => setExportToast(null), 6500);
+    return () => window.clearTimeout(timer);
+  }, [exportToast]);
 
 
   const [thickness, setThickness] = useState<number>(2.6);
@@ -355,6 +388,8 @@ export default function App() {
       // twice: the engine folds `joinery.clearance` into the female slot and
       // the generator-side legacy `clearance` stays untouched here.
       joinery: { ...joinery, thickness },
+      // Isolated MOVING fit for every sliding drawer (never a wood joint).
+      drawerClearanceMm,
       hasLid, gridRows, gridCols, letterText, loadedFont,
       ...(generatorType === 'shape2box' && s2bShape
         ? {
@@ -381,7 +416,7 @@ export default function App() {
       // `DEFAULT_JOINERY_CONFIG` already encodes (0.000 mm → pass bypassed).
       KerfCompensator.compensatePart(part, { kerfMm: joinery.kerf })
     );
-  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame]);
+  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, drawerClearanceMm, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame]);
 
   const [generatedParts, setGeneratedParts] = useState<Part2D[]>(() => {
     try {
@@ -609,12 +644,52 @@ export default function App() {
   };
 
   const handleExportSvg = async () => {
-    if (engineRawSvg) {
-      CadExporter.downloadFile(engineRawSvg, `${engineFileStem()}.svg`, 'image/svg+xml');
-      return;
+    // THE single authoritative SVG exporter: normalize every part, nest it on
+    // real 2D sheets, split MDF/Acrylic and audit the result — then download.
+    setExportBusy('svg');
+    try {
+      const parts = generatedParts;
+      if (parts.length === 0) {
+        if (engineRawSvg) {
+          CadExporter.downloadFile(engineRawSvg, `${engineFileStem()}.svg`, 'image/svg+xml');
+          setExportToast({ tone: 'ok', text: '✅ تم تصدير ملف المحرك 1:1 مم' });
+        } else {
+          setExportToast({ tone: 'warn', text: '⚠️ لا توجد قطع للتصدير' });
+        }
+        return;
+      }
+
+      const result = SvgExportEngine.exportSvg(parts, {
+        ...svgExportOptions,
+        fileBaseName: engineFileStem(),
+      });
+
+      for (const file of result.files) {
+        CadExporter.downloadFile(file.svg, file.filename, 'image/svg+xml');
+      }
+
+      const audit = result.audit;
+      if (audit.pass) {
+        const filesNote =
+          result.files.length > 1 ? ` في ${result.files.length} ملفات منفصلة` : '';
+        setExportToast({
+          tone: 'ok',
+          text: `✅ تم تصدير ${audit.partCount} قطعة (${audit.mdfParts} خشب + ${audit.acrylicParts} أكريليك) بدون تداخل${filesNote} — مقياس 1:1 مم`,
+        });
+      } else {
+        setExportToast({
+          tone: 'warn',
+          text: `⚠️ صُدّر الملف مع ${audit.failures.length} ملاحظة تحقق (تداخل/قص) — راجع وحدة التحقق`,
+        });
+      }
+    } catch (err) {
+      setExportToast({
+        tone: 'warn',
+        text: `⚠️ تعذّر تصدير SVG: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setExportBusy(null);
     }
-    const svgStr = CadExporter.exportToSvg(generatedParts);
-    CadExporter.downloadFile(svgStr, `${engineFileStem()}.svg`, 'image/svg+xml');
   };
 
   const handleExportDxf = async () => {
@@ -876,16 +951,162 @@ export default function App() {
             <RotateCcw size={16} />
           </button>
 
-          {/* Export SVG */}
-          <button
-            onClick={() => void handleExportSvg()}
-            disabled={exportBusy !== null}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition cursor-pointer"
-            title={engineActive ? 'Exact raw engine SVG (1:1 mm)' : '1:1 mm SVG'}
-          >
-            <Download size={14} />
-            <span>{t.exportSvg}</span>
-          </button>
+          {/* Export SVG 1:1 — single authoritative SvgExportEngine + options popover */}
+          <div className="relative flex items-center">
+            <button
+              onClick={() => void handleExportSvg()}
+              disabled={exportBusy !== null}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-s-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition cursor-pointer"
+              title={engineActive ? '1:1 mm SVG (nested, MDF/Acrylic separated)' : '1:1 mm SVG'}
+            >
+              <Download size={14} />
+              <span>{exportBusy === 'svg' ? '…' : t.exportSvg}</span>
+            </button>
+            <button
+              onClick={() => setSvgExportOptionsOpen((open) => !open)}
+              disabled={exportBusy !== null}
+              className={`p-1.5 rounded-e-lg border-s border-blue-900/50 text-white transition cursor-pointer ${
+                svgExportOptionsOpen ? 'bg-blue-700' : 'bg-blue-600/85 hover:bg-blue-500'
+              }`}
+              title={lang === 'ar' ? 'خيارات الرصّ والتصدير' : 'Nesting & export options'}
+              aria-expanded={svgExportOptionsOpen}
+            >
+              <Sliders size={14} />
+            </button>
+
+            {svgExportOptionsOpen && (
+              <div
+                dir="rtl"
+                className="absolute top-full end-0 mt-2 z-[60] w-[302px] rounded-xl border border-[#2b3547] bg-[#101620] p-3 shadow-2xl shadow-black/70 text-right"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-bold text-orange-300">
+                    {lang === 'ar' ? 'خيارات تصدير SVG 1:1' : 'SVG 1:1 export options'}
+                  </span>
+                  <button
+                    onClick={() => setSvgExportOptionsOpen(false)}
+                    className="text-slate-500 hover:text-slate-300 text-xs cursor-pointer"
+                    title="إغلاق"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <label className="block text-[10px] text-slate-400 mb-1">
+                  {lang === 'ar' ? 'مقاس اللوح للرصّ' : 'Nesting sheet size'}
+                </label>
+                <select
+                  value={svgExportOptions.sheetPreset ?? '1200x800'}
+                  onChange={(e) =>
+                    setSvgExportOptions((current) => ({
+                      ...current,
+                      sheetPreset: e.target.value as SvgSheetPreset,
+                    }))
+                  }
+                  className="w-full mb-2 px-2 py-1 rounded-md bg-[#0d1117] border border-[#2b3547] text-[11px] text-orange-300 font-mono outline-none focus:border-orange-500/60"
+                >
+                  {SVG_SHEET_PRESET_OPTIONS.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {lang === 'ar' ? option.ar : option.en}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] text-slate-400">
+                    {lang === 'ar' ? 'المسافة بين القطع (مم)' : 'Part spacing (mm)'}
+                  </span>
+                  <NumberField
+                    value={svgExportOptions.partGap ?? 6}
+                    min={2}
+                    max={25}
+                    step={1}
+                    unit="مم"
+                    onChange={(value) =>
+                      setSvgExportOptions((current) => ({ ...current, partGap: value }))
+                    }
+                  />
+                </div>
+
+                <span className="block text-[10px] text-slate-400 mb-1">
+                  {lang === 'ar' ? 'فصل الخامات (خشب MDF / أكريليك)' : 'Material separation (MDF / Acrylic)'}
+                </span>
+                <div className="grid grid-cols-2 gap-1 mb-2">
+                  <button
+                    onClick={() =>
+                      setSvgExportOptions((current) => ({
+                        ...current,
+                        separateFiles: false,
+                        groupByMaterial: true,
+                      }))
+                    }
+                    className={`px-1.5 py-1 rounded-md text-[9.5px] font-bold border transition cursor-pointer ${
+                      !svgExportOptions.separateFiles
+                        ? 'bg-orange-500/20 border-orange-500/50 text-orange-300'
+                        : 'bg-[#151b26] border-[#2b3547] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {lang === 'ar' ? 'ملف واحد بطبقات ملونة' : 'One file, coloured layers'}
+                  </button>
+                  <button
+                    onClick={() =>
+                      setSvgExportOptions((current) => ({
+                        ...current,
+                        separateFiles: true,
+                        groupByMaterial: true,
+                      }))
+                    }
+                    className={`px-1.5 py-1 rounded-md text-[9.5px] font-bold border transition cursor-pointer ${
+                      svgExportOptions.separateFiles
+                        ? 'bg-orange-500/20 border-orange-500/50 text-orange-300'
+                        : 'bg-[#151b26] border-[#2b3547] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {lang === 'ar' ? 'ملفات منفصلة لكل خامة' : 'Separate file per material'}
+                  </button>
+                </div>
+
+                <button
+                  onClick={() =>
+                    setSvgExportOptions((current) => ({
+                      ...current,
+                      allowRotation: current.allowRotation === false,
+                    }))
+                  }
+                  className="w-full flex items-center justify-between mb-3 px-2 py-1.5 rounded-md bg-[#151b26] border border-[#2b3547] hover:border-[#3b475c] transition cursor-pointer"
+                >
+                  <span className="text-[10px] text-slate-300">
+                    {lang === 'ar' ? 'تدوير تلقائي لتوفير الخامة (0°/90°)' : 'Auto-rotate 0°/90° (save material)'}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                      svgExportOptions.allowRotation !== false
+                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-slate-600/20 text-slate-400 border border-slate-600/40'
+                    }`}
+                  >
+                    {svgExportOptions.allowRotation !== false
+                      ? lang === 'ar' ? 'مفعّل' : 'ON'
+                      : lang === 'ar' ? 'متوقف' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => void handleExportSvg()}
+                  disabled={exportBusy !== null}
+                  className="w-full py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-[11px] font-bold transition cursor-pointer"
+                >
+                  {lang === 'ar' ? 'تصدير الآن' : 'Export now'}
+                </button>
+
+                <p className="mt-2 text-[9px] text-slate-500 leading-relaxed">
+                  {lang === 'ar'
+                    ? 'مقياس 1:1 مم — أحمر = قص خشب MDF، أخضر = قص أكريليك، أزرق = حفر.'
+                    : 'Exact 1:1 mm — red = MDF cut, green = acrylic cut, blue = engrave.'}
+                </p>
+              </div>
+            )}
+          </div>
 
           {/* Export AutoCAD DXF R12 */}
           <button
@@ -1385,6 +1606,31 @@ export default function App() {
                       telemetry={joineryTelemetry}
                     />
                   </div>
+
+                  {/* DRAWER MOVING CLEARANCE — isolated mechanism fit only.
+                      It never touches the fixed SmartJoineryEngine joints. */}
+                  <div className="border-t border-[#232c3b] pt-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-col">
+                        <span className="text-[11px] font-bold text-slate-300">
+                          {lang === 'ar' ? 'خلوص الأدراج المتحرك' : 'Drawer slide clearance'}
+                        </span>
+                        <span className="text-[9px] text-slate-500">
+                          {lang === 'ar'
+                            ? 'لكل جانب — لا يمس تعشيقات الخشب 1:1'
+                            : 'per side — never touches the 1:1 wood joints'}
+                        </span>
+                      </div>
+                      <NumberField
+                        value={drawerClearanceMm}
+                        min={0.5}
+                        max={2.5}
+                        step={0.1}
+                        unit="mm"
+                        onChange={setDrawerClearanceMm}
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1552,32 +1798,108 @@ export default function App() {
 
           {activeTab === 'sheet' && (
             <div className="w-full h-full flex flex-col bg-[#090d13]">
-              {/* Sheet controls — bed is fixed at the workshop standard 1200 × 800 mm */}
-              <div className="bg-[#141a23] px-4 py-2 flex items-center gap-4 border-b border-[#21262d] shrink-0">
+              {/* Sheet controls — the SAME SvgExportEngine options as the export popover */}
+              <div className="bg-[#141a23] px-4 py-2 flex flex-wrap items-center gap-3 border-b border-[#21262d] shrink-0">
                 <span className="text-xs font-bold text-slate-300">
                   {lang === 'ar' ? 'لوح القص:' : 'Sheet:'}
                 </span>
-                <span className="px-2 py-1 rounded bg-orange-500/15 border border-orange-500/30 text-[10px] font-mono font-bold text-orange-300">
-                  1200 × 800 mm
-                </span>
+                <select
+                  value={svgExportOptions.sheetPreset ?? '1200x800'}
+                  onChange={(e) =>
+                    setSvgExportOptions((current) => ({
+                      ...current,
+                      sheetPreset: e.target.value as SvgSheetPreset,
+                    }))
+                  }
+                  className="px-2 py-1 rounded-md bg-[#0d1117] border border-[#2b3547] text-[10px] font-mono font-bold text-orange-300 outline-none focus:border-orange-500/60"
+                >
+                  {SVG_SHEET_PRESET_OPTIONS.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {lang === 'ar' ? option.ar : option.en}
+                    </option>
+                  ))}
+                </select>
                 <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-slate-400">Margin:</span>
-                  <input type="number" value={sheetMargin} onChange={e => setSheetMargin(Math.max(0, Math.min(50, +e.target.value || 0)))} className="w-14 px-1.5 py-0.5 bg-[#0d1117] border border-[#2b3547] rounded text-[10px] text-orange-400 font-mono text-center" min="0" max="50" /> mm
+                  <span className="text-[10px] text-slate-400">
+                    {lang === 'ar' ? 'المسافة بين القطع:' : 'Gap:'}
+                  </span>
+                  <NumberField
+                    value={svgExportOptions.partGap ?? 6}
+                    min={2}
+                    max={25}
+                    step={1}
+                    unit="mm"
+                    onChange={(value) =>
+                      setSvgExportOptions((current) => ({ ...current, partGap: value }))
+                    }
+                  />
                 </div>
                 <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-slate-400">Gap:</span>
-                  <input type="number" value={sheetGap} onChange={e => setSheetGap(Math.max(0, Math.min(20, +e.target.value || 0)))} className="w-14 px-1.5 py-0.5 bg-[#0d1117] border border-[#2b3547] rounded text-[10px] text-orange-400 font-mono text-center" min="0" max="20" /> mm
+                  <span className="text-[10px] text-slate-400">
+                    {lang === 'ar' ? 'الهامش:' : 'Margin:'}
+                  </span>
+                  <NumberField
+                    value={svgExportOptions.sheetMargin ?? 5}
+                    min={2}
+                    max={20}
+                    step={1}
+                    unit="mm"
+                    onChange={(value) =>
+                      setSvgExportOptions((current) => ({ ...current, sheetMargin: value }))
+                    }
+                  />
                 </div>
+                <button
+                  onClick={() =>
+                    setSvgExportOptions((current) => ({
+                      ...current,
+                      allowRotation: current.allowRotation === false,
+                    }))
+                  }
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold border transition cursor-pointer ${
+                    svgExportOptions.allowRotation !== false
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                      : 'bg-[#0d1117] border-[#2b3547] text-slate-400'
+                  }`}
+                  title={lang === 'ar' ? 'تدوير 0°/90° لتوفير الخامة' : 'Rotate 0°/90° to save material'}
+                >
+                  {lang === 'ar' ? 'تدوير تلقائي' : 'Auto-rotate'} {svgExportOptions.allowRotation !== false ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  onClick={() =>
+                    setSvgExportOptions((current) => ({
+                      ...current,
+                      groupByMaterial: current.groupByMaterial === false,
+                    }))
+                  }
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold border transition cursor-pointer ${
+                    svgExportOptions.groupByMaterial !== false
+                      ? 'bg-orange-500/15 border-orange-500/40 text-orange-300'
+                      : 'bg-[#0d1117] border-[#2b3547] text-slate-400'
+                  }`}
+                  title={lang === 'ar' ? 'فصل خشب MDF عن الأكريليك' : 'Separate MDF from acrylic'}
+                >
+                  {lang === 'ar' ? 'فصل الخامات' : 'Separate materials'} {svgExportOptions.groupByMaterial !== false ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  onClick={() => void handleExportSvg()}
+                  disabled={exportBusy !== null}
+                  className="ms-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-[11px] font-bold transition cursor-pointer"
+                >
+                  <Download size={13} />
+                  {lang === 'ar' ? 'تصدير SVG 1:1' : 'Export SVG 1:1'}
+                </button>
               </div>
 
-              {/* Sheet canvas */}
+              {/* Sheet canvases — rendered from the exact export engine layout */}
               <div className="flex-1 overflow-auto p-4 flex items-start justify-start">
                 <SheetCanvas
                   parts={generatedParts}
-                  sheetW={SHEET_W}
-                  sheetH={SHEET_H}
-                  margin={sheetMargin}
-                  gap={sheetGap}
+                  preset={svgExportOptions.sheetPreset ?? '1200x800'}
+                  margin={svgExportOptions.sheetMargin ?? 5}
+                  gap={svgExportOptions.partGap ?? 6}
+                  allowRotation={svgExportOptions.allowRotation !== false}
+                  groupByMaterial={svgExportOptions.groupByMaterial !== false}
                   lang={lang}
                 />
               </div>
@@ -1673,6 +1995,20 @@ export default function App() {
         onLoadProject={handleLoadProject}
         lang={lang}
       />
+
+      {/* 4. EXPORT CONFIRMATION TOAST (Arabic, auto-dismisses) */}
+      {exportToast && (
+        <div
+          dir="rtl"
+          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-[200] px-4 py-2.5 rounded-xl border shadow-2xl text-[11.5px] font-bold ${
+            exportToast.tone === 'ok'
+              ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-300'
+              : 'bg-amber-950/95 border-amber-500/50 text-amber-200'
+          }`}
+        >
+          {exportToast.text}
+        </div>
+      )}
     </div>
   );
 }

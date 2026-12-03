@@ -68,6 +68,12 @@ export interface GeneratorParams {
    * clearance fields are only used when this block is absent (CLI/legacy path).
    */
   joinery?: Partial<JoineryConfig>;
+  /**
+   * GLOBAL drawer clearance control (mm per side, 0.5–2.5, default 1.0).
+   * This is a MOVING clearance for sliding drawers only — it is never routed
+   * into any fixed wood-to-wood joint.
+   */
+  drawerClearanceMm?: number;
   hasLid: boolean;
   gridRows: number;
   gridCols: number;
@@ -164,6 +170,9 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
       height: 280,
       ...(params.deskOrganizer ?? {}),
       thickness: params.thickness,
+      ...(params.drawerClearanceMm !== undefined
+        ? { drawerSideClearance: params.drawerClearanceMm }
+        : {}),
       ...(params.joinery ? { joinery: params.joinery } : {}),
     }),
   'collage-frame': (params) =>
@@ -200,6 +209,9 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
       height: params.height,
       ...(params.servingTray ?? {}),
       thickness: params.thickness,
+      ...(params.drawerClearanceMm !== undefined
+        ? { drawerSideClearance: params.drawerClearanceMm }
+        : {}),
       ...(params.joinery ? { joinery: params.joinery } : {}),
     }),
 };
