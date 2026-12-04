@@ -933,7 +933,7 @@ export async function verifyJoineryMatrix(root, opts = {}) {
   const base = mod.joinery.DEFAULT_JOINERY_CONFIG;
   const results = [];
   const fails = [];
-  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame', 'gift-box'];
+  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame', 'gift-box', 'ramadan-crescent'];
 
   for (const type of generators) {
     const signatures = new Map();
