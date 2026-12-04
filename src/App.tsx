@@ -62,6 +62,17 @@ import {
   COLLAGE_FRAME_DEFAULTS,
   type CollageFrameUiState,
 } from './ui/components/CollageFramePanel';
+import {
+  GiftBoxPanel,
+  type GiftBoxUiState,
+} from './ui/components/GiftBoxPanel';
+import {
+  RamadanCrescentPanel,
+  RAMADAN_CRESCENT_UI_DEFAULTS,
+  type RamadanCrescentUiState,
+} from './ui/components/RamadanCrescentPanel';
+import { GIFT_BOX_DEFAULTS } from './engine-2d/generators/gift-box';
+import { computeAssemblyBounds } from './engine-3d/grounding';
 import { useEngineGeneratorSession, type CatalogRestoreRequest } from './ui/hooks/useEngineGeneratorSession';
 import { LidToggle } from './ui/components/LidToggle';
 import { NumberField } from './ui/components/NumberField';
@@ -258,6 +269,14 @@ export default function App() {
   // CollageFrame Options (multi-photo collage & wall tableaux)
   const [collageFrame, setCollageFrame] = useState<CollageFrameUiState>(COLLAGE_FRAME_DEFAULTS);
 
+  // GiftBox (luxury gift & happiness box) — parameters + master presentation.
+  const [giftBox, setGiftBox] = useState<GiftBoxUiState>(GIFT_BOX_DEFAULTS);
+  const [giftShowcase, setGiftShowcase] = useState<number>(0);
+
+  // RamadanCrescent (hollow crescent + rotating hexagonal lantern studio).
+  const [ramadanCrescent, setRamadanCrescent] =
+    useState<RamadanCrescentUiState>(RAMADAN_CRESCENT_UI_DEFAULTS);
+
   // Components & Assembly
   const [hasLid, setHasLid] = useState<boolean>(true);
   const [separation, setSeparation] = useState<number>(0);
@@ -409,6 +428,8 @@ export default function App() {
       ...(generatorType === 'serving-tray' ? { servingTray } : {}),
       ...(generatorType === 'desk-organizer' ? { deskOrganizer } : {}),
       ...(generatorType === 'collage-frame' ? { collageFrame } : {}),
+      ...(generatorType === 'gift-box' ? { giftBox } : {}),
+      ...(generatorType === 'ramadan-crescent' ? { ramadanCrescent } : {}),
     };
     return (generatorMap[generatorType] ?? generatorMap.box)(genParams).map((part) =>
       // Beam compensation comes from the LIVE joinery calibration (kerf =
@@ -416,7 +437,7 @@ export default function App() {
       // `DEFAULT_JOINERY_CONFIG` already encodes (0.000 mm → pass bypassed).
       KerfCompensator.compensatePart(part, { kerfMm: joinery.kerf })
     );
-  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, drawerClearanceMm, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame]);
+  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, drawerClearanceMm, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame, giftBox, ramadanCrescent]);
 
   const [generatedParts, setGeneratedParts] = useState<Part2D[]>(() => {
     try {
@@ -606,6 +627,22 @@ export default function App() {
         height: Math.max(maxY - minY, 60) + 24,
       };
     }
+    // RamadanCrescent frames the real generated assembly (tall lantern + base).
+    if (!engineActive && generatorType === 'ramadan-crescent') {
+      if (generatedParts.length === 0) {
+        return {
+          width: ramadanCrescent.width + 40,
+          depth: ramadanCrescent.depth + 40,
+          height: ramadanCrescent.baseHeight + (ramadanCrescent.lanternHeight ?? 260) + 40,
+        };
+      }
+      const b = computeAssemblyBounds(generatedParts, thickness);
+      return {
+        width: Math.max(b.width, 120),
+        depth: Math.max(b.depth, 120),
+        height: Math.max(b.height, 120),
+      };
+    }
     if (!engineActive) return { width, depth, height };
     // The raw engine SVG is laid out in millimetres; frame the whole sheet.
     if (engineRawSvg) {
@@ -631,7 +668,7 @@ export default function App() {
       depth: Math.max(maxY - minY, 40),
       height: Math.max(thickness, 10),
     };
-  }, [engineActive, engineRawSvg, generatedParts, width, depth, height, thickness, generatorType, quadLantern, servingTray, deskOrganizer]);
+  }, [engineActive, engineRawSvg, generatedParts, width, depth, height, thickness, generatorType, quadLantern, servingTray, deskOrganizer, ramadanCrescent]);
 
   // Export handlers
   // Python-engine projects export the engine's own machine-ready files:
@@ -747,6 +784,9 @@ export default function App() {
     setServingTray(SERVING_TRAY_DEFAULTS);
     setDeskOrganizer(DESK_ORGANIZER_DEFAULTS);
     setCollageFrame(COLLAGE_FRAME_DEFAULTS);
+    setGiftBox(GIFT_BOX_DEFAULTS);
+    setGiftShowcase(0);
+    setRamadanCrescent(RAMADAN_CRESCENT_UI_DEFAULTS);
     setRawEngineParts(null);
     setEngineRawSvg(null);
     setEngineGeneratorName(null);
@@ -1221,12 +1261,40 @@ export default function App() {
               />
             )}
 
+            {/* 0f. GIFT BOX: luxury gift & happiness box controls */}
+            {!engineActive && generatorType === 'gift-box' && (
+              <GiftBoxPanel
+                lang={lang}
+                value={giftBox}
+                onChange={(patch) => setGiftBox((prev) => ({ ...prev, ...patch }))}
+                thickness={thickness}
+                woodCount={generatedParts.filter((p) => p.material !== 'acrylic').length}
+                acrylicCount={generatedParts.filter((p) => p.material === 'acrylic').length}
+                showcase={giftShowcase}
+                onShowcaseChange={setGiftShowcase}
+              />
+            )}
+
+            {/* 0g. RAMADAN CRESCENT + ROTATING LANTERN: dimensions + decor studio */}
+            {!engineActive && generatorType === 'ramadan-crescent' && (
+              <RamadanCrescentPanel
+                lang={lang}
+                value={ramadanCrescent}
+                onChange={(patch) => setRamadanCrescent((prev) => ({ ...prev, ...patch }))}
+                thickness={thickness}
+                woodCount={generatedParts.filter((p) => p.material !== 'acrylic').length}
+                acrylicCount={generatedParts.filter((p) => p.material === 'acrylic').length}
+              />
+            )}
+
             {/* 1. DIMENSIONS COLLAPSIBLE (native generators only) */}
             {!engineActive &&
               generatorType !== 'quad-lantern' &&
               generatorType !== 'serving-tray' &&
               generatorType !== 'desk-organizer' &&
-              generatorType !== 'collage-frame' && (
+              generatorType !== 'collage-frame' &&
+              generatorType !== 'gift-box' &&
+              generatorType !== 'ramadan-crescent' && (
             <div className="bg-[#161b24] rounded-xl border border-[#232c3b] overflow-hidden">
               <button
                 onClick={() => setDimOpen(!dimOpen)}
@@ -1765,6 +1833,7 @@ export default function App() {
               separation={separation}
               lidOpening={lidOpening}
               drawerPreview={generatorType === 'desk-organizer' ? deskOrganizer.drawerPreview ?? 0 : 0}
+              showcaseOpening={generatorType === 'gift-box' ? giftShowcase : 0}
               selectedPartId={selectedPartId}
               onSelectPart={setSelectedPartId}
               showLid={engineActive ? true : hasLid}

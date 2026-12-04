@@ -294,11 +294,13 @@ export function verifyNesting(mod, parts, label) {
   let remaining = parts.slice();
   const placements = [];
   let guard = 0;
+  let sheetIndex = 0;
   while (remaining.length > 0 && guard++ < 40) {
     const res = mod.packSheet(remaining, SHEET_W, SHEET_H, MARGIN, GAP);
     if (!res.placements || res.placements.length === 0) break;
     const placed = new Set(res.placements.map((p) => p.partIndex));
-    for (const pl of res.placements) placements.push(pl);
+    for (const pl of res.placements) placements.push({ ...pl, sheet: sheetIndex });
+    sheetIndex += 1;
     remaining = remaining.filter((_, i) => !placed.has(i));
   }
   if (placements.length !== parts.length) {
@@ -314,13 +316,16 @@ export function verifyNesting(mod, parts, label) {
   for (let i = 0; i < placements.length; i++) {
     for (let j = i + 1; j < placements.length; j++) {
       const a = placements[i], b = placements[j];
+      // Parts on different physical sheets cannot overlap; only audit within
+      // the same sheet. Multi-sheet products (e.g. the Ramadan set) are valid.
+      if (a.sheet !== b.sheet) continue;
       const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
       const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
       if (overlapX > 1e-6 && overlapY > 1e-6) overlaps += 1;
     }
   }
   if (overlaps > 0) fails.push(`${label}: ${overlaps} overlapping placement pair(s).`);
-  return { placements: placements.length, overlaps, pass: fails.length === 0, fails };
+  return { placements: placements.length, sheets: sheetIndex, overlaps, pass: fails.length === 0, fails };
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -447,6 +452,22 @@ export function buildCaseParams(type, mod, config, overrides = {}) {
       // carries a wood-to-wood joint (half-lap legs); a keyhole-hung tableau has
       // no structural joint to register.
       collageFrame: { ...mod.presetSpec('family_cross', 520, thickness), mountingStyle: 'easel_stand' },
+    };
+  }
+  if (type === 'ramadan-crescent') {
+    return {
+      ...base,
+      width: 380,
+      depth: 280,
+      height: 140,
+      joinery: config ?? undefined,
+      ramadanCrescent: {
+        baseHeight: 140,
+        drawerMode: 'double',
+        drawerSideClearance: 1.0,
+        spinRpm: 6,
+        decor: [],
+      },
     };
   }
   return base;
@@ -610,6 +631,8 @@ const SUITE_CASES = [
   { type: 'serving-tray', label: 'serving-tray', tolerance: 0.05 },
   { type: 'desk-organizer', label: 'desk-organizer', tolerance: 0.001 },
   { type: 'collage-frame', label: 'collage-frame', tolerance: 0.001 },
+  { type: 'gift-box', label: 'gift-box', tolerance: 0.001 },
+  { type: 'ramadan-crescent', label: 'ramadan-crescent', tolerance: 0.001 },
 ];
 
 /** 3D world-space physical mating gate over every covered generator. */
@@ -910,7 +933,7 @@ export async function verifyJoineryMatrix(root, opts = {}) {
   const base = mod.joinery.DEFAULT_JOINERY_CONFIG;
   const results = [];
   const fails = [];
-  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame'];
+  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame', 'gift-box'];
 
   for (const type of generators) {
     const signatures = new Map();

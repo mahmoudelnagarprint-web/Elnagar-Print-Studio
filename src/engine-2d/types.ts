@@ -142,6 +142,24 @@ export interface PartMeta {
   sideSlideClearance?: number;
   topSlideClearance?: number;
   rearStopClearance?: number;
+  /* ── Rotational hinge mechanisms (lids / doors) ────────────────────────── */
+  /** One physical hinged assembly (lid, left door, right door, …). */
+  hingeGroupId?: string;
+  /** True hinge pivot in world millimetres (rotation axis passes through it). */
+  hingePivotWorld?: [number, number, number];
+  /** Unit rotation axis in world coordinates (e.g. [1,0,0] lid, [0,1,0] door). */
+  hingeAxis?: [number, number, number];
+  /** Maximum opening angle in degrees (95 lid, 105/110 doors). */
+  maxOpenAngleDeg?: number;
+  /** +1 / −1: sign of the rotation about `hingeAxis` when opening. */
+  hingeDirection?: 1 | -1;
+  /**
+   * Continuous turntable group. Every part sharing this id is parented to ONE
+   * vertical-axis pivot in the 3D viewer and spins at `spinRpm` (default 6 RPM).
+   */
+  spinGroupId?: string;
+  /** Rotation speed in revolutions per minute (default 6). */
+  spinRpm?: number;
   /** Free-form producer tag (e.g. 'serving-tray', 'cajonera'). */
   source?: string;
 }

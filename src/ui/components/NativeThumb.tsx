@@ -300,6 +300,64 @@ function CollageFrameThumb() {
   );
 }
 
+function GiftBoxThumb() {
+  return (
+    <Frame>
+      <g stroke={ORANGE} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" fill={FILL_PANEL}>
+        {/* cabinet body */}
+        <path d="M28 44 L28 74 L92 74 L92 44 Z" />
+        {/* lower sliding drawer */}
+        <rect x="32" y="58" width="56" height="12" rx="1.5" fill={FILL_DARK} />
+        <path d="M52 64 h16" stroke={AMBER} strokeWidth="2.2" />
+        {/* open top lid */}
+        <path d="M28 44 L52 30 L92 30 L92 44 L68 58 Z" fill={FILL_PANEL} />
+        <path d="M28 44 L52 30 L52 44 M52 44 L92 44" fill="none" stroke={SLATE} strokeWidth="1.4" />
+        {/* twin doors */}
+        <path d="M40 46 V58 M56 46 V58 M74 46 V58" fill="none" stroke={AMBER} strokeWidth="1.6" />
+        {/* gold heart on the lid */}
+        <path
+          d="M60 22 C56 18 51 20 51 24 C51 28 60 33 60 33 C60 33 69 28 69 24 C69 20 64 18 60 22 Z"
+          fill={AMBER}
+          stroke={AMBER}
+          strokeWidth="1.2"
+        />
+      </g>
+    </Frame>
+  );
+}
+
+function RamadanCrescentThumb() {
+  return (
+    <Frame>
+      {/* stadium base */}
+      <g stroke={ORANGE} strokeWidth="2" strokeLinejoin="round" fill={FILL_PANEL}>
+        <path d="M26 70 L26 78 Q26 82 30 82 L90 82 Q94 82 94 78 L94 70 Z" />
+        <path d="M26 72 H94" fill="none" stroke={SLATE} strokeWidth="1.2" />
+        <rect x="58" y="72" width="28" height="6" rx="1" fill={FILL_DARK} stroke={AMBER} strokeWidth="1.2" />
+      </g>
+      {/* hollow crescent behind the lantern */}
+      <path
+        d="M40 35 A19 19 0 1 0 55 57 A15 15 0 1 1 40 35 Z"
+        fill={FILL_DARK}
+        stroke={AMBER}
+        strokeWidth="2"
+      />
+      {/* rotating hexagonal lantern */}
+      <g stroke={ORANGE} strokeWidth="1.8" strokeLinejoin="round" fill={FILL_PANEL}>
+        <path d="M68 30 L78 24 L88 30 L88 52 L78 58 L68 52 Z" />
+        <path d="M68 30 L78 36 L88 30 M78 36 V58" fill="none" stroke={SLATE} strokeWidth="1.2" />
+        <path d="M68 41 H88 M68 47 H88" fill="none" stroke={AMBER} strokeWidth="1.1" />
+        {/* dome + finial */}
+        <path d="M71 30 L78 20 L85 30" fill="none" stroke={ORANGE} strokeWidth="1.6" />
+        <circle cx="78" cy="18" r="1.6" fill={AMBER} stroke="none" />
+        {/* rotation arrows */}
+        <path d="M64 41 A14 14 0 0 1 70 29" fill="none" stroke={AMBER} strokeWidth="1.4" strokeDasharray="2 2" />
+        <path d="M69 27 L70.5 30 L67 30 Z" fill={AMBER} stroke="none" />
+      </g>
+    </Frame>
+  );
+}
+
 const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   box: BoxThumb,
   dividers: DividersThumb,
@@ -317,6 +375,8 @@ const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   'serving-tray': ServingTrayThumb,
   'desk-organizer': DeskOrganizerThumb,
   'collage-frame': CollageFrameThumb,
+  'gift-box': GiftBoxThumb,
+  'ramadan-crescent': RamadanCrescentThumb,
 };
 
 export function NativeThumb({ type }: { type: GeneratorType }) {

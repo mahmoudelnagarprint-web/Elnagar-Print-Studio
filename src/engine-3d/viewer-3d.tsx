@@ -53,11 +53,16 @@ export interface Viewer3DProps {
   /** One-click toggle rendered in the 3D navigation HUD (optional). */
   onToggleJoinery?: () => void;
   /**
-   * Interactive click-to-open drawers (default ON). When the model contains
-   * drawer parts, clicking any of them toggles that drawer; orbit-dragging is
-   * guarded against accidental toggles.
+   * Interactive click-to-open drawers & hinged lids/doors (default ON). When
+   * the model declares drawer/hinge metadata, clicking any mechanism part
+   * toggles that mechanism; orbit-dragging is guarded against misfires.
    */
   interactiveDrawers?: boolean;
+  /**
+   * Master presentation opening 0..1 (`معاينة فتح البوكس بالكامل`). Choreographs
+   * lid → doors → drawers for the luxury gift box showcase.
+   */
+  showcaseOpening?: number;
 }
 
 /* ── Joinery inspector constants / helpers ──────────────────────────────── */
@@ -389,6 +394,7 @@ export function part2DToMesh(
   // Drawer hit-testing: every mesh of one drawer shares its drawerId, so a
   // click on any panel (front, handle, side, bottom) toggles the whole drawer.
   if (part.meta?.drawerId) mesh.userData.drawerId = part.meta.drawerId;
+  if (part.meta?.hingeGroupId) mesh.userData.hingeGroupId = part.meta.hingeGroupId;
 
   const edgesMaterial = new THREE.LineBasicMaterial({
     color: selected ? 0xffffff : 0x4a3520,
@@ -942,6 +948,10 @@ interface PlacedPart {
   drawerId?: string;
   /** Full 100 % travel vector for meta-driven click-to-open drawers. */
   drawerTravel?: THREE.Vector3;
+  /** Rotational hinge mechanism id (lid / door). */
+  hingeGroupId?: string;
+  /** Continuous turntable / spinner group id (rotates about +Y). */
+  spinGroupId?: string;
 }
 
 export const Viewer3D: React.FC<Viewer3DProps> = ({
@@ -958,7 +968,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   showJoinery = false,
   showJointGuides = false,
   onToggleJoinery,
-  interactiveDrawers = true
+  interactiveDrawers = true,
+  showcaseOpening = 0
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -985,12 +996,34 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   const viewStateRef = useRef({ separation, lidOpening, drawerPreview });
   /** Per-drawer animated open amount 0..1 (independent of the global slider). */
   const drawerStateRef = useRef<Map<string, { value: number; target: number }>>(new Map());
-  /** Last hovered drawer id (for mesh highlight / cursor). */
+  /** Rotational hinge groups: pivot group + animation state. */
+  const hingeGroupsRef = useRef<
+    Map<
+      string,
+      {
+        pivot: THREE.Group;
+        axis: THREE.Vector3;
+        maxAngle: number;
+        direction: 1 | -1;
+        value: number;
+        target: number;
+      }
+    >
+  >(new Map());
+  /** Continuous spinner groups (turntable / rotating lantern). */
+  const spinGroupsRef = useRef<
+    Map<string, { pivot: THREE.Group; rpm: number }>
+  >(new Map());
+  /** Accumulated animation time for continuous spinners. */
+  const spinTimeRef = useRef(0);
+  /** Last hovered mechanism (`drawer:<id>` / `hinge:<id>`). */
   const hoveredDrawerRef = useRef<string | null>(null);
   /** Pointer gesture record used for the click-vs-orbit guard. */
   const pointerRef = useRef<{ x: number; y: number; down: boolean } | null>(null);
   /** Set by the component on every render; called from the rAF loop. */
   const applyTransformsRef = useRef<() => void>(() => {});
+  /** Latest master showcase value (read when rebuilding a model). */
+  const showcaseRef = useRef(showcaseOpening);
   const raycasterRef = useRef(new THREE.Raycaster());
 
   const [activeCameraView, setActiveCameraView] = useState<'iso' | 'top' | 'front'>('iso');
@@ -1004,7 +1037,16 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     }
     return ids;
   }, [parts]);
-  const hasInteractiveDrawers = interactiveDrawers && !rawSvg && drawerIds.size > 0;
+  const hingeGroupIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const part of parts) {
+      if (part.meta?.hingeGroupId) ids.add(part.meta.hingeGroupId);
+    }
+    return ids;
+  }, [parts]);
+  const hasInteractiveDrawers =
+    interactiveDrawers && !rawSvg && (drawerIds.size > 0 || hingeGroupIds.size > 0);
+  showcaseRef.current = showcaseOpening;
 
   // Initialize Three.js Scene
   useEffect(() => {
@@ -1085,8 +1127,10 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       for (const hit of hits) {
         let obj: THREE.Object3D | null = hit.object;
         while (obj) {
-          const id = obj.userData?.drawerId;
-          if (typeof id === 'string' && id.length > 0) return id;
+          const hingeId = obj.userData?.hingeGroupId;
+          if (typeof hingeId === 'string' && hingeId.length > 0) return `hinge:${hingeId}`;
+          const drawerId = obj.userData?.drawerId;
+          if (typeof drawerId === 'string' && drawerId.length > 0) return `drawer:${drawerId}`;
           obj = obj.parent;
         }
       }
@@ -1102,7 +1146,11 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       setHoveredDrawer(id);
       canvas.style.cursor = id ? 'pointer' : '';
       meshesMapRef.current.forEach((entry) => {
-        const active = Boolean(id && entry.drawerId === id);
+        const active = Boolean(
+          id &&
+            ((id.startsWith('drawer:') && entry.drawerId === id.slice(7)) ||
+              (id.startsWith('hinge:') && entry.hingeGroupId === id.slice(6)))
+        );
         entry.group.traverse((child) => {
           const mesh = child as THREE.Mesh;
           if (!mesh.isMesh) return;
@@ -1132,9 +1180,15 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 5) return;
       const id = pickDrawer(event.clientX, event.clientY);
       if (!id) return;
-      const state = drawerStateRef.current.get(id) ?? { value: 0, target: 0 };
-      state.target = state.target > 0.5 ? 0 : 1;
-      drawerStateRef.current.set(id, state);
+      if (id.startsWith('drawer:')) {
+        const drawerId = id.slice(7);
+        const state = drawerStateRef.current.get(drawerId) ?? { value: 0, target: 0 };
+        state.target = state.target > 0.5 ? 0 : 1;
+        drawerStateRef.current.set(drawerId, state);
+      } else {
+        const group = hingeGroupsRef.current.get(id.slice(6));
+        if (group) group.target = group.target > 0.5 ? 0 : 1;
+      }
       applyHover(id);
     };
     const onPointerLeave = () => applyHover(null);
@@ -1145,10 +1199,10 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     window.addEventListener('pointerup', onPointerUp);
 
     const clock = new THREE.Clock();
-    /** Damped lerp per drawer (~300–400 ms settle, cubic ease-out feel). */
-    const stepDrawerAnimation = (dt: number) => {
+    /** Damped lerp per drawer / hinge (~300–400 ms settle, ease-out feel). */
+    const stepMechanismAnimation = (dt: number) => {
       const k = 1 - Math.exp(-Math.min(dt, 0.05) / 0.085);
-      drawerStateRef.current.forEach((state) => {
+      const step = (state: { value: number; target: number }) => {
         const diff = state.target - state.value;
         if (Math.abs(diff) < 1e-4) {
           state.value = state.target;
@@ -1156,14 +1210,22 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         }
         state.value += diff * k;
         if (Math.abs(state.target - state.value) < 5e-4) state.value = state.target;
-      });
+      };
+      drawerStateRef.current.forEach(step);
+      hingeGroupsRef.current.forEach((group) => step(group));
     };
 
     let animId: number;
     const animate = () => {
       animId = requestAnimationFrame(animate);
       const dt = clock.getDelta();
-      stepDrawerAnimation(dt);
+      stepMechanismAnimation(dt);
+      // Continuous turntable rotation (~6 RPM by default).
+      spinTimeRef.current += dt;
+      const spinSeconds = spinTimeRef.current;
+      spinGroupsRef.current.forEach(({ pivot, rpm }) => {
+        pivot.rotation.y = (rpm / 60) * Math.PI * 2 * spinSeconds;
+      });
       applyTransformsRef.current();
       controls.update();
       renderer.render(scene, camera);
@@ -1245,6 +1307,13 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       disposeObject(group);
     });
     meshesMapRef.current.clear();
+    // Drop the previous model's rotational hinge pivots.
+    hingeGroupsRef.current.forEach((group) => group.pivot.removeFromParent());
+    hingeGroupsRef.current.clear();
+    // Drop the previous model's continuous spinner pivots.
+    spinGroupsRef.current.forEach((group) => group.pivot.removeFromParent());
+    spinGroupsRef.current.clear();
+    spinTimeRef.current = 0;
 
     if (rawGroupRef.current) {
       scene.remove(rawGroupRef.current);
@@ -1378,6 +1447,79 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
           ? new THREE.Vector3(metaDir[0], metaDir[1], metaDir[2]).multiplyScalar(metaDistance)
           : undefined;
 
+      // Meta-driven rotational hinge (lid / doors): every part sharing the
+      // hingeGroupId becomes a child of ONE pivot group.
+      const metaHingeId = part.meta?.hingeGroupId;
+      const metaPivot = part.meta?.hingePivotWorld;
+      const metaAxis = part.meta?.hingeAxis;
+      if (metaHingeId && metaPivot && metaAxis) {
+        let hingeGroup = hingeGroupsRef.current.get(metaHingeId);
+        if (!hingeGroup) {
+          const pivot = new THREE.Group();
+          pivot.name = `${metaHingeId}-pivot`;
+          pivot.position.set(metaPivot[0], metaPivot[1], metaPivot[2]);
+          assemblyRoot.add(pivot);
+          const show = THREE.MathUtils.clamp(showcaseRef.current, 0, 1);
+          const seedTarget =
+            metaHingeId === 'top-lid'
+              ? THREE.MathUtils.clamp(show / 0.35, 0, 1)
+              : THREE.MathUtils.clamp((show - 0.2) / 0.45, 0, 1);
+          hingeGroup = {
+            pivot,
+            axis: new THREE.Vector3(metaAxis[0], metaAxis[1], metaAxis[2]).normalize(),
+            maxAngle: THREE.MathUtils.degToRad(part.meta?.maxOpenAngleDeg ?? 90),
+            direction: (part.meta?.hingeDirection ?? 1) as 1 | -1,
+            value: seedTarget,
+            target: seedTarget,
+          };
+          hingeGroupsRef.current.set(metaHingeId, hingeGroup);
+        }
+        mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+        mesh.position.set(
+          position[0] - metaPivot[0],
+          position[1] - metaPivot[1],
+          position[2] - metaPivot[2]
+        );
+        hingeGroup.pivot.add(mesh);
+        meshesMapRef.current.set(part.id, {
+          group: mesh,
+          initialPos: new THREE.Vector3(...position),
+          normal,
+          hingeGroupId: metaHingeId,
+        });
+        return;
+      }
+
+      // Continuous turntable / spinner metadata: every part sharing the
+      // spinGroupId becomes a child of ONE vertical-axis pivot group. The
+      // pivot sits at the assembly's centred X/Z axis (0, 0) and is advanced
+      // every frame by the render loop at `spinRpm`.
+      const metaSpinId = part.meta?.spinGroupId;
+      if (metaSpinId) {
+        let spinGroup = spinGroupsRef.current.get(metaSpinId);
+        if (!spinGroup) {
+          const pivot = new THREE.Group();
+          pivot.name = `${metaSpinId}-pivot`;
+          pivot.position.set(0, 0, 0);
+          assemblyRoot.add(pivot);
+          spinGroup = {
+            pivot,
+            rpm: THREE.MathUtils.clamp(part.meta?.spinRpm ?? 6, 0.5, 30),
+          };
+          spinGroupsRef.current.set(metaSpinId, spinGroup);
+        }
+        mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+        mesh.position.copy(initialPos);
+        spinGroup.pivot.add(mesh);
+        meshesMapRef.current.set(part.id, {
+          group: mesh,
+          initialPos,
+          normal,
+          spinGroupId: metaSpinId,
+        });
+        return;
+      }
+
       if (hingeOrigin) {
         // The lid pivots around its hinge edge, not its centre.
         const pivot = new THREE.Group();
@@ -1456,7 +1598,10 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     // ── Per-drawer interactive state ────────────────────────────────────────
     // Drop stale drawers from a previous model and seed every drawer of this
     // model at the current global preview amount.
-    const seed = THREE.MathUtils.clamp(drawerPreview, 0, 1);
+    const showcaseSeed = THREE.MathUtils.clamp(showcaseRef.current, 0, 1);
+    const drawerSeed =
+      showcaseSeed > 0 ? THREE.MathUtils.clamp((showcaseSeed - 0.5) / 0.5, 0, 1) : 0;
+    const seed = Math.max(THREE.MathUtils.clamp(drawerPreview, 0, 1), drawerSeed);
     for (const id of [...drawerStateRef.current.keys()]) {
       if (!drawerIds.has(id)) drawerStateRef.current.delete(id);
     }
@@ -1601,7 +1746,9 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       gridRef.current.position.y = -0.05 - explodeDist;
     }
     meshesMapRef.current.forEach(
-      ({ group, initialPos, normal, lidPivot, openAngle, hingeAxis, shellRadius, slide, drawerId, drawerTravel }) => {
+      ({ group, initialPos, normal, lidPivot, openAngle, hingeAxis, shellRadius, slide, drawerId, drawerTravel, hingeGroupId }) => {
+        // Meta hinge parts are positioned by their shared pivot group below.
+        if (hingeGroupId) return;
         if (shellRadius !== undefined) {
           // Wrapped hinge shell: expand radially outward about the centred origin.
           const s = 1 + explodeDist / Math.max(40, shellRadius);
@@ -1627,6 +1774,12 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         }
       }
     );
+    // Rotational hinged mechanisms (lids / doors) animate around their exact
+    // world pivot axis.
+    hingeGroupsRef.current.forEach((group) => {
+      const angle = group.direction * group.value * group.maxAngle;
+      group.pivot.quaternion.setFromAxisAngle(group.axis, angle);
+    });
   }, [boxDimensions.width, boxDimensions.depth, boxDimensions.height]);
   applyTransformsRef.current = applyTransforms;
 
@@ -1645,6 +1798,21 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       state.target = value;
     });
   }, [drawerPreview]);
+
+  // Master presentation choreography: 0–35 % lid, 20–65 % doors,
+  // 50–100 % drawers (the exact showcase pose of the gift box).
+  useEffect(() => {
+    const t = THREE.MathUtils.clamp(showcaseOpening, 0, 1);
+    drawerStateRef.current.forEach((state) => {
+      state.target = THREE.MathUtils.clamp((t - 0.5) / 0.5, 0, 1);
+    });
+    hingeGroupsRef.current.forEach((group, id) => {
+      group.target =
+        id === 'top-lid'
+          ? THREE.MathUtils.clamp(t / 0.35, 0, 1)
+          : THREE.MathUtils.clamp((t - 0.2) / 0.45, 0, 1);
+    });
+  }, [showcaseOpening]);
 
   // Frame the native assembly whenever its dimensions change.
   useEffect(() => {
@@ -1865,8 +2033,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         >
           <MousePointerClick size={13} className="text-orange-400" />
           {hoveredDrawer
-            ? 'اضغط لفتح / إغلاق هذا الدرج'
-            : 'اضغط على أي جزء من الدرج لفتحه / إغلاقه'}
+            ? 'اضغط لفتح / إغلاق هذا الجزء'
+            : 'اضغط على الغطاء أو الأبواب أو الأدراج لفتحها / إغلاقها'}
         </div>
       )}
 

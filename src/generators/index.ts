@@ -33,6 +33,14 @@ import {
   servingTrayGenerator,
   type ServingTrayOptions
 } from '../engine-2d/generators/serving-tray';
+import {
+  giftBoxGenerator,
+  type GiftBoxOptions
+} from '../engine-2d/generators/gift-box';
+import {
+  ramadanCrescentGenerator,
+  type RamadanCrescentOptions
+} from '../engine-2d/generators/ramadan-crescent';
 
 export type GeneratorType =
   | 'box'
@@ -50,7 +58,9 @@ export type GeneratorType =
   | 'quad-lantern'
   | 'collage-frame'
   | 'serving-tray'
-  | 'desk-organizer';
+  | 'desk-organizer'
+  | 'gift-box'
+  | 'ramadan-crescent';
 
 export interface GeneratorParams {
   width: number;
@@ -106,6 +116,13 @@ export interface GeneratorParams {
    * `thickness` is passed through separately.
    */
   servingTray?: Omit<ServingTrayOptions, 'thickness'>;
+  /** GiftBox only: the luxury box's complete parametric specification. */
+  giftBox?: Omit<GiftBoxOptions, 'thickness'>;
+  /**
+   * RamadanCrescent only: the crescent / rotating lantern studio spec.
+   * Width / depth / base height default from the global params when omitted.
+   */
+  ramadanCrescent?: Omit<RamadanCrescentOptions, 'thickness'>;
 }
 
 export type GeneratorFn = (params: GeneratorParams) => Part2D[];
@@ -202,6 +219,31 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
       thickness: params.thickness,
       ...(params.joinery ? { joinery: params.joinery } : {}),
     }),
+  'gift-box': (params) =>
+    giftBoxGenerator(
+      {
+        ...(params.giftBox ?? {}),
+        thickness: params.thickness,
+        ...(params.drawerClearanceMm !== undefined &&
+        params.giftBox?.drawerSideClearance === undefined
+          ? { drawerSideClearance: params.drawerClearanceMm }
+          : {}),
+      },
+      params.joinery ?? undefined
+    ),
+  'ramadan-crescent': (params) =>
+    ramadanCrescentGenerator({
+      width: params.width,
+      depth: params.depth,
+      baseHeight: params.height,
+      ...(params.ramadanCrescent ?? {}),
+      thickness: params.thickness,
+      ...(params.drawerClearanceMm !== undefined &&
+      params.ramadanCrescent?.drawerSideClearance === undefined
+        ? { drawerSideClearance: params.drawerClearanceMm }
+        : {}),
+      ...(params.joinery ? { joinery: params.joinery } : {}),
+    }),
   'serving-tray': (params) =>
     servingTrayGenerator({
       width: params.width,
@@ -244,5 +286,13 @@ export const generatorLabels: Record<GeneratorType, { en: string; ar: string }> 
   'serving-tray': {
     en: '🍽️ Serving & Hospitality Tray',
     ar: 'مولد صينية التقديم والضيافة'
+  },
+  'gift-box': {
+    en: '🎁 Luxury Gift & Happiness Box',
+    ar: 'مولد بوكس السعادة والهدايا'
+  },
+  'ramadan-crescent': {
+    en: '🌙 Ramadan Crescent & Rotating Lantern',
+    ar: 'مولد هلال رمضان والفانوس الدوّار'
   },
 };

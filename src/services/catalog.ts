@@ -177,6 +177,26 @@ const NATIVE_META: Record<GeneratorType, {
       'صينية', 'تقديم', 'ضيافة', 'مناديل', 'درج', 'غطاء', 'أكريليك',
     ],
   },
+  'gift-box': {
+    category: 'drawers',
+    descEn: 'Luxury gift & happiness box: hinged lid, French/single doors, 5-piece sliding drawers and gold acrylic overlay plaques',
+    descAr: 'بوكس السعادة والهدايا: غطاء مفصلي وأبواب فرنسية أو مفردة وأدراج منزلقة خمسية ولوحات أكريليك ذهبية',
+    keywords: [
+      'gift', 'happiness', 'luxury', 'box', 'drawer', 'door', 'hinge', 'lid',
+      'gold', 'acrylic', 'plaque', 'heart', 'photo', 'هدية', 'سعادة', 'بوكس',
+      'درج', 'باب', 'غطاء', 'ذهبي', 'أكريليك', 'قلب', 'صور',
+    ],
+  },
+  'ramadan-crescent': {
+    category: 'frames',
+    descEn: 'Ramadan crescent & rotating hexagonal lantern: hollow crescent, 6 RPM turntable, 3-tier lantern, stadium base with 1–2 drawers and a multi-SVG decoration studio',
+    descAr: 'هلال رمضان والفانوس السداسي الدوّار: هلال مجوّف وقاعدة دوران ٦ لفات/دقيقة وفانوس ثلاثي الطوابق وقاعدة مدرّجة بدرج أو درجين واستوديو زخارف متعدد الـ SVG',
+    keywords: [
+      'ramadan', 'crescent', 'hilal', 'lantern', 'fanous', 'rotating', 'turntable', 'drawer',
+      'svg', 'decor', 'acrylic', 'engrave', 'رمضان', 'هلال', 'فانوس', 'دوّار', 'دوار',
+      'قاعدة', 'درج', 'زخرفة', 'نقش', 'أكريليك', 'مخصص',
+    ],
+  },
 };
 
 /** Build catalog entries for all native TypeScript generators. */
