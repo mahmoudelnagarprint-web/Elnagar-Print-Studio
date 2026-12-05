@@ -659,9 +659,9 @@ export default function App() {
     if (!engineActive && generatorType === 'ramadan-crescent') {
       if (generatedParts.length === 0) {
         return {
-          width: ramadanCrescent.width + 40,
-          depth: ramadanCrescent.depth + 40,
-          height: ramadanCrescent.baseHeight + (ramadanCrescent.lanternHeight ?? 260) + 40,
+          width: (ramadanCrescent.baseLength ?? 285) + 40,
+          depth: (ramadanCrescent.baseDepth ?? 108) + 40,
+          height: (ramadanCrescent.totalHeight ?? 450) + 40,
         };
       }
       const b = computeAssemblyBounds(generatedParts, thickness);

@@ -160,6 +160,35 @@ export interface PartMeta {
   spinGroupId?: string;
   /** Rotation speed in revolutions per minute (default 6). */
   spinRpm?: number;
+  /** World-space point the spin pivot passes through (default assembly 0,0,0). */
+  spinAxisWorld?: [number, number, number];
+  /** Unit rotation axis in world coordinates (default +Y [0,1,0]). */
+  spinAxisDir?: [number, number, number];
+  /**
+   * Optional 3D bend-path metadata for living-hinge flex wraps. The 2D / DXF /
+   * SVG cut layout always keeps the part as a FLAT laser strip with a real
+   * living-hinge slit lattice; the 3D preview renders the strip as a smooth
+   * curved ribbon following `pathPoints` instead of a flat plank.
+   */
+  curvedBand3D?: {
+    /** Ordered 2D bend path (in the band's bend plane). */
+    pathPoints: [number, number][];
+    /** Band width, i.e. the distance between the two long parallel edges. */
+    height: number;
+    plane: 'xy_extrude_z' | 'xz_extrude_y';
+    /** For `xy_extrude_z`: world Z centre of the extruded ribbon. */
+    zCenter?: number;
+    /** For `xz_extrude_y`: world Y of the ribbon's bottom face. */
+    yBottom?: number;
+    /** Arc-length intervals in [unit steps of path points] with flex slits. */
+    flexRanges?: [number, number][];
+    /** Living-hinge slit pitch in mm (for the stripe rendering). */
+    slitPitch?: number;
+    /** Optional wood tone tag: 'walnut' renders dark in the 3D preview. */
+    woodTone?: 'walnut' | 'oak' | null;
+  };
+  /** Optional surface tone hint for the 3D preview (e.g. 'walnut'). */
+  surfaceTone?: string;
   /** Free-form producer tag (e.g. 'serving-tray', 'cajonera'). */
   source?: string;
   /**

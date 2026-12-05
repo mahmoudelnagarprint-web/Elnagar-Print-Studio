@@ -18,6 +18,21 @@ import { partLocalToWorld, rectPolygon } from '../engine-2d/joinery-engine';
 import { countSvgParts, formatMm, getSvgSizeMm } from '../engine-2d/raw-svg';
 import { computeGrounding, gridPlan, type GroundingPlacement } from './grounding';
 
+/**
+ * One PREVIEW-ONLY move added on top of a part's seated assembly pose.
+ * Assembly space (mm, radians). Consumed by `Viewer3DProps.partMoves` so a panel
+ * can animate movable mechanisms (calendar rings, captive sliders) without
+ * touching the `parts` array: no mesh rebuild, no export/DXF/nesting change and
+ * no grounding change.
+ */
+export interface PartPreviewMove {
+  /** Extra translation in assembly/world millimetres (z-up in assembly space, same as assemblyTransform.position). */
+  translate?: [number, number, number];
+  /** Optional rotation about an assembly-space axis through the part's own bounds centre. */
+  axis?: [number, number, number];
+  angle?: number;
+}
+
 export interface Viewer3DProps {
   parts: Part2D[];
   materialThickness: number;
@@ -34,6 +49,12 @@ export interface Viewer3DProps {
   drawerPreview?: number;
   selectedPartId?: string | null;
   onSelectPart?: (id: string | null) => void;
+  /**
+   * Fired when the user CLICKS (never on an orbit drag) a native part in the
+   * scene, with that part's `Part2D.id`. Purely informational — the viewer does
+   * not move or select anything by itself.
+   */
+  onPartClick?: (partId: string) => void;
   showLid?: boolean;
   /** Exact unmodified SVG from the Python engine (flat sheet preview). */
   rawSvg?: string | null;
@@ -74,7 +95,23 @@ export interface Viewer3DProps {
     diameter: number;
     length: number;
   } | null;
+  /**
+   * PREVIEW-ONLY per-part pose deltas keyed by `Part2D.id` (calendar rings /
+   * captive sliders). Damped toward the target every frame. Never affects the
+   * `parts` array, export, DXF, nesting or grounding.
+   */
+  partMoves?: Record<string, PartPreviewMove> | null;
 }
+
+/* ── Preview pose channel (module-scope per-frame temporaries) ───────────── */
+
+/**
+ * Reusable temporaries for the PREVIEW-ONLY pose channel so the hot
+ * `applyTransforms` loop never allocates (one Vector3/Quaternion reused for
+ * every part).
+ */
+const PREVIEW_AXIS_TMP = new THREE.Vector3();
+const PREVIEW_QUAT_TMP = new THREE.Quaternion();
 
 /* ── Joinery inspector constants / helpers ──────────────────────────────── */
 
@@ -321,6 +358,55 @@ function mergeGeometries(geometries: THREE.BufferGeometry[]): THREE.BufferGeomet
  * Build one panel: normalise winding, extrude along +Z by `thickness`, then
  * translate so the local origin is the panel's exact bounding-box centre.
  */
+/**
+ * Render a living-hinge flex wrap as a smooth 3D ribbon that follows its real
+ * bend path, instead of a flat plank. The flat strip (with its kerf slit
+ * lattice) stays the manufacturing truth in the 2D cut layout; this is preview
+ * geometry only, built from `meta.curvedBand3D`.
+ */
+function buildCurvedRibbon(part: Part2D, thickness: number, selected: boolean): THREE.Group | null {
+  const spec = part.meta?.curvedBand3D;
+  if (!spec || spec.pathPoints.length < 2) return null;
+  const h = Math.max(spec.height, 0.1);
+  const isAcrylic = part.material === 'acrylic';
+  const isWalnut = part.meta?.surfaceTone === 'walnut' || spec.woodTone === 'walnut';
+  const color = selected ? 0xf97316 : isWalnut ? 0x4a2f1b : isAcrylic ? 0x9fd8e8 : 0xd2a679;
+  const mat = new THREE.MeshStandardMaterial({
+    color,
+    roughness: isAcrylic ? 0.16 : 0.68,
+    metalness: isAcrylic ? 0.02 : 0.04,
+    transparent: isAcrylic,
+    opacity: isAcrylic ? 0.62 : 1,
+    side: THREE.DoubleSide,
+  });
+  const group = new THREE.Group();
+  group.name = part.id;
+  group.userData.partId = part.id;
+  const pts = spec.pathPoints;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1];
+    const [x1, z1] = pts[i];
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-4) continue;
+    let mesh: THREE.Mesh;
+    if (spec.plane === 'xz_extrude_y') {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(len + 0.03, h, thickness), mat);
+      mesh.position.set((x0 + x1) / 2, (spec.yBottom ?? 0) + h / 2, (z0 + z1) / 2);
+      mesh.rotation.y = -Math.atan2(dz, dx);
+    } else {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(len + 0.03, thickness, h), mat);
+      mesh.position.set((x0 + x1) / 2, (z0 + z1) / 2, spec.zCenter ?? 0);
+      mesh.rotation.z = Math.atan2(dz, dx);
+    }
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
 export function part2DToMesh(
   part: Part2D,
   thickness: number,
@@ -376,23 +462,30 @@ export function part2DToMesh(
   const isCollageBack = part.id === 'cf-back';
   const isCollageOverlay = part.id === 'cf-overlay';
   const isAcrylic = part.material === 'acrylic';
-  const defaultColor = isAcrylic
-    ? 0x9fd8e8
-    : isCollageBack
-      ? 0x2e2218
-      : isCollageOverlay
-        ? 0xe0a95a
-        : isDivider
-          ? 0xb58957
-          : isLetter
-            ? 0xe29d52
-            : 0xd2a679;
+  const isWalnut = part.meta?.surfaceTone === 'walnut' || part.meta?.curvedBand3D?.woodTone === 'walnut';
+  const isGoldOverlay = /-decor-acrylic-\d+$/.test(part.id);
+  const defaultColor = isGoldOverlay
+    ? 0xd4af37
+    : isWalnut
+      ? 0x4a2f1b
+      : isAcrylic
+        ? 0x9fd8e8
+        : isCollageBack
+          ? 0x2e2218
+          : isCollageOverlay
+            ? 0xe0a95a
+            : isDivider
+              ? 0xb58957
+              : isLetter
+                ? 0xe29d52
+                : 0xd2a679;
+  const isMetal = isGoldOverlay;
   const material = new THREE.MeshStandardMaterial({
     color: selected ? 0xf97316 : defaultColor,
-    roughness: isAcrylic ? 0.16 : 0.68,
-    metalness: isAcrylic ? 0.02 : 0.04,
-    transparent: isAcrylic,
-    opacity: isAcrylic ? 0.62 : 1,
+    roughness: isMetal ? 0.24 : isAcrylic ? 0.16 : 0.68,
+    metalness: isMetal ? 0.82 : isAcrylic ? 0.02 : 0.04,
+    transparent: isAcrylic && !isMetal,
+    opacity: isAcrylic && !isMetal ? 0.62 : 1,
     side: THREE.DoubleSide
   });
 
@@ -963,6 +1056,12 @@ interface PlacedPart {
   hingeGroupId?: string;
   /** Continuous turntable / spinner group id (rotates about +Y). */
   spinGroupId?: string;
+  /**
+   * Seated local orientation of a PLAIN part (assembly space). Restored every
+   * frame before the preview rotation is premultiplied, so the pose pass is
+   * idempotent. Absent for pivot/spin groups — those own their orientation.
+   */
+  baseQuat?: THREE.Quaternion;
 }
 
 export const Viewer3D: React.FC<Viewer3DProps> = ({
@@ -974,6 +1073,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   drawerPreview = 0,
   selectedPartId = null,
   onSelectPart,
+  onPartClick,
   showLid = true,
   rawSvg = null,
   showJoinery = false,
@@ -981,7 +1081,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   onToggleJoinery,
   interactiveDrawers = true,
   showcaseOpening = 0,
-  paperRoll = null
+  paperRoll = null,
+  partMoves = null
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -1006,6 +1107,22 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   const modelCenterRef = useRef(new THREE.Vector3(0, 0, 0));
   /** Live slider values read by the render loop (never stale). */
   const viewStateRef = useRef({ separation, lidOpening, drawerPreview });
+  /**
+   * PREVIEW-ONLY pose targets keyed by part id (calendar rings / captive
+   * sliders). Synced from props and read every frame — never part of `parts`.
+   */
+  const partMovesRef = useRef<Record<string, PartPreviewMove> | null>(partMoves);
+  /**
+   * Smoothed per-part offsets (assembly mm), ONE Vector3 per moved part. The
+   * authoritative pass lerps these toward the requested translation each frame
+   * and snaps back to zero when a move is withdrawn.
+   */
+  const partMoveOffsetsRef = useRef<Map<string, THREE.Vector3>>(new Map());
+  /** Frame delta time (s) captured by the rAF loop for the pose damper. */
+  const frameDtRef = useRef(1 / 60);
+  /** Latest `onPartClick` handler (the scene effect binds its listeners once). */
+  const onPartClickRef = useRef<typeof onPartClick>(onPartClick);
+  onPartClickRef.current = onPartClick;
   /** Per-drawer animated open amount 0..1 (independent of the global slider). */
   const drawerStateRef = useRef<Map<string, { value: number; target: number }>>(new Map());
   /** Rotational hinge groups: pivot group + animation state. */
@@ -1024,7 +1141,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   >(new Map());
   /** Continuous spinner groups (turntable / rotating lantern). */
   const spinGroupsRef = useRef<
-    Map<string, { pivot: THREE.Group; rpm: number }>
+    Map<string, { pivot: THREE.Group; rpm: number; axis: THREE.Vector3 }>
   >(new Map());
   /** Accumulated animation time for continuous spinners. */
   const spinTimeRef = useRef(0);
@@ -1127,22 +1244,43 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     const canvas = renderer.domElement;
     const raycaster = raycasterRef.current;
 
-    const pickDrawer = (clientX: number, clientY: number): string | null => {
+    /** Raycast the native assembly at a client position (shared picking core). */
+    const castAt = (clientX: number, clientY: number): THREE.Intersection[] => {
       const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return null;
+      if (rect.width <= 0 || rect.height <= 0) return [];
       const ndc = new THREE.Vector2(
         ((clientX - rect.left) / rect.width) * 2 - 1,
         -((clientY - rect.top) / rect.height) * 2 + 1
       );
       raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObjects(assemblyRoot.children, true);
-      for (const hit of hits) {
+      return raycaster.intersectObjects(assemblyRoot.children, true);
+    };
+
+    const pickDrawer = (clientX: number, clientY: number): string | null => {
+      for (const hit of castAt(clientX, clientY)) {
         let obj: THREE.Object3D | null = hit.object;
         while (obj) {
           const hingeId = obj.userData?.hingeGroupId;
           if (typeof hingeId === 'string' && hingeId.length > 0) return `hinge:${hingeId}`;
           const drawerId = obj.userData?.drawerId;
           if (typeof drawerId === 'string' && drawerId.length > 0) return `drawer:${drawerId}`;
+          obj = obj.parent;
+        }
+      }
+      return null;
+    };
+
+    /**
+     * Resolve the `Part2D.id` under the pointer. Every native part mesh (and
+     * curved-ribbon group) is tagged with `userData.partId` at build time, so
+     * this works for plain parts, hinge/spin group children and shells alike.
+     */
+    const pickPart = (clientX: number, clientY: number): string | null => {
+      for (const hit of castAt(clientX, clientY)) {
+        let obj: THREE.Object3D | null = hit.object;
+        while (obj) {
+          const partId = obj.userData?.partId;
+          if (typeof partId === 'string' && partId.length > 0) return partId;
           obj = obj.parent;
         }
       }
@@ -1187,21 +1325,33 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     const onPointerUp = (event: PointerEvent) => {
       const start = pointerRef.current;
       pointerRef.current = null;
-      if (!interactiveDrawers || !start) return;
-      // CLICK vs ORBIT-DRAG GUARD: a drag of ≥ 5 px never toggles a drawer.
+      if (!start) return;
+      // CLICK vs ORBIT-DRAG GUARD: a drag of ≥ 5 px never toggles a drawer and
+      // never fires a part click.
       if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 5) return;
-      const id = pickDrawer(event.clientX, event.clientY);
-      if (!id) return;
-      if (id.startsWith('drawer:')) {
-        const drawerId = id.slice(7);
-        const state = drawerStateRef.current.get(drawerId) ?? { value: 0, target: 0 };
-        state.target = state.target > 0.5 ? 0 : 1;
-        drawerStateRef.current.set(drawerId, state);
-      } else {
-        const group = hingeGroupsRef.current.get(id.slice(6));
-        if (group) group.target = group.target > 0.5 ? 0 : 1;
+      // Mechanism clicks (drawers / hinged lids & doors) keep priority.
+      if (interactiveDrawers) {
+        const id = pickDrawer(event.clientX, event.clientY);
+        if (id) {
+          if (id.startsWith('drawer:')) {
+            const drawerId = id.slice(7);
+            const state = drawerStateRef.current.get(drawerId) ?? { value: 0, target: 0 };
+            state.target = state.target > 0.5 ? 0 : 1;
+            drawerStateRef.current.set(drawerId, state);
+          } else {
+            const group = hingeGroupsRef.current.get(id.slice(6));
+            if (group) group.target = group.target > 0.5 ? 0 : 1;
+          }
+          applyHover(id);
+          return;
+        }
       }
-      applyHover(id);
+      // Plain part click → panel-level handler (preview pose authoring).
+      const handler = onPartClickRef.current;
+      if (handler) {
+        const partId = pickPart(event.clientX, event.clientY);
+        if (partId) handler(partId);
+      }
     };
     const onPointerLeave = () => applyHover(null);
 
@@ -1231,12 +1381,15 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     const animate = () => {
       animId = requestAnimationFrame(animate);
       const dt = clock.getDelta();
+      // The authoritative transform pass reads this for the preview pose damper.
+      frameDtRef.current = dt;
       stepMechanismAnimation(dt);
       // Continuous turntable rotation (~6 RPM by default).
       spinTimeRef.current += dt;
       const spinSeconds = spinTimeRef.current;
-      spinGroupsRef.current.forEach(({ pivot, rpm }) => {
-        pivot.rotation.y = (rpm / 60) * Math.PI * 2 * spinSeconds;
+      spinGroupsRef.current.forEach((group) => {
+        const angle = (group.rpm / 60) * Math.PI * 2 * spinSeconds;
+        group.pivot.quaternion.setFromAxisAngle(group.axis, angle);
       });
       applyTransformsRef.current();
       controls.update();
@@ -1319,6 +1472,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       disposeObject(group);
     });
     meshesMapRef.current.clear();
+    // Drop the previous model's smoothed preview pose offsets too.
+    partMoveOffsetsRef.current.clear();
     // Drop the previous model's rotational hinge pivots.
     hingeGroupsRef.current.forEach((group) => group.pivot.removeFromParent());
     hingeGroupsRef.current.clear();
@@ -1411,8 +1566,11 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         }
       }
 
-      const mesh = part2DToMesh(part, t, isSelected);
-      if (!mesh) return;
+      // Living-hinge flex wraps render as smooth 3D ribbons that follow their
+      // real bend path; everything else renders from its flat cut geometry.
+      const builtMesh = buildCurvedRibbon(part, t, isSelected) ?? part2DToMesh(part, t, isSelected);
+      if (!builtMesh) return;
+      const mesh: THREE.Object3D = builtMesh;
 
       const exact = faceTransform(part.id, W, D, H, t);
       const position: [number, number, number] =
@@ -1508,20 +1666,27 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       // every frame by the render loop at `spinRpm`.
       const metaSpinId = part.meta?.spinGroupId;
       if (metaSpinId) {
+        const axisArr = part.meta?.spinAxisDir ?? [0, 1, 0];
+        const pivotArr = part.meta?.spinAxisWorld ?? [0, 0, 0];
         let spinGroup = spinGroupsRef.current.get(metaSpinId);
         if (!spinGroup) {
           const pivot = new THREE.Group();
           pivot.name = `${metaSpinId}-pivot`;
-          pivot.position.set(0, 0, 0);
+          pivot.position.set(pivotArr[0], pivotArr[1], pivotArr[2]);
           assemblyRoot.add(pivot);
           spinGroup = {
             pivot,
             rpm: THREE.MathUtils.clamp(part.meta?.spinRpm ?? 6, 0.5, 30),
+            axis: new THREE.Vector3(axisArr[0], axisArr[1], axisArr[2]).normalize(),
           };
           spinGroupsRef.current.set(metaSpinId, spinGroup);
         }
         mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
-        mesh.position.copy(initialPos);
+        mesh.position.set(
+          initialPos.x - pivotArr[0],
+          initialPos.y - pivotArr[1],
+          initialPos.z - pivotArr[2]
+        );
         spinGroup.pivot.add(mesh);
         meshesMapRef.current.set(part.id, {
           group: mesh,
@@ -1563,7 +1728,11 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
           normal,
           slide,
           drawerId,
-          drawerTravel
+          drawerTravel,
+          // Seated orientation (restored each frame by the preview pose pass).
+          // Native geometries are bounds-centred, so rotating this group about
+          // its own origin is a rotation about the part's own bounds centre.
+          baseQuat: mesh.quaternion.clone()
         });
       }
     });
@@ -1821,35 +1990,97 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     if (gridRef.current) {
       gridRef.current.position.y = -0.05 - explodeDist;
     }
-    meshesMapRef.current.forEach(
-      ({ group, initialPos, normal, lidPivot, openAngle, hingeAxis, shellRadius, slide, drawerId, drawerTravel, hingeGroupId }) => {
-        // Meta hinge parts are positioned by their shared pivot group below.
-        if (hingeGroupId) return;
-        if (shellRadius !== undefined) {
-          // Wrapped hinge shell: expand radially outward about the centred origin.
-          const s = 1 + explodeDist / Math.max(40, shellRadius);
-          group.position.copy(initialPos);
-          group.scale.set(s, 1, s);
-          return;
+    // Preview pose damper: same ease-out feel as the drawers/hinges, a touch
+    // softer (0.10 s) so ring/slider moves read as deliberate, not snappy.
+    const dt = Math.min(Math.max(frameDtRef.current, 0), 0.05);
+    const moveK = 1 - Math.exp(-dt / 0.1);
+    const moves = partMovesRef.current;
+    meshesMapRef.current.forEach((placed, partId) => {
+      const {
+        group,
+        initialPos,
+        normal,
+        lidPivot,
+        openAngle,
+        hingeAxis,
+        shellRadius,
+        slide,
+        drawerId,
+        drawerTravel,
+        hingeGroupId,
+        baseQuat
+      } = placed;
+      // Meta hinge parts are positioned by their shared pivot group below.
+      if (hingeGroupId) return;
+      if (shellRadius !== undefined) {
+        // Wrapped hinge shell: expand radially outward about the centred origin.
+        const s = 1 + explodeDist / Math.max(40, shellRadius);
+        group.position.copy(initialPos);
+        group.scale.set(s, 1, s);
+        return;
+      }
+      group.position.copy(initialPos).addScaledVector(normal, explodeDist);
+      if (drawerId && drawerTravel) {
+        // Per-drawer click state (also seeded by the global preview slider).
+        const amount = drawerStateRef.current.get(drawerId)?.value ?? 0;
+        group.position.addScaledVector(drawerTravel, THREE.MathUtils.clamp(amount, 0, 1));
+      } else if (slide) {
+        // Legacy kinematics without metadata: follow the preview/lid channel.
+        const travel = THREE.MathUtils.clamp(lid, 0, 1);
+        group.position.addScaledVector(slide, travel);
+      }
+
+      // ── PREVIEW-ONLY per-part pose channel (calendar rings / sliders) ─────
+      // IDEMPOTENT BY CONSTRUCTION: the seated pose above is rebuilt from
+      // `initialPos` (and `baseQuat` below) on EVERY frame, so this pass only
+      // ADDS a smoothed delta on top — it never accumulates onto last frame.
+      // Explosion and drawer travel therefore still compose exactly.
+      const move = moves?.[partId];
+      const targetX = move?.translate?.[0] ?? 0;
+      const targetY = move?.translate?.[1] ?? 0;
+      const targetZ = move?.translate?.[2] ?? 0;
+      const hasTarget = targetX !== 0 || targetY !== 0 || targetZ !== 0;
+      let offset = partMoveOffsetsRef.current.get(partId);
+      if (offset || hasTarget) {
+        if (!offset) {
+          offset = new THREE.Vector3();
+          partMoveOffsetsRef.current.set(partId, offset);
         }
-        group.position.copy(initialPos).addScaledVector(normal, explodeDist);
-        if (drawerId && drawerTravel) {
-          // Per-drawer click state (also seeded by the global preview slider).
-          const amount = drawerStateRef.current.get(drawerId)?.value ?? 0;
-          group.position.addScaledVector(drawerTravel, THREE.MathUtils.clamp(amount, 0, 1));
-        } else if (slide) {
-          // Legacy kinematics without metadata: follow the preview/lid channel.
-          const travel = THREE.MathUtils.clamp(lid, 0, 1);
-          group.position.addScaledVector(slide, travel);
+        // Damped lerp toward the requested translation (zero when withdrawn).
+        offset.x += (targetX - offset.x) * moveK;
+        offset.y += (targetY - offset.y) * moveK;
+        offset.z += (targetZ - offset.z) * moveK;
+        if (!hasTarget && offset.lengthSq() < 1e-8) {
+          // Settled back onto the seated pose: snap exactly, stop tracking.
+          offset.set(0, 0, 0);
+          partMoveOffsetsRef.current.delete(partId);
         }
-        if (lidPivot) {
-          const angle = -THREE.MathUtils.clamp(lid, 0, 1) * (openAngle ?? Math.PI / 2);
-          if (hingeAxis === 'y') lidPivot.rotation.y = angle;
-          else if (hingeAxis === 'z') lidPivot.rotation.z = angle;
-          else lidPivot.rotation.x = angle;
+        group.position.add(offset);
+      }
+      // Optional preview rotation about the part's own bounds centre. Only plain
+      // parts carry `baseQuat`, so hinge pivots, hinge groups and spin groups
+      // (which own their orientation) are skipped automatically — their own
+      // mechanism above restores/animate them.
+      if (baseQuat) {
+        group.quaternion.copy(baseQuat);
+        const angle = move?.angle ?? 0;
+        const axis = move?.axis;
+        if (axis && angle !== 0) {
+          PREVIEW_AXIS_TMP.set(axis[0], axis[1], axis[2]);
+          if (PREVIEW_AXIS_TMP.lengthSq() > 1e-12) {
+            PREVIEW_AXIS_TMP.normalize();
+            PREVIEW_QUAT_TMP.setFromAxisAngle(PREVIEW_AXIS_TMP, angle);
+            group.quaternion.premultiply(PREVIEW_QUAT_TMP);
+          }
         }
       }
-    );
+      if (lidPivot) {
+        const angle = -THREE.MathUtils.clamp(lid, 0, 1) * (openAngle ?? Math.PI / 2);
+        if (hingeAxis === 'y') lidPivot.rotation.y = angle;
+        else if (hingeAxis === 'z') lidPivot.rotation.z = angle;
+        else lidPivot.rotation.x = angle;
+      }
+    });
     // Rotational hinged mechanisms (lids / doors) animate around their exact
     // world pivot axis.
     hingeGroupsRef.current.forEach((group) => {
@@ -1862,9 +2093,10 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   // Keep the render-loop state refs in sync with React props.
   useEffect(() => {
     viewStateRef.current = { separation, lidOpening, drawerPreview };
+    partMovesRef.current = partMoves;
     applyTransformsRef.current();
     syncJointGuides(separation);
-  }, [separation, lidOpening, drawerPreview, parts, rawSvg, syncJointGuides]);
+  }, [separation, lidOpening, drawerPreview, partMoves, parts, rawSvg, syncJointGuides]);
 
   // Moving the "معاينة فتح الأدراج" slider overrides ALL drawers smoothly;
   // clicking an individual drawer afterwards toggles just that drawer.
@@ -2000,7 +2232,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
       {/* Floating HUD status */}
-      <div className="absolute top-4 left-4 bg-[#161b22]/90 backdrop-blur-md px-3 py-1.5 rounded-lg border border-[#30363d] text-xs font-mono text-slate-300 flex items-center gap-3 shadow-lg">
+      <div className="absolute top-4 left-4 right-24 bg-[#161b22]/90 backdrop-blur-md px-3 py-1.5 rounded-lg border border-[#30363d] text-xs font-mono text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1 shadow-lg overflow-hidden">
         {rawSvg && rawSheetSize ? (
           <>
             <span className="flex items-center gap-1.5 text-sky-300 font-bold">

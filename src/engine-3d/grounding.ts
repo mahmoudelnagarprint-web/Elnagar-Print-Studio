@@ -189,10 +189,54 @@ function shellWorldBox(shell: NonNullable<Part2D['assemblyTransform']>['shell'])
   return box;
 }
 
+/* ── Living-hinge curved band envelope (mirrors buildCurvedRibbon) ───────── */
+
+function bandWorldBox(part: Part2D): WorldBox {
+  const box = emptyBox();
+  const spec = part.meta?.curvedBand3D;
+  if (!spec) return box;
+  const raw = spec.pathPoints.filter(
+    (p) => Number.isFinite(p[0]) && Number.isFinite(p[1])
+  );
+  if (raw.length < 2) return box;
+  const thickness = Math.max(
+    part.materialThickness ?? part.extrudeDepth ?? 2.6,
+    0.1
+  );
+  const halfT = thickness / 2;
+  const h = Math.max(spec.height, 0.1);
+  for (let i = 0; i < raw.length; i++) {
+    const prev = raw[Math.max(0, i - 1)];
+    const next = raw[Math.min(raw.length - 1, i + 1)];
+    let tx = next[0] - prev[0];
+    let ty = next[1] - prev[1];
+    const len = Math.hypot(tx, ty) || 1;
+    tx /= len;
+    ty /= len;
+    const nx = ty;
+    const ny = -tx;
+    for (const sign of [1, -1]) {
+      const a = raw[i][0] + nx * halfT * sign;
+      const b = raw[i][1] + ny * halfT * sign;
+      if (spec.plane === 'xz_extrude_y') {
+        const yB = spec.yBottom ?? 0;
+        expandBox(box, a, yB, b);
+        expandBox(box, a, yB + h, b);
+      } else {
+        const zC = spec.zCenter ?? 0;
+        expandBox(box, a, b, zC - h / 2);
+        expandBox(box, a, b, zC + h / 2);
+      }
+    }
+  }
+  return box;
+}
+
 /* ── One part → exact world AABB ──────────────────────────────────────────── */
 
 export function partWorldBox(part: Part2D, fallbackThickness = 2.6): WorldBox {
   const transform = part.assemblyTransform;
+  if (part.meta?.curvedBand3D) return bandWorldBox(part);
   if (transform?.shell) return shellWorldBox(transform.shell);
 
   const b = part.bounds;

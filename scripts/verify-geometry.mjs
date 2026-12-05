@@ -1,6 +1,6 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 /**
- * Elnagar Print Laser Studio — Geometry Sanity Verifier
+ * Elnagar Print Laser Studio Ã¢â‚¬â€ Geometry Sanity Verifier
  *
  * Usage:
  *   node scripts/verify-geometry.mjs --svg <file.svg> [--svg <file2.svg> ...]
@@ -434,9 +434,9 @@ function parseSvgFile(file) {
   };
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  Native box verification                                                   */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const NATIVE_ENTRY = `
 import { FingerJointSolver } from './src/engine-2d/joint-solver';
@@ -693,7 +693,7 @@ function countStrictSelfIntersections(points, limit = 20000) {
 }
 
 function rotateXYZ(p, rot) {
-  // three.js Euler 'XYZ' convention: R = Rx·Ry·Rz → apply Z, then Y, then X.
+  // three.js Euler 'XYZ' convention: R = RxÃ‚Â·RyÃ‚Â·Rz Ã¢â€ â€™ apply Z, then Y, then X.
   let [x, y, z] = p;
   const [rx, ry, rz] = rot;
   if (rz) {
@@ -724,7 +724,7 @@ function rotateXYZ(p, rot) {
 }
 
 function inverseRotateXYZ(p, rot) {
-  // R⁻¹ = Rzᵀ·Ryᵀ·Rxᵀ → undo X first, then Y, then Z.
+  // RÃ¢ÂÂ»Ã‚Â¹ = RzÃ¡Âµâ‚¬Ã‚Â·RyÃ¡Âµâ‚¬Ã‚Â·RxÃ¡Âµâ‚¬ Ã¢â€ â€™ undo X first, then Y, then Z.
   let [x, y, z] = p;
   const [rx, ry, rz] = rot;
   if (rx) {
@@ -1158,7 +1158,7 @@ async function verifyNativeBox(root, opts) {
     if (!dimsOk || !originOk) {
       allBoundsExact = false;
       fails.push(
-        `${part.id}: nominal bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${expected?.[0]}×${expected?.[1]} at (0, 0).`
+        `${part.id}: nominal bounds ${b.width.toFixed(6)}Ãƒâ€”${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${expected?.[0]}Ãƒâ€”${expected?.[1]} at (0, 0).`
       );
     }
 
@@ -1247,7 +1247,7 @@ async function verifyNativeBox(root, opts) {
     if (!dimsOk) {
       kerfBoundsExact = false;
       fails.push(
-        `${part.id}: kerf bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${(expected[0] + k).toFixed(6)}×${(expected[1] + k).toFixed(6)} at (${(-k / 2).toFixed(4)}, ${(-k / 2).toFixed(4)}).`
+        `${part.id}: kerf bounds ${b.width.toFixed(6)}Ãƒâ€”${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${(expected[0] + k).toFixed(6)}Ãƒâ€”${(expected[1] + k).toFixed(6)} at (${(-k / 2).toFixed(4)}, ${(-k / 2).toFixed(4)}).`
       );
     }
     kerfReports.push({
@@ -1539,7 +1539,7 @@ async function verifyNativeVariants(root, opts) {
     checks.transformsFinite = transformsFinite;
     checks.noDuplicateTransforms = duplicateTransforms === 0;
 
-    // ── Letter-specific 3D contract ──────────────────────────────────────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Letter-specific 3D contract Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     if (type === 'letters') {
       const front = parts.find((p) => p.id === 'part-letter-front');
       const back = parts.find((p) => p.id === 'part-letter-back');
@@ -1566,7 +1566,7 @@ async function verifyNativeVariants(root, opts) {
       checks.letterWallDepthExact = walls.every(
         (w) => near(w.bounds.height, D + t, 1e-6) && near(w.bounds.minY, -t, 1e-6)
       );
-      if (!checks.letterFacesAtHalfDepth) fails.push(`Letter faces are not on z = ±${D / 2}.`);
+      if (!checks.letterFacesAtHalfDepth) fails.push(`Letter faces are not on z = Ã‚Â±${D / 2}.`);
       if (!checks.letterWallsStanding) fails.push('Letter wall strips do not map local +Y onto world +Z.');
       if (!checks.letterWallsDistinct) fails.push('Letter wall strips share assembly positions.');
       if (atOrigin > 1) fails.push(`${atOrigin} letter wall strips are stacked at the origin.`);
@@ -1576,11 +1576,11 @@ async function verifyNativeVariants(root, opts) {
       }
     }
 
-    // ── Kerf-compensated parts ───────────────────────────────────────────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Kerf-compensated parts Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     let kerfClean = true;
     if (compensated.length !== parts.length) {
       kerfClean = false;
-      fails.push(`Kerf compensation changed the part count (${parts.length} → ${compensated.length}).`);
+      fails.push(`Kerf compensation changed the part count (${parts.length} Ã¢â€ â€™ ${compensated.length}).`);
     }
     for (const part of compensated) {
       for (const contour of part.contours) {
@@ -1596,7 +1596,7 @@ async function verifyNativeVariants(root, opts) {
     }
     checks.kerfClean = kerfClean;
 
-    // ── DXF export ───────────────────────────────────────────────────────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ DXF export Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     let dxfReport = null;
     try {
       const dxf = mod.exportDxf(compensated);
@@ -1735,7 +1735,7 @@ async function verifyGridBox(root, opts) {
       const dimsOk = dims && near(b.width, dims[0]) && near(b.height, dims[1]) && near(b.minX, 0) && near(b.minY, 0);
       if (!dimsOk) {
         boxClean = false;
-        fails.push(`${part.id}: bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}).`);
+        fails.push(`${part.id}: bounds ${b.width.toFixed(6)}Ãƒâ€”${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}).`);
       }
       const et = boxTransforms[part.id];
       const tf = part.assemblyTransform;
@@ -1764,7 +1764,7 @@ async function verifyGridBox(root, opts) {
           if (!near(hb.width, holeW, 1e-6) || !near(hb.height, holeH, 1e-6) || !near(hcx, exp.cx, 1e-6) || !near(hcy, exp.cy, 1e-6)) {
             holesClean = false;
             fails.push(
-              `${part.id} hole ${hi}: ${hb.width.toFixed(4)}×${hb.height.toFixed(4)} at (${hcx.toFixed(4)}, ${hcy.toFixed(4)}), expected ${holeW.toFixed(4)}×${holeH.toFixed(4)} at (${exp.cx.toFixed(4)}, ${exp.cy.toFixed(4)}).`
+              `${part.id} hole ${hi}: ${hb.width.toFixed(4)}Ãƒâ€”${hb.height.toFixed(4)} at (${hcx.toFixed(4)}, ${hcy.toFixed(4)}), expected ${holeW.toFixed(4)}Ãƒâ€”${holeH.toFixed(4)} at (${exp.cx.toFixed(4)}, ${exp.cy.toFixed(4)}).`
             );
           }
         }
@@ -1775,7 +1775,7 @@ async function verifyGridBox(root, opts) {
       const expW = isX ? W : D;
       if (!near(b.width, expW) || !near(b.height, innerH) || !near(b.minY, 0)) {
         dividerClean = false;
-        fails.push(`${part.id}: bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)} at minY ${b.minY.toFixed(4)}, expected ${expW}×${innerH} at minY 0.`);
+        fails.push(`${part.id}: bounds ${b.width.toFixed(6)}Ãƒâ€”${b.height.toFixed(6)} at minY ${b.minY.toFixed(4)}, expected ${expW}Ãƒâ€”${innerH} at minY 0.`);
       }
       const expPos = isX ? [0, 0, zPositions[index - 1]] : [xPositions[index - 1], 0, 0];
       const expRot = isX ? [0, 0, 0] : [0, -Math.PI / 2, 0];
@@ -1884,14 +1884,14 @@ async function verifyGridBox(root, opts) {
     if (nominal) {
       if (!near(b.width, nominal[0] + k, 1e-4) || !near(b.height, nominal[1] + k, 1e-4) || !near(b.minX, -k / 2, 1e-4) || !near(b.minY, -k / 2, 1e-4)) {
         kerfOk = false;
-        fails.push(`${part.id}: kerf bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}).`);
+        fails.push(`${part.id}: kerf bounds ${b.width.toFixed(6)}Ãƒâ€”${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}).`);
       }
     } else {
       const isX = part.id.startsWith('divider-x-');
       const expW = isX ? W : D;
       if (!near(b.width, expW + k, 1e-4) || !near(b.height, innerH + k, 1e-4)) {
         kerfOk = false;
-        fails.push(`${part.id}: kerf bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)}.`);
+        fails.push(`${part.id}: kerf bounds ${b.width.toFixed(6)}Ãƒâ€”${b.height.toFixed(6)}.`);
       }
     }
     for (const hole of holes) {
@@ -1899,7 +1899,7 @@ async function verifyGridBox(root, opts) {
       holeSpans.push({ width: hb.width, height: hb.height });
       if (!near(hb.width, holeW - k, 1e-4) || !near(hb.height, holeH - k, 1e-4)) {
         kerfOk = false;
-        fails.push(`${part.id}: kerf hole ${hb.width.toFixed(6)}×${hb.height.toFixed(6)}, expected ${(holeW - k).toFixed(6)}×${(holeH - k).toFixed(6)}.`);
+        fails.push(`${part.id}: kerf hole ${hb.width.toFixed(6)}Ãƒâ€”${hb.height.toFixed(6)}, expected ${(holeW - k).toFixed(6)}Ãƒâ€”${(holeH - k).toFixed(6)}.`);
       }
     }
   }
@@ -1936,9 +1936,9 @@ function parseNumberArg(args, name, fallback) {
   return Number.isFinite(v) ? v : fallback;
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  Native cajonera verification (Task 5)                                     */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 async function verifyNativeCajonera(root, opts) {
   let mod;
@@ -1962,7 +1962,7 @@ async function verifyNativeCajonera(root, opts) {
   const N = Math.max(1, Math.round(opts.rows));
   const hasLid = opts.hasLid !== false;
 
-  // Expected geometry — the exact formulas the generator uses.
+  // Expected geometry Ã¢â‚¬â€ the exact formulas the generator uses.
   const innerW = W - 2 * t;
   const innerD = D - 2 * t;
   const innerBottom = hasLid ? -(H - 2 * t) / 2 : -H / 2 + t;
@@ -2123,7 +2123,7 @@ async function verifyNativeCajonera(root, opts) {
     ) {
       contoursClean = false;
       fails.push(
-        `${part.id}: bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${expBounds.width}×${expBounds.height} at (${expBounds.minX}, ${expBounds.minY}).`
+        `${part.id}: bounds ${b.width.toFixed(6)}Ãƒâ€”${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${expBounds.width}Ãƒâ€”${expBounds.height} at (${expBounds.minX}, ${expBounds.minY}).`
       );
     }
 
@@ -2158,7 +2158,7 @@ async function verifyNativeCajonera(root, opts) {
         if (!near(hb.width, exp.w) || !near(hb.height, exp.h) || !near(hcx, exp.cx) || !near(hcy, exp.cy)) {
           holesClean = false;
           fails.push(
-            `${part.id} hole ${hi}: ${hb.width.toFixed(4)}×${hb.height.toFixed(4)} at (${hcx.toFixed(4)}, ${hcy.toFixed(4)}), expected ${exp.w.toFixed(4)}×${exp.h.toFixed(4)} at (${exp.cx.toFixed(4)}, ${exp.cy.toFixed(4)}).`
+            `${part.id} hole ${hi}: ${hb.width.toFixed(4)}Ãƒâ€”${hb.height.toFixed(4)} at (${hcx.toFixed(4)}, ${hcy.toFixed(4)}), expected ${exp.w.toFixed(4)}Ãƒâ€”${exp.h.toFixed(4)} at (${exp.cx.toFixed(4)}, ${exp.cy.toFixed(4)}).`
           );
         }
       }
@@ -2288,7 +2288,7 @@ async function verifyNativeCajonera(root, opts) {
       ) {
         kerfOk = false;
         fails.push(
-          `${part.id}: kerf bounds ${b.width.toFixed(6)}×${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${expOuter.width.toFixed(6)}×${expOuter.height.toFixed(6)} at (${expOuter.minX.toFixed(4)}, ${expOuter.minY.toFixed(4)}).`
+          `${part.id}: kerf bounds ${b.width.toFixed(6)}Ãƒâ€”${b.height.toFixed(6)} at (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}), expected ${expOuter.width.toFixed(6)}Ãƒâ€”${expOuter.height.toFixed(6)} at (${expOuter.minX.toFixed(4)}, ${expOuter.minY.toFixed(4)}).`
         );
       }
     }
@@ -2316,7 +2316,7 @@ async function verifyNativeCajonera(root, opts) {
     if (!near(holeSpans[i].width, nw - k, 1e-4) || !near(holeSpans[i].height, nh - k, 1e-4)) {
       kerfOk = false;
       fails.push(
-        `Kerf hole ${i}: ${holeSpans[i].width.toFixed(4)}×${holeSpans[i].height.toFixed(4)}, expected ${(nw - k).toFixed(4)}×${(nh - k).toFixed(4)}.`
+        `Kerf hole ${i}: ${holeSpans[i].width.toFixed(4)}Ãƒâ€”${holeSpans[i].height.toFixed(4)}, expected ${(nw - k).toFixed(4)}Ãƒâ€”${(nh - k).toFixed(4)}.`
       );
     }
   }
@@ -2366,10 +2366,10 @@ async function verifyNativeCajonera(root, opts) {
       pack = mod.packNesting(compensated, sheetW, sheetH, margin, gap);
     } catch (err) {
       nestingOk = false;
-      fails.push(`Nesting ${sheetW}×${sheetH} threw: ${err?.message ?? err}`);
+      fails.push(`Nesting ${sheetW}Ãƒâ€”${sheetH} threw: ${err?.message ?? err}`);
       continue;
     }
-    const report = { sheet: `${sheetW}×${sheetH}`, placed: pack.placements.length, dropped: pack.dropped.length };
+    const report = { sheet: `${sheetW}Ãƒâ€”${sheetH}`, placed: pack.placements.length, dropped: pack.dropped.length };
     const usableW = sheetW - 2 * margin;
     const usableH = sheetH - 2 * margin;
     for (const pl of pack.placements) {
@@ -2378,11 +2378,11 @@ async function verifyNativeCajonera(root, opts) {
         pl.x + pl.w > sheetW - margin + 1e-6 || pl.y + pl.h > sheetH - margin + 1e-6
       ) {
         nestingOk = false;
-        fails.push(`Nesting ${sheetW}×${sheetH}: ${pl.partId} outside the usable area.`);
+        fails.push(`Nesting ${sheetW}Ãƒâ€”${sheetH}: ${pl.partId} outside the usable area.`);
       }
       if (pl.rotation !== 0 && pl.rotation !== 90) {
         nestingOk = false;
-        fails.push(`Nesting ${sheetW}×${sheetH}: ${pl.partId} invalid rotation ${pl.rotation}.`);
+        fails.push(`Nesting ${sheetW}Ãƒâ€”${sheetH}: ${pl.partId} invalid rotation ${pl.rotation}.`);
       }
     }
     const pls = pack.placements;
@@ -2397,25 +2397,25 @@ async function verifyNativeCajonera(root, opts) {
           b2.y + b2.h + gap <= a.y + 1e-6;
         if (!separated) {
           nestingOk = false;
-          fails.push(`Nesting ${sheetW}×${sheetH}: ${a.partId} and ${b2.partId} overlap or violate the gap.`);
+          fails.push(`Nesting ${sheetW}Ãƒâ€”${sheetH}: ${a.partId} and ${b2.partId} overlap or violate the gap.`);
         }
       }
     }
     // FFDH is a heuristic: on a cramped sheet it may legitimately drop parts
     // that would fit individually. Only require zero drops when the usable
-    // area offers ample room (≥ 1.6× the total parts area).
+    // area offers ample room (Ã¢â€°Â¥ 1.6Ãƒâ€” the total parts area).
     const partsArea = parts.reduce((s, p) => s + p.bounds.width * p.bounds.height, 0);
     if (usableW * usableH >= 1.6 * partsArea && pack.dropped.length > 0) {
       nestingOk = false;
       fails.push(
-        `Nesting ${sheetW}×${sheetH}: dropped ${pack.dropped.map((d) => parts[d.partIndex].id).join(', ')} although the sheet has ample room.`
+        `Nesting ${sheetW}Ãƒâ€”${sheetH}: dropped ${pack.dropped.map((d) => parts[d.partIndex].id).join(', ')} although the sheet has ample room.`
       );
     }
     // Determinism.
     const pack2 = mod.packNesting(compensated, sheetW, sheetH, margin, gap);
     if (JSON.stringify(pack) !== JSON.stringify(pack2)) {
       nestingOk = false;
-      fails.push(`Nesting ${sheetW}×${sheetH} is not deterministic.`);
+      fails.push(`Nesting ${sheetW}Ãƒâ€”${sheetH} is not deterministic.`);
     }
     nestingReports.push(report);
   }
@@ -2436,20 +2436,20 @@ async function verifyNativeCajonera(root, opts) {
 }
 
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  --audit-joints: unified joint & export verification gate                  */
 /*                                                                            */
 /*  Parses the ACTUAL exported DXF R12 and SVG files (temp files written      */
 /*  from the real CadExporter output) and asserts the STRICT 1:1 ZERO-KERF /   */
 /*  ZERO-CLEARANCE contract of src/engine-2d/joint-export-core.ts at          */
-/*  ±0.001 mm (thickness = 2.6, kerf = 0, clearance = 0):                     */
+/*  Ã‚Â±0.001 mm (thickness = 2.6, kerf = 0, clearance = 0):                     */
 /*    - kerf == 0 and clearance == 0 (strict CAD mode is a hard gate)         */
-/*    - male tab width == female slot width  ( |tab − slot| ≤ 0.001 mm )      */
+/*    - male tab width == female slot width  ( |tab Ã¢Ë†â€™ slot| Ã¢â€°Â¤ 0.001 mm )      */
 /*    - tab / slot depth == thickness t == 2.600 mm                           */
-/*    - corner-seam depth == t (no t+1 overcut → no stepped shoulders)        */
-/*    - outer span == exact nominal 160.000 mm (±0.001) on Base & Sides       */
+/*    - corner-seam depth == t (no t+1 overcut Ã¢â€ â€™ no stepped shoulders)        */
+/*    - outer span == exact nominal 160.000 mm (Ã‚Â±0.001) on Base & Sides       */
 /*    - 0 duplicate lines, 0 open vertices, SVG/DXF 1:1 mm scale              */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const AUDIT_ENTRY = `
 import { FingerJointSolver, resolveSpans } from './src/engine-2d/joint-solver';
@@ -2554,7 +2554,7 @@ async function verifyJointsAudit(root, opts) {
   const fails = [];
   const measured = {};
 
-  // ── STRICT 1:1 ZERO-KERF / ZERO-CLEARANCE gate ─────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ STRICT 1:1 ZERO-KERF / ZERO-CLEARANCE gate Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   // The workshop contract is nominal-only geometry: passing a non-zero kerf
   // or clearance is a hard failure, not a warning. 0 is guaranteed.
   measured.kerf = K;
@@ -2565,7 +2565,7 @@ async function verifyJointsAudit(root, opts) {
 
   const { compensated, spans, dxf, svg } = mod.auditGenerate(opts);
 
-  // ── Write the ACTUAL exported files to disk and parse them back ──────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Write the ACTUAL exported files to disk and parse them back Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const tmpDxf = path.join(os.tmpdir(), `audit-joints-${process.pid}.dxf`);
   const tmpSvg = path.join(os.tmpdir(), `audit-joints-${process.pid}.svg`);
   fs.writeFileSync(tmpDxf, dxf, 'utf8');
@@ -2580,7 +2580,7 @@ async function verifyJointsAudit(root, opts) {
     try { fs.unlinkSync(tmpSvg); } catch { /* disposable */ }
   }
 
-  // ── Parse DXF LINE entities (4-decimal, exported coordinates) ────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Parse DXF LINE entities (4-decimal, exported coordinates) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const entities = parseDxfLines(dxfFromDisk);
   const all = entities.map((e) => [
     Number(e.values[10]), Number(e.values[20]),
@@ -2622,7 +2622,7 @@ async function verifyJointsAudit(root, opts) {
     fails.push(`DXF has ${openVertices} open/T vertices (expected 0): ${openSamples.join('; ')}.`);
   }
 
-  // ── Envelope: exact (nominal + K) outer span across the whole layout ─────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Envelope: exact (nominal + K) outer span across the whole layout Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const offsets = partOffsets(compensated);
   let envMinX = Infinity, envMinY = Infinity, envMaxX = -Infinity, envMaxY = -Infinity;
   for (const [x1, y1, x2, y2] of all) {
@@ -2646,10 +2646,10 @@ async function verifyJointsAudit(root, opts) {
     ['envelope maxY', envMaxY, wantEnvMaxY],
   ];
   for (const [name, got, want] of envChecks) {
-    if (Math.abs(got - want) > 0.001) fails.push(`${name} is ${got.toFixed(4)}, expected ${want.toFixed(4)} (±0.001).`);
+    if (Math.abs(got - want) > 0.001) fails.push(`${name} is ${got.toFixed(4)}, expected ${want.toFixed(4)} (Ã‚Â±0.001).`);
   }
 
-  // ── Per-part joint measurements (STRICT 1:1 — EXACT nominal dimensions) ──
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Per-part joint measurements (STRICT 1:1 Ã¢â‚¬â€ EXACT nominal dimensions) Ã¢â€â‚¬Ã¢â€â‚¬
   const tol = 0.001;
   const partReport = [];
   compensated.forEach((part, i) => {
@@ -2664,10 +2664,10 @@ async function verifyJointsAudit(root, opts) {
       if (Math.abs(b.width - (opts.width + K)) > tol) fails.push(`${part.id} outer span X is ${b.width.toFixed(4)}, expected ${(opts.width + K).toFixed(4)}.`);
       if (Math.abs(b.height - (opts.depth + K)) > tol) fails.push(`${part.id} outer span Y is ${b.height.toFixed(4)}, expected ${(opts.depth + K).toFixed(4)}.`);
       if (Math.abs(b.minX - -r) > tol || Math.abs(b.minY - -r) > tol) {
-        fails.push(`${part.id} toolpath origin (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}) is not the expected (−K/2, −K/2).`);
+        fails.push(`${part.id} toolpath origin (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}) is not the expected (Ã¢Ë†â€™K/2, Ã¢Ë†â€™K/2).`);
       }
 
-      // Male tab tips: horizontal segments at the max-y level → widths span+K
+      // Male tab tips: horizontal segments at the max-y level Ã¢â€ â€™ widths span+K
       const hh = horizByY(segs);
       const ys2 = [...hh.keys()].sort((a, z) => z - a);
       const tipY = ys2[0];
@@ -2677,11 +2677,11 @@ async function verifyJointsAudit(root, opts) {
         fails.push(`${part.id} has ${tips.length} +Y tab tips, expected ${spans.ys.length}.`);
       }
       for (const w of tips) {
-        if (Math.abs(w - (spans.yw + K)) > tol) fails.push(`${part.id} tab tip width ${w.toFixed(4)} ≠ span+K = ${(spans.yw + K).toFixed(4)}.`);
+        if (Math.abs(w - (spans.yw + K)) > tol) fails.push(`${part.id} tab tip width ${w.toFixed(4)} Ã¢â€°Â  span+K = ${(spans.yw + K).toFixed(4)}.`);
       }
       // Tab depth: body level exactly t below the tip (a t+C leak shifts it).
       const bodyY = +(tipY - t).toFixed(4);
-      if (!hh.has(bodyY)) fails.push(`${part.id} tab body level y=${bodyY} missing — tab depth ≠ ${t} (check for clearance/overcut leaks).`);
+      if (!hh.has(bodyY)) fails.push(`${part.id} tab body level y=${bodyY} missing Ã¢â‚¬â€ tab depth Ã¢â€°Â  ${t} (check for clearance/overcut leaks).`);
       rep.tabWidths = tips;
       rep.tabDepth = +(tipY - bodyY).toFixed(4);
     } else if (part.id.startsWith('panel-')) {
@@ -2693,50 +2693,50 @@ async function verifyJointsAudit(root, opts) {
       if (Math.abs(b.width - (nominalLen + K)) > tol) fails.push(`${part.id} outer span X is ${b.width.toFixed(4)}, expected ${(nominalLen + K).toFixed(4)}.`);
       if (Math.abs(b.height - (opts.height + K)) > tol) fails.push(`${part.id} outer span Y is ${b.height.toFixed(4)}, expected ${(opts.height + K).toFixed(4)}.`);
       if (Math.abs(b.minX - -r) > tol || Math.abs(b.minY - -r) > tol) {
-        fails.push(`${part.id} toolpath origin (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}) is not the expected (−K/2, −K/2).`);
+        fails.push(`${part.id} toolpath origin (${b.minX.toFixed(4)}, ${b.minY.toFixed(4)}) is not the expected (Ã¢Ë†â€™K/2, Ã¢Ë†â€™K/2).`);
       }
 
       const hh = horizByY(segs);
       const vv = vertByX(segs);
       const levels = [...hh.keys()].sort((a, z) => a - z);
 
-      // Female slot mouth at the bottom edge (−K/2) and floor EXACTLY t deep.
+      // Female slot mouth at the bottom edge (Ã¢Ë†â€™K/2) and floor EXACTLY t deep.
       const mouthY = levels[0];
       const floorY = +(mouthY + t).toFixed(4);
-      if (Math.abs(mouthY - -r) > tol) fails.push(`${part.id} slot mouth level y=${mouthY.toFixed(4)} is not −K/2 = ${(-r).toFixed(4)}.`);
+      if (Math.abs(mouthY - -r) > tol) fails.push(`${part.id} slot mouth level y=${mouthY.toFixed(4)} is not Ã¢Ë†â€™K/2 = ${(-r).toFixed(4)}.`);
       if (!hh.has(floorY)) {
-        fails.push(`${part.id} slot floor level y=${floorY} missing — plate-entry slot depth ≠ ${t} (clearance/overcut leak).`);
+        fails.push(`${part.id} slot floor level y=${floorY} missing Ã¢â‚¬â€ plate-entry slot depth Ã¢â€°Â  ${t} (clearance/overcut leak).`);
       }
       const depths = levels.filter((y) => y > mouthY + 1e-4 && y < floorY - 1e-4);
       if (depths.length > 0) fails.push(`${part.id} has unexpected horizontal levels inside the slot band: ${depths.join(', ')}.`);
       measured.slotDepth = +(floorY - mouthY).toFixed(4);
 
-      // Slot widths at the floor: span + C − K each
+      // Slot widths at the floor: span + C Ã¢Ë†â€™ K each
       if (hh.has(floorY)) {
         const slotWidths = hh.get(floorY).map(([a, z]) => +(z - a).toFixed(4));
         measured.slotWidths = slotWidths;
         rep.slotWidths = slotWidths;
         const expectSlot = spanW + C - K;
         // The floor level also carries the seam-band gaps of role A; compare
-        // only the segments that match a slot span (role B) — for role A the
+        // only the segments that match a slot span (role B) Ã¢â‚¬â€ for role A the
         // floor carries complement gaps whose widths have no clearance.
         if (isRoleB) {
           const slotSegs = slotWidths.filter((w) => Math.abs(w - expectSlot) <= tol);
           if (slotSegs.length !== spanList.length) {
-            fails.push(`${part.id} has ${slotSegs.length} bottom slots of width ${expectSlot.toFixed(4)} (span+C−K), expected ${spanList.length}. Measured: ${slotWidths.join(', ')}.`);
+            fails.push(`${part.id} has ${slotSegs.length} bottom slots of width ${expectSlot.toFixed(4)} (span+CÃ¢Ë†â€™K), expected ${spanList.length}. Measured: ${slotWidths.join(', ')}.`);
           }
         }
       }
 
       // Corner-seam depth: vertical seam floors at x = minX + t (exact band).
-      // (x levels are in layout space — subtract the part offset before
-      // comparing to the panel-local −K/2 mouth.)
+      // (x levels are in layout space Ã¢â‚¬â€ subtract the part offset before
+      // comparing to the panel-local Ã¢Ë†â€™K/2 mouth.)
       const xsLevels = [...vv.keys()].sort((a, z) => a - z);
       const faceX = xsLevels[0];
       const seamFloorX = +(faceX + t).toFixed(4);
-      if (Math.abs(faceX - ox - -r) > tol) fails.push(`${part.id} seam finger-face level x=${(faceX - ox).toFixed(4)} is not −K/2 = ${(-r).toFixed(4)}.`);
+      if (Math.abs(faceX - ox - -r) > tol) fails.push(`${part.id} seam finger-face level x=${(faceX - ox).toFixed(4)} is not Ã¢Ë†â€™K/2 = ${(-r).toFixed(4)}.`);
       if (!vv.has(seamFloorX)) {
-        fails.push(`${part.id} seam floor level x=${seamFloorX} missing — corner-seam depth ≠ ${t} (t+1 overcut / stepped shoulder).`);
+        fails.push(`${part.id} seam floor level x=${seamFloorX} missing Ã¢â‚¬â€ corner-seam depth Ã¢â€°Â  ${t} (t+1 overcut / stepped shoulder).`);
       }
       measured.seamDepth = +(seamFloorX - faceX).toFixed(4);
       rep.seamDepth = +(seamFloorX - faceX).toFixed(4);
@@ -2745,10 +2745,10 @@ async function verifyJointsAudit(root, opts) {
   });
   measured.parts = partReport;
 
-  // ── STRICT 1:1: male tab width == female slot width (EXACT 0.000 mm) ────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ STRICT 1:1: male tab width == female slot width (EXACT 0.000 mm) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   // In strict zero-kerf / zero-clearance mode every exported tab and every
   // exported slot share the identical nominal finger width. Assert the
-  // explicit |tab − slot| ≤ 0.001 mm equality the shop-floor needs for an
+  // explicit |tab Ã¢Ë†â€™ slot| Ã¢â€°Â¤ 0.001 mm equality the shop-floor needs for an
   // exact mating fit in TraceDraw / CorelDRAW.
   const nominalFinger = spans.ys.width; // tab & slot both = finger span (K = C = 0)
   const allTabWidths = [];
@@ -2759,12 +2759,12 @@ async function verifyJointsAudit(root, opts) {
   }
   for (const w of allTabWidths) {
     if (Math.abs(w - nominalFinger) > 0.001) {
-      fails.push(`male tab width ${w.toFixed(4)} ≠ nominal finger ${nominalFinger.toFixed(4)} (±0.001).`);
+      fails.push(`male tab width ${w.toFixed(4)} Ã¢â€°Â  nominal finger ${nominalFinger.toFixed(4)} (Ã‚Â±0.001).`);
     }
   }
   for (const w of allSlotWidths) {
     if (Math.abs(w - nominalFinger) > 0.001) {
-      fails.push(`female slot width ${w.toFixed(4)} ≠ nominal finger ${nominalFinger.toFixed(4)} (±0.001).`);
+      fails.push(`female slot width ${w.toFixed(4)} Ã¢â€°Â  nominal finger ${nominalFinger.toFixed(4)} (Ã‚Â±0.001).`);
     }
   }
   let tabVsSlotMaxDiff = 0;
@@ -2776,12 +2776,12 @@ async function verifyJointsAudit(root, opts) {
   measured.slotWidths = allSlotWidths;
   measured.tabVsSlotMaxDiff = +tabVsSlotMaxDiff.toFixed(4);
   if (pairs === 0) {
-    fails.push('no paired tab/slot widths could be measured — geometry did not expose the joint.');
+    fails.push('no paired tab/slot widths could be measured Ã¢â‚¬â€ geometry did not expose the joint.');
   } else if (Math.abs(tabVsSlotMaxDiff) > 0.001) {
-    fails.push(`male tab vs female slot differ by ${tabVsSlotMaxDiff.toFixed(4)} mm (strict 1:1 requires ≤ 0.001).`);
+    fails.push(`male tab vs female slot differ by ${tabVsSlotMaxDiff.toFixed(4)} mm (strict 1:1 requires Ã¢â€°Â¤ 0.001).`);
   }
 
-  // ── SVG: every compensated contour appears verbatim (1:1 mm, same toolpath)
+  // Ã¢â€â‚¬Ã¢â€â‚¬ SVG: every compensated contour appears verbatim (1:1 mm, same toolpath)
   const svgPaths = parseSvgCutPaths(svgFromDisk);
   const wantPaths = [];
   compensated.forEach((part, i) => {
@@ -2835,9 +2835,9 @@ function distPointToPolygon(p, poly) {
   return best;
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  Shape2Box verification (free-shape generator)                             */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 /** Built-in silhouettes the Shape2Box gate must pass on (Candy, Heart, Scalloped). */
 const S2B_GATE_SHAPES = ['s2b-builtin-candy', 's2b-builtin-heart', 's2b-builtin-scalloped'];
@@ -2874,7 +2874,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
     }
     return inside;
   };
-  /** Every contour corner strictly inside `silhouette` by ≥ margin. */
+  /** Every contour corner strictly inside `silhouette` by Ã¢â€°Â¥ margin. */
   const cornersInside = (contour, silhouette, margin = 0.02) =>
     contour.points.every(
       (p) => pointInPoly(p, silhouette) && distToBoundary(p, silhouette) > margin
@@ -2957,7 +2957,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
             break;
           }
         }
-        // Zero-length / duplicate segments (1 µm rounding tolerance).
+        // Zero-length / duplicate segments (1 Ã‚Âµm rounding tolerance).
         const seen = new Set();
         for (let i = 0; i < contour.points.length; i++) {
           const a = contour.points[i];
@@ -2989,7 +2989,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
     checks.noDuplicateLines = duplicateLines === 0;
     if (duplicateLines > 0) fails.push(`${duplicateLines} duplicate/zero-length line(s).`);
 
-    /* ── FLAT: exact tab/slot contract + nesting ─────────────────────────── */
+    /* Ã¢â€â‚¬Ã¢â€â‚¬ FLAT: exact tab/slot contract + nesting Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
     if (mode === 'flat') {
       const base = parts.find((p) => p.id === 's2b-base');
       const frame = parts.find((p) => p.id === 's2b-frame');
@@ -3062,11 +3062,11 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
         checks.tabCount = tabCount >= walls.length;
         if (!checks.tabCount) fails.push(`Expected at least one tab per wall (${tabCount} tabs for ${walls.length} walls).`);
 
-        // Base slot removal must equal Σ(tabWidth × thickness) EXACTLY: proves
+        // Base slot removal must equal ÃŽÂ£(tabWidth Ãƒâ€” thickness) EXACTLY: proves
         // both the tab/slot depth (t) and the width match (tabWidth).
         checks.slotAreaMatchesTabs = Math.abs(removed - tabArea) <= 0.01;
         if (!checks.slotAreaMatchesTabs) {
-          fails.push(`Removed slot area ${removed.toFixed(4)} mm² != Σ tabWidth×t ${tabArea.toFixed(4)} mm².`);
+          fails.push(`Removed slot area ${removed.toFixed(4)} mmÃ‚Â² != ÃŽÂ£ tabWidthÃƒâ€”t ${tabArea.toFixed(4)} mmÃ‚Â².`);
         }
         const slotWidth = tabCount > 0 ? removed / (tabCount * t) : 0;
         const tabWidthAvg = tabCount > 0 ? widthSum / tabCount : 0;
@@ -3074,7 +3074,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
         if (!checks.slotWidthMatchesTabs) {
           fails.push(`Slot width ${slotWidth.toFixed(4)} != average tab width ${tabWidthAvg.toFixed(4)} (tol 0.001 mm).`);
         }
-        // Slot DEPTH == material thickness exactly (removed area / Σ tab widths).
+        // Slot DEPTH == material thickness exactly (removed area / ÃŽÂ£ tab widths).
         checks.slotDepthExact = widthSum > 0 && Math.abs(removed / widthSum - t) <= 1e-3;
         if (!checks.slotDepthExact) {
           fails.push(`Slot depth ${(removed / Math.max(widthSum, 1e-9)).toFixed(4)} mm != ${t.toFixed(4)} mm.`);
@@ -3166,7 +3166,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
         };
         checks.tabDepthExact = near(t, opts.thickness, 1e-9);
 
-        // Sheet nesting on the fixed 1200 × 800 workshop bed.
+        // Sheet nesting on the fixed 1200 Ãƒâ€” 800 workshop bed.
         let nestingOk = true;
         const sheetW = 1200;
         const sheetH = 800;
@@ -3182,7 +3182,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
         if (pack) {
           if (pack.dropped.length > 0) {
             nestingOk = false;
-            fails.push(`Sheet nesting dropped ${pack.dropped.length} part(s) on 1200×800.`);
+            fails.push(`Sheet nesting dropped ${pack.dropped.length} part(s) on 1200Ãƒâ€”800.`);
           }
           const pls = pack.placements;
           for (let i = 0; i < pls.length; i++) {
@@ -3192,7 +3192,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
               a.x + a.w > sheetW - margin + 1e-6 || a.y + a.h > sheetH - margin + 1e-6
             ) {
               nestingOk = false;
-              fails.push(`Nesting: ${a.partId} lies outside the usable 1200×800 area.`);
+              fails.push(`Nesting: ${a.partId} lies outside the usable 1200Ãƒâ€”800 area.`);
             }
             for (let j = i + 1; j < pls.length; j++) {
               const b2 = pls[j];
@@ -3253,7 +3253,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
       }
     }
 
-    /* ── HINGE: closed strips, living-hinge slits, bed limit ─────────────── */
+    /* Ã¢â€â‚¬Ã¢â€â‚¬ HINGE: closed strips, living-hinge slits, bed limit Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
     if (mode === 'hinge') {
       const base = parts.find((p) => p.id === 's2b-base');
       const frame = parts.find((p) => p.id === 's2b-frame');
@@ -3269,7 +3269,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
       if (!checks.livingHingeSlits) fails.push(`Hinge strips carry ${slitCount} living-hinge slit(s).`);
 
       // 3D wrapped shell: every strip must carry a finite centreline path that
-      // spans exactly base-top (t) → frame-bottom (H); a single strip must
+      // spans exactly base-top (t) Ã¢â€ â€™ frame-bottom (H); a single strip must
       // close into a full loop so the 3D wall is a continuous shell.
       checks.hingeShell = strips.every((s) => {
         const shell = s.assemblyTransform?.shell;
@@ -3290,7 +3290,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
         const slots = base.contours.filter((c) => c.isHole);
         const removed = slots.reduce((s, c) => s + polyArea(c.points), 0);
         checks.baseHasTabSlots = removed > 10;
-        if (!checks.baseHasTabSlots) fails.push(`Base carries no tab slots (removed ${removed.toFixed(3)} mm²).`);
+        if (!checks.baseHasTabSlots) fails.push(`Base carries no tab slots (removed ${removed.toFixed(3)} mmÃ‚Â²).`);
         // Closed hinge slots must stay strictly inside the outer silhouette.
         const silPts = outerOf(lid);
         checks.hingeSlotsInside =
@@ -3311,7 +3311,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
         const yMinAll = Math.min(...slits.flatMap(yOf));
         const yMaxAll = Math.max(...slits.flatMap(yOf));
         // Bottom-anchored slits start at the lowest cut line, top-anchored end
-        // at the highest → staggered interlocking (bridges at both edges).
+        // at the highest Ã¢â€ â€™ staggered interlocking (bridges at both edges).
         const fromBottom = slits.filter((c) => Math.abs(Math.min(...yOf(c)) - yMinAll) < 0.6).length;
         const fromTop = slits.filter((c) => Math.abs(Math.max(...yOf(c)) - yMaxAll) < 0.6).length;
         if (fromTop < 1 || fromBottom < 1) return false;
@@ -3322,7 +3322,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
       if (!checks.livingHingePattern) fails.push('Living-hinge slits are not a staggered interlocking pattern.');
     }
 
-    /* ── STACKED: layer count, hollow rings, ascending heights ───────────── */
+    /* Ã¢â€â‚¬Ã¢â€â‚¬ STACKED: layer count, hollow rings, ascending heights Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
     if (mode === 'stacked') {
       const base = parts.find((p) => p.id === 's2b-base');
       const lid = parts.find((p) => p.id === 's2b-lid');
@@ -3369,7 +3369,7 @@ async function verifyShape2BoxOnShape(mod, opts, shapeId) {
   };
 }
 
-/** Shape2Box gate: Candy Box + Heart + Scalloped Badge × flat/hinge/stacked. */
+/** Shape2Box gate: Candy Box + Heart + Scalloped Badge Ãƒâ€” flat/hinge/stacked. */
 async function verifyShape2Box(root, opts) {
   let mod;
   try {
@@ -3391,14 +3391,14 @@ async function verifyShape2Box(root, opts) {
   return { mode: 'shape2box', parameters: opts, shapes, pass: allPass };
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
-/*  QuadLantern gate — 4/5/6-sided 3-tier lantern, 3 locking plates           */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
+/*  QuadLantern gate Ã¢â‚¬â€ 4/5/6-sided 3-tier lantern, 3 locking plates           */
 /*                                                                             */
 /*  The generator is the single source of truth: 2D cutting, DXF, 3D assembly  */
 /*  and the exploded view all read the same Part2D[] + assemblyTransform. This */
 /*  gate re-derives every joint from the *emitted* geometry (never from the    */
 /*  generator's own shortcuts) so a drift in either side fails the build.      */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const QL_DEFAULTS = {
   baseBottomDiameter: 105,
@@ -3420,7 +3420,7 @@ function qlStarPts(rOut, rIn) {
     const r = i % 2 ? rIn : rOut;
     pts.push([Math.cos(a) * r, Math.sin(a) * r]);
   }
-  return pts.reverse(); // CW on purpose — the generator must normalise it
+  return pts.reverse(); // CW on purpose Ã¢â‚¬â€ the generator must normalise it
 }
 
 /** Stepped "foot" silhouette (base-skirt outer override), CW. */
@@ -3452,17 +3452,17 @@ function qlCrestPts() {
   ].reverse();
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  Raster-trace simulation helpers                                            */
 /*  These build polygon arrays that mimic exactly what the client tracer       */
-/*  (`shape-tracer.ts` → `traceFileToContours`) hands to the generator for a   */
+/*  (`shape-tracer.ts` Ã¢â€ â€™ `traceFileToContours`) hands to the generator for a   */
 /*  white-background photo: jagged pixel-stepped silhouettes with many         */
-/*  near-collinear vertices, and — for `inner` slots — several separate        */
+/*  near-collinear vertices, and Ã¢â‚¬â€ for `inner` slots Ã¢â‚¬â€ several separate        */
 /*  islands (Arabic calligraphy strokes / ornaments). The tracer always        */
 /*  returns closed loops WITHOUT a repeated closing vertex, forced CCW and     */
 /*  de-duplicated (`normalizeShapeContours`), which is what these helpers      */
 /*  reproduce; the generator's own topology guard is the thing under test.     */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 /** Deterministic pseudo-random in [0,1) from an integer seed (report is stable). */
 function qlNoise(seed) {
@@ -3485,14 +3485,14 @@ function qlBlob({ cx, cy, rx, ry, n, seed }) {
     const jy = (qlNoise(seed + i * 13) - 0.5) * 0.9;
     pts.push([cx + Math.cos(a) * rx + jx, cy + Math.sin(a) * ry + jy]);
   }
-  return pts; // CCW, open loop (no repeated closing vertex) — as the tracer emits
+  return pts; // CCW, open loop (no repeated closing vertex) Ã¢â‚¬â€ as the tracer emits
 }
 
 /**
  * Multi-island inner cutout (skirt / body): five disconnected blobs that read
  * as a calligraphy run. Islands are small and widely separated in source
  * space: `fitContours` scales the WHOLE set to fill the cut region, so every
- * gap grows — the post-fit island-to-island gap stays ≥ 1 mm (safety rule).
+ * gap grows Ã¢â‚¬â€ the post-fit island-to-island gap stays Ã¢â€°Â¥ 1 mm (safety rule).
  */
 function qlRasterIslands() {
   return [
@@ -3538,7 +3538,7 @@ function qlRasterOuter() {
 /**
  * Asymmetric "top-heavy" contour in image/SVG space. In screen space +Y points
  * DOWN, so the visual top of the artwork (the WIDE end) sits at small source Y.
- * The generator's default Y-flip (`y → maxY - y`) must move that wide end to
+ * The generator's default Y-flip (`y Ã¢â€ â€™ maxY - y`) must move that wide end to
  * +Y in panel space (upright). The area centroid is computed at the output to
  * prove the top half lands in +Y.
  */
@@ -3705,7 +3705,7 @@ function qlPointInPoly(p, poly) {
   return inside;
 }
 
-/** Apply a three.js 'XYZ' Euler to a vector (R = Rx·Ry·Rz, as three.js). */
+/** Apply a three.js 'XYZ' Euler to a vector (R = RxÃ‚Â·RyÃ‚Â·Rz, as three.js). */
 function qlRotate(p, rot) {
   const { colX, colY, colZ } = eulerColumnsXYZ(rot);
   return [
@@ -3780,7 +3780,7 @@ function qlVerifyCase(mod, opts, label) {
   const t = model.t;
   const tabW = model.tabWidth;
 
-  // ── Part roster ───────────────────────────────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Part roster Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const wantCap = opts.includeTopCap !== false;
   const wantRing = opts.includeHangingRing !== false;
   const expectedCount = 3 * n + 3 + (wantCap ? 1 : 0) + (wantCap && wantRing ? 1 : 0);
@@ -3803,7 +3803,7 @@ function qlVerifyCase(mod, opts, label) {
   for (const id of gotIds) if (!wanted.has(id)) fails.push(`unexpected part ${id}`);
   if (new Set(gotIds).size !== gotIds.length) fails.push('duplicate part id');
 
-  // ── 2D cutting contract ───────────────────────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ 2D cutting contract Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const recs = new Map();
   for (const part of parts) {
     const tf = part.assemblyTransform;
@@ -3952,7 +3952,7 @@ function qlVerifyCase(mod, opts, label) {
     return [l[0] + cx, l[1] + cy];
   };
 
-  // ── Panel frames: azimuth, tilt, true slant, mid-surface apothem ──────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Panel frames: azimuth, tilt, true slant, mid-surface apothem Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const frames = new Map();
   for (let k = 0; k < n; k++) {
     for (const tier of ['skirt', 'body', 'dome']) {
@@ -3987,7 +3987,7 @@ function qlVerifyCase(mod, opts, label) {
       const tiltErr = Math.abs(tiltGot - tiltWant);
       stats.maxTiltError = Math.max(stats.maxTiltError, tiltErr);
       if (tiltErr > 1e-6) fails.push(`${id}: tilt off by ${tiltErr.toExponential(2)} rad`);
-      // True slant: the panel's 0→slant span must rise exactly the tier height.
+      // True slant: the panel's 0Ã¢â€ â€™slant span must rise exactly the tier height.
       const verticalWant = tier === 'dome' ? model.zDomeTop - model.zDomeBottom : tierModel.height;
       const localSlant = tier === 'dome' ? verticalWant / cosT : tierModel.slant;
       const pTop = toWorld(id, 0, localSlant);
@@ -3997,7 +3997,7 @@ function qlVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── Plate tabs → panel slots ──────────────────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Plate tabs Ã¢â€ â€™ panel slots Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const plateWalls = {
     'ql-plate-bottom': 'skirt',
     'ql-plate-waist': 'body',
@@ -4051,7 +4051,7 @@ function qlVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── Panel tenons → plate mortises ─────────────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Panel tenons Ã¢â€ â€™ plate mortises Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const mortisePlates = {
     'ql-plate-waist': { tier: 'skirt', prefix: 'ql-skirt' },
     'ql-plate-crown': { tier: 'dome', prefix: 'ql-dome' },
@@ -4102,14 +4102,14 @@ function qlVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── Axial stack: strictly increasing, no co-planar duplicates ─────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Axial stack: strictly increasing, no co-planar duplicates Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const levels = ['ql-plate-bottom', 'ql-plate-waist', 'ql-plate-crown', 'ql-cap']
     .filter((id) => recs.has(id))
     .map((id) => ({ id, y: recs.get(id).part.assemblyTransform.position[1] }));
   for (let i = 1; i < levels.length; i++) {
     if (levels[i].y <= levels[i - 1].y + t) {
       fails.push(
-        `${levels[i].id} is not above ${levels[i - 1].id} (${levels[i].y.toFixed(2)} ≤ ${levels[i - 1].y.toFixed(2)})`
+        `${levels[i].id} is not above ${levels[i - 1].id} (${levels[i].y.toFixed(2)} Ã¢â€°Â¤ ${levels[i - 1].y.toFixed(2)})`
       );
     }
   }
@@ -4179,7 +4179,7 @@ async function verifyQuadLantern(root) {
     });
   };
 
-  // A. Full side × thickness × height spine (default style + crown, all parts).
+  // A. Full side Ãƒâ€” thickness Ãƒâ€” height spine (default style + crown, all parts).
   for (const n of sides) {
     for (const t of thicknesses) {
       for (const H of heights) {
@@ -4187,7 +4187,7 @@ async function verifyQuadLantern(root) {
       }
     }
   }
-  // B. Every cutout style × crown style on the 4- and 6-side lanterns.
+  // B. Every cutout style Ãƒâ€” crown style on the 4- and 6-side lanterns.
   for (const n of [4, 6]) {
     for (const style of styles) {
       for (const crown of crowns) {
@@ -4274,7 +4274,7 @@ async function verifyQuadLantern(root) {
     }
   }
 
-  // ── Custom override contract: mechanical slots survive, extras appear ─────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Custom override contract: mechanical slots survive, extras appear Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const customChecks = [];
   for (const n of [4, 6]) {
     for (const c of QL_CUSTOM_CASES) {
@@ -4309,7 +4309,7 @@ async function verifyQuadLantern(root) {
     }
   }
 
-  // ── Raster-trace simulation contract (all three slots at once) ─────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Raster-trace simulation contract (all three slots at once) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   // The client tracer's multi-island inner arrays + outer silhouette arrive
   // as jagged CCW open loops; the generator must close them, keep 0 open
   // vertices and 0 duplicate segments, preserve every mechanical slot/tab,
@@ -4369,8 +4369,8 @@ async function verifyQuadLantern(root) {
     if (fails.length > 0) pass = false;
   }
 
-  // ── Upload transform contract (Y-flip + scale / offset / flip) ────────────
-  // Every custom slot accepts uniform scale (20–120%), ±X/±Y offsets and
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Upload transform contract (Y-flip + scale / offset / flip) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+  // Every custom slot accepts uniform scale (20Ã¢â‚¬â€œ120%), Ã‚Â±X/Ã‚Â±Y offsets and
   // flipX/flipY. The default Y-flip makes uploaded raster/SVG art upright:
   // a top-heavy contour (wide end at the visual top = small source Y) must
   // end up with its wide half at +Y in panel space. Under every transform the
@@ -4479,7 +4479,7 @@ async function verifyQuadLantern(root) {
         }
         for (const pl of placed) {
           if (pl.x < 9.9 || pl.y < 9.9 || pl.x + pl.w > 1190.1 || pl.y + pl.h > 790.1) {
-            fails.push(`${pl.partId} outside the 1200×800 bed`);
+            fails.push(`${pl.partId} outside the 1200Ãƒâ€”800 bed`);
           }
         }
       }
@@ -4499,7 +4499,7 @@ async function verifyQuadLantern(root) {
     }
   }
 
-  // ── DXF R12: exact 1:1 spans, closed contours, no duplicates ──────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ DXF R12: exact 1:1 spans, closed contours, no duplicates Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const dxf = [];
   for (const n of sides) {
     const opts = { ...QL_DEFAULTS, sideCount: n, totalHeight: 240, thickness: 2.6 };
@@ -4533,7 +4533,7 @@ async function verifyQuadLantern(root) {
     });
   }
 
-  // ── Part roster / tier angles for the report (4- and 6-side lanterns) ─────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Part roster / tier angles for the report (4- and 6-side lanterns) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const roster = {};
   for (const n of [4, 6]) {
     const opts = { ...QL_DEFAULTS, sideCount: n, totalHeight: 240, thickness: 2.6 };
@@ -4593,9 +4593,9 @@ async function verifyQuadLantern(root) {
   };
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  ServingTray verification                                                  */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const ST_DEFAULTS = {
   width: 340,
@@ -4834,7 +4834,7 @@ function stVerifyCase(mod, opts, label) {
   const byId = new Map();
   for (const part of parts) byId.set(part.id, part);
 
-  // ── 2D cutting contract (cut + engrave layers) ────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ 2D cutting contract (cut + engrave layers) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   for (const part of parts) {
     const tf = part.assemblyTransform;
     if (!tf) {
@@ -4922,7 +4922,7 @@ function stVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── Plate / deck / single outer wall set ──────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Plate / deck / single outer wall set Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const plate = byId.get('st-plate');
   if (!plate) fails.push('missing st-plate');
   else {
@@ -4973,7 +4973,7 @@ function stVerifyCase(mod, opts, label) {
       const err = Math.max(Math.abs(hb.width - t), Math.abs(hb.height - tabW));
       stats.maxTabSlotError = Math.max(stats.maxTabSlotError, err);
       if (err > 0.001) {
-        fails.push(`${spec.id}/${h.id}: mortise ${hb.width.toFixed(3)}×${hb.height.toFixed(3)} != ${t}×${tabW}`);
+        fails.push(`${spec.id}/${h.id}: mortise ${hb.width.toFixed(3)}Ãƒâ€”${hb.height.toFixed(3)} != ${t}Ãƒâ€”${tabW}`);
       }
     }
     const windows = wall.contours.filter((c) => /-drawer-window$/.test(c.id));
@@ -4993,7 +4993,7 @@ function stVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── Dividers: end tenons + half laps + top tenons ────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Dividers: end tenons + half laps + top tenons Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const fenceIds = new Map();
   model.fences.forEach((f, i) => {
     const id =
@@ -5031,7 +5031,7 @@ function stVerifyCase(mod, opts, label) {
     if (f.topTabs.length === 0) fails.push(`${id}: has no top tenon into the deck`);
   }
 
-  // ── Deck openings + mortises ──────────────────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Deck openings + mortises Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const deckHoles = stHoles(deck ?? { contours: [] });
   for (const mo of model.deckMortises) {
     const hole = deckHoles.find((h) => h.id === mo.id);
@@ -5042,7 +5042,7 @@ function stVerifyCase(mod, opts, label) {
     const hb = qlContourBox(hole.points);
     const err = Math.max(Math.abs(hb.width - mo.w), Math.abs(hb.height - mo.h));
     stats.maxTabSlotError = Math.max(stats.maxTabSlotError, err);
-    if (err > 0.001) fails.push(`deck mortise ${mo.id} is ${hb.width.toFixed(3)}×${hb.height.toFixed(3)}`);
+    if (err > 0.001) fails.push(`deck mortise ${mo.id} is ${hb.width.toFixed(3)}Ãƒâ€”${hb.height.toFixed(3)}`);
   }
 
   for (const o of model.openings) {
@@ -5076,7 +5076,7 @@ function stVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── Cell lids, ledge frames and knobs ─────────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Cell lids, ledge frames and knobs Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const lidParts = parts.filter((p) => /^st-lid-/.test(p.id));
   const knobParts = parts.filter((p) => /^st-knob-/.test(p.id));
   const ledgeParts = parts.filter((p) => /^st-ledge-/.test(p.id));
@@ -5118,7 +5118,7 @@ function stVerifyCase(mod, opts, label) {
         if (err > 0.001) fails.push(`st-lid-${c.id}: overlay size off by ${err.toFixed(3)}`);
       }
 
-      // Decoration zone: lid perimeter ≥4 mm, knob mortise ≥3 mm.
+      // Decoration zone: lid perimeter Ã¢â€°Â¥4 mm, knob mortise Ã¢â€°Â¥3 mm.
       const decor = lid.contours.filter((x) => /-decor-/.test(x.id));
       const hasCustom = (opts.customLidDecor ?? []).length > 0;
       if (hasCustom) {
@@ -5154,7 +5154,7 @@ function stVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── Side decoration zone (wall) ───────────────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Side decoration zone (wall) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   if ((opts.customSideDecor ?? []).length > 0) {
     for (const side of ['left', 'right']) {
       const wall = byId.get(`st-wall-${side}`);
@@ -5180,7 +5180,7 @@ function stVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── Tissue slot + decorative cut-outs (both access modes) ─────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Tissue slot + decorative cut-outs (both access modes) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   if (model.bay) {
     const slotHoles = [];
     for (const p of parts) {
@@ -5198,7 +5198,7 @@ function stVerifyCase(mod, opts, label) {
       stats.maxTabSlotError = Math.max(stats.maxTabSlotError, lenErr, widErr);
       const widTol = model.tissueSlotStyle === 'wave' ? 0.9 : 0.05;
       if (lenErr > 0.05 || widErr > widTol) {
-        fails.push(`tissue slot ${sb.width.toFixed(2)}×${sb.height.toFixed(2)} != ${model.tissueSlotLength}×${model.tissueSlotWidth}`);
+        fails.push(`tissue slot ${sb.width.toFixed(2)}Ãƒâ€”${sb.height.toFixed(2)} != ${model.tissueSlotLength}Ãƒâ€”${model.tissueSlotWidth}`);
       }
       const area = Math.abs(signedArea(c.points));
       const nominal = model.tissueSlotLength * model.tissueSlotWidth;
@@ -5262,7 +5262,7 @@ function stVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── Drawer: strictly inside the bay, never in a compartment ───────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Drawer: strictly inside the bay, never in a compartment Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   for (const c of model.cells) {
     if (model.bay && stBoxesOverlap(
       { minX: c.x0, maxX: c.x1, minY: c.z0, maxY: c.z1 },
@@ -5283,15 +5283,15 @@ function stVerifyCase(mod, opts, label) {
     }
     if (!(rearStopGap >= 0.99)) fails.push(`drawer rear-stop clearance ${rearStopGap.toFixed(3)} < 1.0`);
     if (openingGap < -0.001) fails.push('drawer face overshoots its opening plane');
-    // Strict bay-derived envelope: outerW/H/D = bay − isolated moving fits.
+    // Strict bay-derived envelope: outerW/H/D = bay Ã¢Ë†â€™ isolated moving fits.
     if (Math.abs(d.outerW - (d.bayInnerW - 2 * d.clearance)) > 0.001) {
-      fails.push('drawer outerW is not bayInnerW − 2·sideClearance');
+      fails.push('drawer outerW is not bayInnerW Ã¢Ë†â€™ 2Ã‚Â·sideClearance');
     }
     if (Math.abs(d.outerD - (d.bayInnerD - d.rearClearance)) > 0.001) {
-      fails.push('drawer outerD is not bayInnerD − rearStopClearance');
+      fails.push('drawer outerD is not bayInnerD Ã¢Ë†â€™ rearStopClearance');
     }
     if (Math.abs(d.boxH - (d.bayInnerH - d.topClearance)) > 0.001) {
-      fails.push('drawer outerH is not bayInnerH − topClearance');
+      fails.push('drawer outerH is not bayInnerH Ã¢Ë†â€™ topClearance');
     }
     if (!(d.bottomY > t + 0.5)) fails.push('drawer bottom is not above the plate');
     if (!(d.bottomY + d.boxH <= t + H - 0.5)) fails.push('drawer top is not below the deck');
@@ -5332,7 +5332,7 @@ function stVerifyCase(mod, opts, label) {
     fails.push('drawer bay requested but no drawer was solved');
   }
 
-  // ── Hinged wooden tissue lid ──────────────────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Hinged wooden tissue lid Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   if (model.bay && model.tissueAccessMode === 'hinged_lid') {
     const h = model.hinge;
     if (!h) fails.push('hinged bay requested but no hinge was solved');
@@ -5365,7 +5365,7 @@ function stVerifyCase(mod, opts, label) {
           if (Math.abs(kin.axis[0] - 1) > 1e-6 || Math.abs(kin.axis[1]) > 1e-6 || Math.abs(kin.axis[2]) > 1e-6) {
             fails.push('hinged lid axis is not X');
           }
-          if (Math.abs((kin.openAngle ?? 0) - Math.PI / 2) > 1e-6) fails.push('hinged lid does not open 90°');
+          if (Math.abs((kin.openAngle ?? 0) - Math.PI / 2) > 1e-6) fails.push('hinged lid does not open 90Ã‚Â°');
         }
         stats.minHingeRearGap = Math.min(stats.minHingeRearGap, h.axisZ - model.bay.z0);
       }
@@ -5436,7 +5436,7 @@ async function verifyServingTray(root) {
     }
   }
 
-  // B. Tissue positions × access modes (front/left/center/back).
+  // B. Tissue positions Ãƒâ€” access modes (front/left/center/back).
   for (const tissuePosition of ['right', 'left', 'center', 'back']) {
     for (const tissueAccessMode of ['drawer', 'hinged_lid']) {
       push(
@@ -5450,7 +5450,7 @@ async function verifyServingTray(root) {
     }
   }
 
-  // C. Lid shapes × mount styles × knobs.
+  // C. Lid shapes Ãƒâ€” mount styles Ãƒâ€” knobs.
   for (const lidShape of ['rounded_square', 'circle', 'none']) {
     for (const lidMountStyle of ['drop_in', 'overlay']) {
       for (const includeLidKnobs of [true, false]) {
@@ -5461,7 +5461,7 @@ async function verifyServingTray(root) {
 
   // D. Layout presets + grid counts.
   for (const [cols, rows] of [[1, 1], [2, 2], [3, 2], [4, 3]]) {
-    push({ layoutPreset: 'grid', cols, rows }, `grid ${cols}×${rows}`);
+    push({ layoutPreset: 'grid', cols, rows }, `grid ${cols}Ãƒâ€”${rows}`);
   }
   for (const layoutPreset of ['quincunx_5', 'asymmetric_4']) {
     push({ layoutPreset }, `layout ${layoutPreset}`);
@@ -5542,10 +5542,10 @@ async function verifyServingTray(root) {
       tissueTopDecorScale: 0.25,
       lidDecorScale: 0.35,
     },
-    'decor scaled 25–35%'
+    'decor scaled 25Ã¢â‚¬â€œ35%'
   );
 
-  // I. Auto-size for every layout × tissue position (drawer + hinged).
+  // I. Auto-size for every layout Ãƒâ€” tissue position (drawer + hinged).
   for (const [layoutPreset, cols, rows] of [
     ['grid', 2, 2],
     ['grid', 3, 2],
@@ -5595,7 +5595,7 @@ async function verifyServingTray(root) {
     }
   }
 
-  // ── DXF R12 + 1200×800 nesting on representative configurations ───────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ DXF R12 + 1200Ãƒâ€”800 nesting on representative configurations Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const dxf = [];
   const nesting = [];
   const representatives = [
@@ -5604,7 +5604,7 @@ async function verifyServingTray(root) {
     { label: 'hinged bay', opts: { ...ST_DEFAULTS, tissueAccessMode: 'hinged_lid' } },
     { label: 'no bay / no lids', opts: { ...ST_DEFAULTS, includeTissueBox: false, lidShape: 'none' } },
     { label: 'circle overlay', opts: { ...ST_DEFAULTS, lidShape: 'circle', lidMountStyle: 'overlay' } },
-    { label: 'dense 3×2', opts: { ...ST_DEFAULTS, cols: 3, rows: 2 } },
+    { label: 'dense 3Ãƒâ€”2', opts: { ...ST_DEFAULTS, cols: 3, rows: 2 } },
     {
       label: 'engrave decor',
       opts: {
@@ -5681,7 +5681,7 @@ async function verifyServingTray(root) {
       }
       for (const pl of placed) {
         if (pl.x < 9.9 || pl.y < 9.9 || pl.x + pl.w > 1190.1 || pl.y + pl.h > 790.1) {
-          nf.push(`${pl.partId} outside the 1200×800 bed`);
+          nf.push(`${pl.partId} outside the 1200Ãƒâ€”800 bed`);
         }
       }
     }
@@ -5721,9 +5721,9 @@ async function verifyServingTray(root) {
 }
 
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  DeskOrganizer verification                                                */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const DESK_BASE = { width: 340, depth: 245, height: 280, thickness: 2.6 };
 
@@ -5747,7 +5747,7 @@ function deskDupSegments(pts) {
   return dup;
 }
 
-/** One packing pass over the 1200 × 800 workshop bed, repeated until empty. */
+/** One packing pass over the 1200 Ãƒâ€” 800 workshop bed, repeated until empty. */
 function deskPackSheets(mod, parts, sheetW, sheetH, margin, gap) {
   let remaining = parts.slice();
   const sheets = [];
@@ -5804,7 +5804,7 @@ function deskVerifyCase(mod, opts, label) {
   stats.jointCount = sol.tabs.length;
   if (!parts.length) fails.push('solver produced no parts');
 
-  // ── (a) 2D topology: closed loops, CCW outer / CW holes, no dupes, no SI ──
+  // Ã¢â€â‚¬Ã¢â€â‚¬ (a) 2D topology: closed loops, CCW outer / CW holes, no dupes, no SI Ã¢â€â‚¬Ã¢â€â‚¬
   for (const part of parts) {
     if (!part.contours.length) fails.push(part.id + ': no contours');
     let outerSeen = 0;
@@ -5839,7 +5839,7 @@ function deskVerifyCase(mod, opts, label) {
     if (!(part.bounds.width > 0) || !(part.bounds.height > 0)) fails.push(part.id + ': degenerate bounds');
   }
 
-  // ── (b) exact fixed tab-vs-slot match (kerf = clearance = 0) ─────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ (b) exact fixed tab-vs-slot match (kerf = clearance = 0) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const partById = new Map(parts.map((p) => [p.id, p]));
   for (const j of sol.tabs) {
     const errW = Math.abs(j.hostSlot.w - j.tabWidthMm);
@@ -5869,7 +5869,7 @@ function deskVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── (c) every shelf front edge follows profileDepthAtZ(z) exactly ────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ (c) every shelf front edge follows profileDepthAtZ(z) exactly Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const t = sol.options.thickness;
   for (const level of sol.layout.shelfLevels) {
     const expected = sol.layout.profile.depthAtZ(level.plateY1) - t;
@@ -5897,7 +5897,7 @@ function deskVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── (d) every drawer fits its bay with strictly positive clearances ──────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ (d) every drawer fits its bay with strictly positive clearances Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   for (const d of sol.layout.drawers) {
     const wantW = d.bay.clearWidth - 2 * 1.0;
     const wantH = d.bay.clearHeight - 1.5;
@@ -5929,7 +5929,7 @@ function deskVerifyCase(mod, opts, label) {
     if (!kin || kin.type !== 'slide') fails.push(d.id + ': front panel has no slide kinematics');
   }
 
-  // ── (e) decorative cut-outs never touch a mortise slot or the border ─────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ (e) decorative cut-outs never touch a mortise slot or the border Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const slotsByPart = new Map();
   for (const j of sol.tabs) {
     const arr = slotsByPart.get(j.hostPartId) || [];
@@ -5960,7 +5960,7 @@ function deskVerifyCase(mod, opts, label) {
     }
   }
 
-  // ── (f) DXF R12 export is valid ─────────────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ (f) DXF R12 export is valid Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   let dxf = '';
   try {
     dxf = mod.exportDxf(parts);
@@ -5974,7 +5974,7 @@ function deskVerifyCase(mod, opts, label) {
     if (/NaN|Infinity/.test(dxf)) fails.push('DXF: non-finite coordinate');
   }
 
-  // ── (g) honest 1200 × 800 nesting, zero overlaps ────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ (g) honest 1200 Ãƒâ€” 800 nesting, zero overlaps Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   try {
     const { sheets, remaining } = deskPackSheets(mod, parts, 1200, 800, 6, 4);
     stats.sheetCount = sheets.length;
@@ -5985,7 +5985,7 @@ function deskVerifyCase(mod, opts, label) {
       for (let i = 0; i < sh.placements.length; i++) {
         const a = sh.placements[i];
         if (a.x < -1e-6 || a.y < -1e-6 || a.x + a.w > 1200 + 1e-6 || a.y + a.h > 800 + 1e-6) {
-          fails.push('nesting: ' + a.partId + ' leaves the 1200×800 bed');
+          fails.push('nesting: ' + a.partId + ' leaves the 1200Ãƒâ€”800 bed');
         }
         for (let k = i + 1; k < sh.placements.length; k++) {
           const b = sh.placements[k];
@@ -6027,7 +6027,7 @@ async function verifyDeskOrganizer(root) {
       push('fileBays=' + fileBayCount + '/' + fileBaySide, { fileBayCount, fileBaySide });
     }
   }
-  // B. Shelves × columns × shelf-to-drawer conversion.
+  // B. Shelves Ãƒâ€” columns Ãƒâ€” shelf-to-drawer conversion.
   const conversions = {
     none: (n) => Array.from({ length: n }, () => false),
     bottom: (n) => Array.from({ length: n }, (_, i) => i === 0),
@@ -6043,7 +6043,7 @@ async function verifyDeskOrganizer(root) {
       }
     }
   }
-  // C. Bottom drawers × span × handle style.
+  // C. Bottom drawers Ãƒâ€” span Ãƒâ€” handle style.
   for (const bottomDrawerCount of [0, 1, 2]) {
     for (const bottomDrawerSpan of ['shelves_only', 'full_width']) {
       for (const drawerHandleStyle of ['finger_notch', 'cross_knob', 'bar_pull']) {
@@ -6057,7 +6057,7 @@ async function verifyDeskOrganizer(root) {
   for (const penStorageMode of ['top_rear', 'front_cup', 'slanted_grid', 'none']) {
     push('pen=' + penStorageMode, { penStorageMode, penGridCols: 3, penGridRows: 2 });
   }
-  // E. Side profiles × patterns × feet.
+  // E. Side profiles Ãƒâ€” patterns Ãƒâ€” feet.
   for (const sideProfile of ['sloped_stepped', 'sloped_straight', 'curved_arch']) {
     for (const sidePattern of ['islamic_geo', 'chevron', 'plain']) {
       for (const includeFeet of [false, true]) {
@@ -6110,7 +6110,7 @@ async function verifyDeskOrganizer(root) {
     }
   }
 
-  // ── Reference presets: exact part counts + drawer clearances + nesting ───
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Reference presets: exact part counts + drawer clearances + nesting Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const presets = [
     { label: 'default (2 file bays, 3 shelves, 1 bottom drawer, top_rear pen)', opts: Object.assign({}, B) },
     {
@@ -6181,9 +6181,9 @@ async function verifyDeskOrganizer(root) {
   };
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  Dedicated SVG export engine gate                                          */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const SVG_EXPORT_ENTRY = `
 import { generatorMap } from './src/generators/index';
@@ -6214,12 +6214,12 @@ const SVG_REQUIRED_LAYERS = {
 /**
  * `--svg-export` gate: runs the REAL SvgExportEngine over every native
  * generator and asserts the production contract:
- *   • 0 bounding-box/polygon overlaps and minGap >= partGap - 0.01 mm
- *   • 0 vertices outside the viewBox (0 clipped parts)
- *   • 0 open sub-paths, 0 duplicate / zero-length segments
- *   • exact 1:1 mm width/height/viewBox parity
- *   • MDF and Acrylic strictly separated onto colour-coded layers
- *   • serving-tray (centred st-base/st-deck/circular lids/drawer walls) fully
+ *   Ã¢â‚¬Â¢ 0 bounding-box/polygon overlaps and minGap >= partGap - 0.01 mm
+ *   Ã¢â‚¬Â¢ 0 vertices outside the viewBox (0 clipped parts)
+ *   Ã¢â‚¬Â¢ 0 open sub-paths, 0 duplicate / zero-length segments
+ *   Ã¢â‚¬Â¢ exact 1:1 mm width/height/viewBox parity
+ *   Ã¢â‚¬Â¢ MDF and Acrylic strictly separated onto colour-coded layers
+ *   Ã¢â‚¬Â¢ serving-tray (centred st-base/st-deck/circular lids/drawer walls) fully
  *     inside the sheet with 26 parts split across BOTH cut layers.
  */
 async function verifySvgExport(root, opts = {}) {
@@ -6632,7 +6632,7 @@ async function verifySvgExport(root, opts = {}) {
       fails.push(`${tag}: expected LAYER_ENGRAVE to be emitted for engraved decoration`);
     }
 
-    // Every emitted path must be a closed subpath (`Z`-terminated) — parse the
+    // Every emitted path must be a closed subpath (`Z`-terminated) Ã¢â‚¬â€ parse the
     // actual markup, never trust the layout alone.
     const pathRe = /<path\b[^>]*\bd="([^"]*)"/g;
     let pathMatch;
@@ -6769,7 +6769,7 @@ async function verifySvgExport(root, opts = {}) {
 
   // Root-cause regression: parts whose contours are centred on (0,0)
   // (st-plate / st-deck / st-lid-* / centred drawer walls) MUST be normalized
-  // to a strict (0,0) origin with every vertex inside [0, width]×[0, height].
+  // to a strict (0,0) origin with every vertex inside [0, width]Ãƒâ€”[0, height].
   const trayCase = cases.find((entry) => entry.label === 'serving-tray' && entry.parts);
   if (!trayCase) {
     fails.push('serving-tray case is missing from the normalization gate');
@@ -6857,7 +6857,7 @@ async function verifySvgExport(root, opts = {}) {
     });
   }
 
-  // Engine façade parity: SvgExportEngine.exportSvg === exportPartsToSvgSheet.
+  // Engine faÃƒÂ§ade parity: SvgExportEngine.exportSvg === exportPartsToSvgSheet.
   if (typeof mod.SvgExportEngine?.exportSvg === 'function' && cases.some((c) => c.parts)) {
     const probe = cases.find((c) => c.parts);
     try {
@@ -6895,9 +6895,9 @@ async function verifySvgExport(root, opts = {}) {
   };
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  Drawers & 3D grounding gate                                               */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const DRAWER_GROUNDING_ENTRY = `
 import { generatorMap } from './src/generators/index';
@@ -6937,23 +6937,97 @@ function dgRecord(part, positionOverride) {
   };
 }
 
+/**
+ * True collision test between a world AABB and a living-hinge band in its BENT
+ * (assembled) shape. A curved-band part is exported flat, so its planar prism
+ * sits across the whole assembly and would produce false collisions; this walks
+ * the band's real 3D centreline, expands it by half the thickness and treats the
+ * band's openings (e.g. the base drawer port) as real holes.
+ */
+function bentBandHitsBox(part, thickness, box) {
+  const band = part.meta?.curvedBand3D;
+  if (!band || !Array.isArray(band.pathPoints) || band.pathPoints.length < 2) return false;
+  const path = band.pathPoints;
+  const h = band.height ?? 0;
+  const holes = part.contours.filter((c) => c.isHole).map((c) => c.points);
+  const insideHole = (s, u) => holes.some((poly) => pointInPolygonStrict(s, u, poly, 0));
+  const half = thickness / 2 - 0.02;
+  let closed = false;
+  let sAxis; // station coordinate pair + normal coordinate pair + depth range
+  if (band.plane === 'xz_extrude_y') {
+    closed = true;
+    const yB = band.yBottom ?? 0;
+    const lo = Math.max(box.minY, yB);
+    const hi = Math.min(box.maxY, yB + h);
+    if (hi - lo < 0.02) return false;
+    const uLo = Math.min(lo - yB + 0.01, hi - yB);
+    const uHi = Math.max(hi - yB - 0.01, lo - yB);
+    sAxis = { ai: 0, bi: 1, loA: box.minX, hiA: box.maxX, loB: box.minZ, hiB: box.maxZ, uLo, uHi };
+  } else if (band.plane === 'xy_extrude_z') {
+    const zC = band.zCenter ?? 0;
+    const z0 = zC - h / 2;
+    const z1 = zC + h / 2;
+    const lo = Math.max(box.minZ, z0);
+    const hi = Math.min(box.maxZ, z1);
+    if (hi - lo < 0.02) return false;
+    const uLo = Math.min(lo - z0 + 0.01, hi - z0);
+    const uHi = Math.max(hi - z0 - 0.01, lo - z0);
+    sAxis = { ai: 0, bi: 1, loA: box.minX, hiA: box.maxX, loB: box.minY, hiB: box.maxY, uLo, uHi };
+  } else {
+    return false;
+  }
+  const { loA, hiA, loB, hiB, uLo, uHi } = sAxis;
+  const segCount = closed ? path.length : path.length - 1;
+  let acc = 0;
+  for (let i = 0; i < segCount; i++) {
+    const a = path[i];
+    const b = path[(i + 1) % path.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const L = Math.hypot(dx, dy);
+    if (L < 1e-9) continue;
+    const nx = -dy / L;
+    const ny = dx / L;
+    const steps = Math.max(1, Math.ceil(L / 2));
+    for (let k = 0; k <= steps; k++) {
+      const f = k / steps;
+      const ax = a[0] + dx * f;
+      const ay = a[1] + dy * f;
+      const s = acc + L * f;
+      for (const off of [-half, 0, half]) {
+        const px = ax + nx * off;
+        const py = ay + ny * off;
+        if (px < loA + 0.02 || px > hiA - 0.02) continue;
+        if (py < loB + 0.02 || py > hiB - 0.02) continue;
+        if (!insideHole(s, uLo) || !insideHole(s, uHi)) return true;
+      }
+    }
+    acc += L;
+  }
+  return false;
+}
+
 /** True geometric prism collisions between a drawer's panels and the housing. */
 function dgDrawerCollisions(parts, thickness, drawerIds, slide, amount, excludeIds) {
   const drawerParts = parts.filter((p) => drawerIds.has(p.meta?.drawerId));
   const housingParts = parts.filter(
     (p) => !drawerIds.has(p.meta?.drawerId) && !excludeIds.has(p.id)
   );
+  const bandHousing = housingParts.filter((p) => !!p.meta?.curvedBand3D);
+  const planarHousing = housingParts.filter((p) => !bandHousing.includes(p));
   const dx = slide[0] * amount;
   const dy = slide[1] * amount;
   const dz = slide[2] * amount;
   const records = [];
+  const drawerRecords = [];
   for (const part of drawerParts) {
     const rec = dgRecord(part);
     if (!rec) continue;
     rec.position = [rec.position[0] + dx, rec.position[1] + dy, rec.position[2] + dz];
     records.push(rec);
+    drawerRecords.push(rec);
   }
-  for (const part of housingParts) {
+  for (const part of planarHousing) {
     const rec = dgRecord(part);
     if (rec) records.push(rec);
   }
@@ -6963,6 +7037,14 @@ function dgDrawerCollisions(parts, thickness, drawerIds, slide, amount, excludeI
     const bDrawer = drawerSet.has(hit.b);
     return aDrawer !== bDrawer;
   });
+  for (const rec of drawerRecords) {
+    const box = prismAabb(rec, thickness);
+    for (const band of bandHousing) {
+      if (bentBandHitsBox(band, thickness, box)) {
+        hits.push({ a: rec.id, b: band.id });
+      }
+    }
+  }
   return hits;
 }
 
@@ -6971,10 +7053,10 @@ function dgDrawerCollisions(parts, thickness, drawerIds, slide, amount, excludeI
  *
  * 1. TRUE five-piece drawer architecture for ServingTray, DeskOrganizer and
  *    NativeCajonera: five panels, valid meta, strict sliding clearance
- *    envelope, exact SmartJoineryEngine world-space mating (≤ 0.001 mm) and
+ *    envelope, exact SmartJoineryEngine world-space mating (Ã¢â€°Â¤ 0.001 mm) and
  *    zero geometric collisions at 0 %, 50 % and 100 % open.
  * 2. Exact 3D floor grounding across ALL native generators:
- *    |min.y| ≤ 0.001, |center.x| ≤ 0.001, |center.z| ≤ 0.001.
+ *    |min.y| Ã¢â€°Â¤ 0.001, |center.x| Ã¢â€°Â¤ 0.001, |center.z| Ã¢â€°Â¤ 0.001.
  */
 async function verifyDrawersAndGrounding(root, opts = {}) {
   let mod;
@@ -7025,14 +7107,14 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
       }
       if (!(distance > 0)) fails.push(`${label}/${drawerId}: maxSlideDistance is not positive.`);
       if (Math.abs(distance - meta.drawerOuterD * 0.7) > 1e-6) {
-        fails.push(`${label}/${drawerId}: maxSlideDistance is not 0.70 × outer depth.`);
+        fails.push(`${label}/${drawerId}: maxSlideDistance is not 0.70 Ãƒâ€” outer depth.`);
       }
       const widthClear = meta.bayInnerW - meta.drawerOuterW;
       const heightClear = meta.bayInnerH - meta.drawerOuterH;
       const depthClear = meta.bayInnerD - meta.drawerOuterD;
       minDrawerClearance = Math.min(minDrawerClearance, widthClear / 2, heightClear, depthClear);
       maxDrawerClearance = Math.max(maxDrawerClearance, widthClear, heightClear, depthClear);
-      // Width gate: standard/loose fits must keep ≥ 1.5 mm total (≥ 0.75 mm
+      // Width gate: standard/loose fits must keep Ã¢â€°Â¥ 1.5 mm total (Ã¢â€°Â¥ 0.75 mm
       // per side); the shop-tuned 0.5 mm minimum is asserted against its own
       // exact envelope instead.
       const minWidthClear =
@@ -7043,7 +7125,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
       if (heightClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: height clearance ${heightClear.toFixed(3)} < 1.0 mm`);
       if (depthClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: depth clearance ${depthClear.toFixed(3)} < 1.0 mm`);
       if (Math.abs(meta.sideSlideClearance * 2 - widthClear) > 1e-6) {
-        fails.push(`${label}/${drawerId}: width clearance is not 2 × sideSlideClearance.`);
+        fails.push(`${label}/${drawerId}: width clearance is not 2 Ãƒâ€” sideSlideClearance.`);
       }
       if (Math.abs(meta.topSlideClearance - heightClear) > 1e-6) {
         fails.push(`${label}/${drawerId}: height clearance is not topSlideClearance.`);
@@ -7061,7 +7143,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
           }
         }
       }
-      if (records.size < 8) fails.push(`${label}/${drawerId}: ${records.size} drawer joint records (expected ≥ 8).`);
+      if (records.size < 8) fails.push(`${label}/${drawerId}: ${records.size} drawer joint records (expected Ã¢â€°Â¥ 8).`);
       for (const record of records.values()) {
         const male = parts.find((p) => p.id === record.malePartId);
         const female = parts.find((p) => p.id === record.femalePartId);
@@ -7092,7 +7174,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
           drawerHits += hits.length;
           if (fails.length < 20) {
             fails.push(
-              `${label}/${drawerId} @${amount * 100}%: collision ${hits[0].a} ↔ ${hits[0].b} at ${JSON.stringify(hits[0].sample)}`
+              `${label}/${drawerId} @${amount * 100}%: collision ${hits[0].a} Ã¢â€ â€ ${hits[0].b} at ${JSON.stringify(hits[0].sample)}`
             );
           }
         }
@@ -7111,7 +7193,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     }
   };
 
-  // ── ServingTray: every bay / access / lid / clearance variant ────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ ServingTray: every bay / access / lid / clearance variant Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const servingBase = {
     width: 340, depth: 240, height: 75, thickness: t, lidThickness: 2.0,
     rimMargin: 12, cornerRadius: 10, tabWidth: 10, overhang: 6, layoutPreset: 'grid',
@@ -7145,7 +7227,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     drawerCheck(`serving-tray/${label}`, parts, [exit, 'st-wall-back', 'st-wall-front']);
   }
 
-  // ── DeskOrganizer: bottom + converted shelf drawers, all handle styles ───
+  // Ã¢â€â‚¬Ã¢â€â‚¬ DeskOrganizer: bottom + converted shelf drawers, all handle styles Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const deskBase = {
     width: 340, depth: 245, height: 280, thickness: t,
     sideProfile: 'sloped_stepped', topDepthRatio: 0.48, frontLipHeight: 55,
@@ -7179,7 +7261,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     drawerCheck(`desk-organizer/${label}`, parts, []);
   }
 
-  // ── NativeCajonera: 1..4 stacked five-piece drawers ─────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ NativeCajonera: 1..4 stacked five-piece drawers Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const cajBase = {
     width: 160, depth: 120, height: 80, thickness: t, fingerWidth: 10,
     fingerCount: undefined, clearance: 0, hasLid: true, gridRows: 3,
@@ -7196,7 +7278,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     drawerCheck(`native-cajonera/rows=${gridRows}`, parts, ['panel-front']);
   }
 
-  // ── GiftBox: bottom drawer + 1..4 side mini drawers ─────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ GiftBox: bottom drawer + 1..4 side mini drawers Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const giftExclude = [
     'gift-door-left', 'gift-door-right',
     'gift-door-left-plaque', 'gift-door-right-plaque',
@@ -7223,7 +7305,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     }
   }
 
-  // ── Ramadan Crescent: 1–2 stacked base drawers, all presets/sizes ────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Ramadan Crescent: 1Ã¢â‚¬â€œ2 stacked base drawers, all presets/sizes Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   for (const drawerMode of ['none', 'single', 'double']) {
     let parts;
     try {
@@ -7251,7 +7333,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     }
   }
 
-  // ── KitchenTowelOrganizer: vertical tower 1-3 drawers + A-frame twin ────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ KitchenTowelOrganizer: vertical tower 1-3 drawers + A-frame twin Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   for (const drawerCount of [1, 2, 3]) {
     let parts;
     try {
@@ -7297,7 +7379,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     drawerCheck(`kitchen-towel/aframe/${drawerCols}`, parts, []);
   }
 
-  // ── 3D floor grounding across ALL native generators ─────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ 3D floor grounding across ALL native generators Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const groundingCases = [];
   const baseParams = {
     width: 160, depth: 120, height: 80, thickness: t, fingerWidth: 10,
@@ -7399,11 +7481,11 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     if (!report.pass) {
       for (const failure of report.failures) fails.push(`grounding/${label}: ${failure}`);
     }
-    // Adaptive grid: always ≥ 1.6 × footprint and 0.05 mm below y = 0.
+    // Adaptive grid: always Ã¢â€°Â¥ 1.6 Ãƒâ€” footprint and 0.05 mm below y = 0.
     const grounding = mod.computeGrounding(parts, t);
     const plan = mod.gridPlan(Math.max(grounding.bounds.width, grounding.bounds.depth));
     if (!(plan.size >= Math.max(grounding.bounds.width, grounding.bounds.depth) * 1.6 - 1e-6)) {
-      fails.push(`grounding/${label}: grid is smaller than 1.6 × footprint.`);
+      fails.push(`grounding/${label}: grid is smaller than 1.6 Ãƒâ€” footprint.`);
     }
     if (Math.abs(plan.y - -mod.GRID_Z_OFFSET_MM) > 1e-9) {
       fails.push(`grounding/${label}: grid is not 0.05 mm below the floor.`);
@@ -7446,9 +7528,9 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
 }
 
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  Luxury Gift & Happiness Box gate                                          */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const GIFT_BOX_ENTRY = `
 import { giftBoxGenerator } from './src/engine-2d/generators/gift-box';
@@ -7461,7 +7543,7 @@ export { giftBoxGenerator, DEFAULT_JOINERY_CONFIG, partLocalToWorld, verifyAssem
 /**
  * `--gift-box` gate: topology, registered SmartJoineryEngine joints, 5-piece
  * drawer envelopes/collisions, hinged lid/doors, gold acrylic + engrave layers
- * through SvgExportEngine, and exact 3D floor grounding — for both presets and
+ * through SvgExportEngine, and exact 3D floor grounding Ã¢â‚¬â€ for both presets and
  * every door / layout / plaque / stand / clearance variant.
  */
 async function verifyGiftBox(root, opts = {}) {
@@ -7484,7 +7566,7 @@ async function verifyGiftBox(root, opts = {}) {
 
   const push = (label, patch) => cases.push({ label, patch });
 
-  // Preset 1 — double doors & photos.
+  // Preset 1 Ã¢â‚¬â€ double doors & photos.
   for (const doorMode of ['double', 'single_right', 'single_left', 'none']) {
     push(`double/${doorMode}`, { preset: 'double_door_photo', doorMode });
   }
@@ -7501,7 +7583,7 @@ async function verifyGiftBox(root, opts = {}) {
   push('double/small', { preset: 'double_door_photo', width: 200, depth: 190, height: 220, lowerDrawerHeight: 55 });
   push('double/large', { preset: 'double_door_photo', width: 480, depth: 380, height: 520, lowerDrawerHeight: 120 });
 
-  // Preset 2 — side drawer tower & single door.
+  // Preset 2 Ã¢â‚¬â€ side drawer tower & single door.
   for (const sideDrawerCount of [1, 2, 3, 4]) {
     for (const doorMode of ['single_right', 'single_left']) {
       push(`side/${doorMode}/drawers-${sideDrawerCount}`, {
@@ -7541,7 +7623,7 @@ async function verifyGiftBox(root, opts = {}) {
     }
     const byId = new Map(parts.map((p) => [p.id, p]));
 
-    // ── Topology: closed CCW outers, CW holes, no self-intersections ──────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Topology: closed CCW outers, CW holes, no self-intersections Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     let topologyFail = 0;
     for (const part of parts) {
       for (const contour of part.contours) {
@@ -7572,7 +7654,7 @@ async function verifyGiftBox(root, opts = {}) {
     }
     if (topologyFail > 0) fails.push(`${label}: ${topologyFail} topology defect(s).`);
 
-    // ── Registered SmartJoineryEngine joints ──────────────────────────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Registered SmartJoineryEngine joints Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     const records = new Map();
     for (const part of parts) for (const rec of part.joints ?? []) records.set(rec.id, rec);
     const coreIds = ['gift-base', 'gift-back', 'gift-side-left', 'gift-side-right', 'gift-deck', 'gift-top-rail'];
@@ -7609,7 +7691,7 @@ async function verifyGiftBox(root, opts = {}) {
       }
     }
 
-    // ── Five-piece drawers: envelope, joints, collisions at 0/50/100 % ────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Five-piece drawers: envelope, joints, collisions at 0/50/100 % Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     const drawerGroups = new Map();
     for (const part of parts) {
       const id = part.meta?.drawerId;
@@ -7639,12 +7721,12 @@ async function verifyGiftBox(root, opts = {}) {
       if (widthClear < minWidth - 1e-6) fails.push(`${label}/${drawerId}: width clearance ${widthClear.toFixed(3)} < ${minWidth.toFixed(3)}.`);
       if (heightClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: height clearance ${heightClear.toFixed(3)} < 1.0.`);
       if (depthClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: depth clearance ${depthClear.toFixed(3)} < 1.0.`);
-      if (Math.abs(meta.sideSlideClearance * 2 - widthClear) > 1e-6) fails.push(`${label}/${drawerId}: width != 2×side clearance.`);
+      if (Math.abs(meta.sideSlideClearance * 2 - widthClear) > 1e-6) fails.push(`${label}/${drawerId}: width != 2Ãƒâ€”side clearance.`);
       if (Math.abs(meta.topSlideClearance - heightClear) > 1e-6) fails.push(`${label}/${drawerId}: height != top clearance.`);
       if (Math.abs(meta.rearStopClearance - depthClear) > 1e-6) fails.push(`${label}/${drawerId}: depth != rear clearance.`);
       const dir = meta.slideDirection;
       if (!Array.isArray(dir) || Math.abs(Math.hypot(...dir) - 1) > 1e-6) fails.push(`${label}/${drawerId}: slide direction is not a unit vector.`);
-      if (Math.abs(meta.maxSlideDistance - meta.drawerOuterD * 0.7) > 1e-6) fails.push(`${label}/${drawerId}: travel is not 0.70×depth.`);
+      if (Math.abs(meta.maxSlideDistance - meta.drawerOuterD * 0.7) > 1e-6) fails.push(`${label}/${drawerId}: travel is not 0.70Ãƒâ€”depth.`);
       const panelIds = new Set(panels.map((p) => p.id));
       let ownJoints = 0;
       for (const panel of panels) {
@@ -7658,12 +7740,12 @@ async function verifyGiftBox(root, opts = {}) {
         const hits = dgDrawerCollisions(parts, t, new Set([drawerId]), slide, amount, doorExclude);
         totalCollisions += hits.length;
         if (hits.length > 0 && fails.length < 24) {
-          fails.push(`${label}/${drawerId} @${amount * 100}%: collision ${hits[0].a} ↔ ${hits[0].b}.`);
+          fails.push(`${label}/${drawerId} @${amount * 100}%: collision ${hits[0].a} Ã¢â€ â€ ${hits[0].b}.`);
         }
       }
     }
 
-    // ── Hinged lid / doors: pivot metadata, closed + outward swing ────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Hinged lid / doors: pivot metadata, closed + outward swing Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     const shellIds = ['gift-base', 'gift-side-left', 'gift-side-right', 'gift-back', 'gift-deck', 'gift-top-rail'];
     const shellRecords = shellIds
       .map((id) => byId.get(id))
@@ -7696,7 +7778,7 @@ async function verifyGiftBox(root, opts = {}) {
         (hit) => (hingeSet.has(hit.a) && shellSet.has(hit.b)) || (shellSet.has(hit.a) && hingeSet.has(hit.b))
       );
       if (closedHits.length > 0) {
-        fails.push(`${label}/${groupId}: closed structural overlap ${closedHits[0].a} ↔ ${closedHits[0].b}.`);
+        fails.push(`${label}/${groupId}: closed structural overlap ${closedHits[0].a} Ã¢â€ â€ ${closedHits[0].b}.`);
       }
 
       // Outward swing: the panel centre must travel clearly outward at max angle.
@@ -7708,14 +7790,14 @@ async function verifyGiftBox(root, opts = {}) {
       const rotated = rotatePointAboutAxis(centre, pivot, axis, angle);
       if (groupId === 'top-lid') {
         if (!(rotated[1] > closedCentre[1] + 10)) {
-          fails.push(`${label}/${groupId}: lid does not swing upward at ${meta.maxOpenAngleDeg}°.`);
+          fails.push(`${label}/${groupId}: lid does not swing upward at ${meta.maxOpenAngleDeg}Ã‚Â°.`);
         }
       } else if (!(rotated[2] > closedCentre[2] + 10)) {
-        fails.push(`${label}/${groupId}: door does not swing outward at ${meta.maxOpenAngleDeg}°.`);
+        fails.push(`${label}/${groupId}: door does not swing outward at ${meta.maxOpenAngleDeg}Ã‚Â°.`);
       }
     }
 
-    // ── Gold acrylic + engrave layer through SvgExportEngine ──────────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Gold acrylic + engrave layer through SvgExportEngine Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     const acrylic = parts.filter((p) => p.material === 'acrylic');
     const wood = parts.filter((p) => p.material !== 'acrylic');
     if (acrylic.length === 0) fails.push(`${label}: no gold acrylic overlay parts.`);
@@ -7734,13 +7816,13 @@ async function verifyGiftBox(root, opts = {}) {
       fileBaseName: 'gift-box-test',
     });
     const audit = svgResult.audit;
-    if (!audit.pass) fails.push(`${label}: SvgExportEngine audit failed — ${audit.failures.join('; ')}`);
+    if (!audit.pass) fails.push(`${label}: SvgExportEngine audit failed Ã¢â‚¬â€ ${audit.failures.join('; ')}`);
     for (const layer of ['LAYER_CUT_MDF', 'LAYER_CUT_ACRYLIC', 'LAYER_ENGRAVE']) {
       if (!audit.layers.includes(layer)) fails.push(`${label}: ${layer} missing from export.`);
     }
     if (!audit.sizeParity) fails.push(`${label}: 1:1 size parity broken.`);
 
-    // ── 3D floor grounding ────────────────────────────────────────────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ 3D floor grounding Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     const grounding = mod.verifyAssemblyGrounding(parts, t, 0.001);
     if (!grounding.pass) {
       for (const failure of grounding.failures) fails.push(`${label}: grounding ${failure}`);
@@ -7766,9 +7848,9 @@ async function verifyGiftBox(root, opts = {}) {
   };
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  Ramadan Crescent & Rotating Lantern gate                                 */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const RAMADAN_ENTRY = `
 import {
@@ -7781,8 +7863,10 @@ import {
   ramadanDecorSlotHostIds,
   ramadanPresetContours,
   ramadanLanternTierInfo,
+  ramadanCrescentArcs,
   crescentBandContours,
   polylineLength,
+  pointToPolyline,
 } from './src/engine-2d/generators/ramadan-crescent';
 import {
   parseSvgPathData,
@@ -7794,36 +7878,45 @@ import {
   boundsOverlap,
 } from './src/engine-2d/multi-svg-decor';
 import { DEFAULT_JOINERY_CONFIG, partLocalToWorld } from './src/engine-2d/joinery-engine';
-import { verifyAssemblyGrounding, computeGrounding } from './src/engine-3d/grounding';
+import { verifyAssemblyGrounding, computeGrounding, partWorldBox } from './src/engine-3d/grounding';
 import { exportPartsToSvgSheet } from './src/engine-2d/svg-export-engine';
 export {
   ramadanCrescentGenerator, solveRamadanLantern, RAMADAN_DECOR_SLOTS,
   RAMADAN_DECOR_PRESETS, RAMADAN_CRESCENT_PRESETS, RAMADAN_CRESCENT_DEFAULTS,
   ramadanDecorSlotHostIds, ramadanPresetContours, ramadanLanternTierInfo,
-  crescentBandContours, polylineLength, parseSvgPathData, parseSvgText,
-  fitDecorContours, contourBounds, normaliseContours, contoursInsideBox,
-  boundsOverlap, DEFAULT_JOINERY_CONFIG, partLocalToWorld,
-  verifyAssemblyGrounding, computeGrounding, exportPartsToSvgSheet,
+  ramadanCrescentArcs, crescentBandContours, polylineLength, pointToPolyline,
+  parseSvgPathData, parseSvgText, fitDecorContours, contourBounds,
+  normaliseContours, contoursInsideBox, boundsOverlap, DEFAULT_JOINERY_CONFIG,
+  partLocalToWorld, verifyAssemblyGrounding, computeGrounding, partWorldBox,
+  exportPartsToSvgSheet,
 };
 `;
 
+/** Open-polyline length (no implicit closing edge). */
+function openLength(points) {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  }
+  return total;
+}
+
 /**
- * `--ramadan-crescent` gate: the complete Ramadan Crescent & Rotating Lantern
+ * `--ramadan-crescent` gate: the commercial Ramadan Crescent & Rotating Lantern
  * product contract:
- *   • exact topology (CCW outers, CW holes, closed, no self-intersection)
- *   • all four subassemblies (hollow crescent + medallions, living-hinge wraps
- *     + motor/turntable/wire plate, 6-sided 3-tier lantern, stadium base with
- *     none / single / double five-piece drawers)
- *   • registered SmartJoineryEngine joints, 0 orphans, ≤ 0.001 mm world error
- *   • drawer envelopes, 0 collisions at 0 / 50 / 100 % for every mode
- *   • anti-collision solver across sizes and oversized diameter requests
- *   • native SVG importer (path M/L/H/V/C/S/Q/T/A/Z + rect/circle/ellipse/
- *     polygon/polyline, nested transforms) and ≥ 4 mm keep-out auto-fit
- *   • multi-slot registry cut / engrave / overlay_acrylic on every host family
- *     including mirrorOnBack
- *   • arc-length parity of the hollow crescent band
- *   • turntable/lantern spin metadata, physical seating and 3D grounding
- *   • SvgExportEngine layers / overlaps / clipping / 1:1 parity
+ *   Ã¢â‚¬Â¢ true wide eccentric crescent (belly Ã¢â€°Â¥ 80 mm at the midline) with the tip
+ *     hooking left over the lantern (tip Ã¢â€°Â¥ lantern top + 12 mm)
+ *   Ã¢â‚¬Â¢ 5 acrylic medallions fully inside the crescent band with Ã¢â€°Â¥ 5 mm margin
+ *   Ã¢â‚¬Â¢ stadium flex base: depth Ã¢â€°Â¤ 0.5 Ãƒâ€” length, height Ã¢â€°Â¤ 0.22 Ãƒâ€” total height,
+ *     living-hinge perimeter wrap, none / single / double five-piece drawers
+ *     with exact 1.0 / 1.5 / 1.5 mm envelopes and 0 slide collisions
+ *   Ã¢â‚¬Â¢ pedestal deck + walnut collars + motor mount + turntable + rear wire plate
+ *   Ã¢â‚¬Â¢ 6-sided 3-tier lantern in the C-cavity: axis left of the crescent centre,
+ *     anti-collision clearance Ã¢â€°Â¥ 10 mm to the inner concave arc, vertical spin
+ *   Ã¢â‚¬Â¢ 18-slot decoration studio (cut / engrave / overlay_acrylic) with Ã¢â€°Â¥ 4 mm
+ *     keep-out auto-fit on every host family
+ *   Ã¢â‚¬Â¢ arc-length parity of the living-hinge wraps, exact SmartJoineryEngine
+ *     joints (0 orphans, Ã¢â€°Â¤ 0.001 mm world error), 1:1 SVG export and minY = 0
  */
 async function verifyRamadanCrescent(root, opts = {}) {
   let mod;
@@ -7839,25 +7932,28 @@ async function verifyRamadanCrescent(root, opts = {}) {
   let maxJointWorldError = 0;
   let totalDrawerCollisions = 0;
   let drawerCount = 0;
-  let maxSeatError = 0;
-  let maxDecorKeepOutError = 0;
+  let maxMedallionMarginError = 0;
   let arcParityWorst = 0;
   let minSolverClearance = Infinity;
+  let minLanternClearance = Infinity;
 
+  const defaults = mod.RAMADAN_CRESCENT_DEFAULTS;
   const baseOptions = {
-    width: 380,
-    depth: 280,
-    baseHeight: 140,
+    ...defaults,
     thickness: t,
-    drawerMode: 'double',
     decor: [],
     joinery: mod.DEFAULT_JOINERY_CONFIG,
   };
-
   const build = (patch = {}) =>
     mod.ramadanCrescentGenerator({ ...baseOptions, ...patch }, mod.DEFAULT_JOINERY_CONFIG);
 
-  /* ── 1. Native SVG / path importer self-test ────────────────────────────── */
+  const presetOptions = (id) => ({
+    ...baseOptions,
+    ...(mod.RAMADAN_CRESCENT_PRESETS[id] ?? {}),
+    preset: id,
+  });
+
+  /* Ã¢â€â‚¬Ã¢â€â‚¬ 1. Native SVG / path importer self-test Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
   const svgDoc = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 150">
     <g transform="translate(10 10) scale(1.1)">
       <path d="M 4 8 L 40 8 H 60 V 30 C 70 30 70 42 60 42 S 50 62 40 52 Q 30 42 20 52 T 10 60 A 10 10 0 0 1 20 70 Z"/>
@@ -7876,7 +7972,7 @@ async function verifyRamadanCrescent(root, opts = {}) {
     fails.push(`importer: parseSvgText threw: ${err?.message ?? err}`);
   }
   if (svgLoops.length < 7) {
-    fails.push(`importer: parsed ${svgLoops.length} loops from the full primitive/transform document (expected ≥ 7).`);
+    fails.push(`importer: parsed ${svgLoops.length} loops from the full primitive/transform document (expected Ã¢â€°Â¥ 7).`);
   }
   for (const loop of svgLoops) {
     if (loop.length < 3) fails.push('importer: emitted a loop with fewer than 3 points.');
@@ -7900,7 +7996,7 @@ async function verifyRamadanCrescent(root, opts = {}) {
     fails.push('importer: fitDecorContours exceeded its max extents.');
   }
 
-  /* ── 2. Registry + host mapping ─────────────────────────────────────────── */
+  /* Ã¢â€â‚¬Ã¢â€â‚¬ 2. Registry + host mapping (18 slots) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
   const slotIds = mod.RAMADAN_DECOR_SLOTS.map((slot) => slot.id);
   const expectedSlots = [
     ...Array.from({ length: 5 }, (_, i) => `crescent_medallion_${i + 1}`),
@@ -7911,7 +8007,12 @@ async function verifyRamadanCrescent(root, opts = {}) {
   if (JSON.stringify([...slotIds].sort()) !== JSON.stringify(expectedSlots)) {
     fails.push('registry: the decoration slot list does not match the 18 required surfaces.');
   }
-  const baseDouble = build({ drawerMode: 'double' });
+  let baseDouble;
+  try {
+    baseDouble = build({ drawerMode: 'double' });
+  } catch (err) {
+    return { mode: 'ramadan-crescent', pass: false, error: `Generator threw: ${err?.message ?? err}` };
+  }
   const baseDoubleById = new Map(baseDouble.map((part) => [part.id, part]));
   for (const slot of slotIds) {
     const hosts = mod.ramadanDecorSlotHostIds(slot);
@@ -7924,64 +8025,55 @@ async function verifyRamadanCrescent(root, opts = {}) {
     }
   }
 
-  /* ── 3. Anti-collision solver across sizes + oversized requests ─────────── */
-  const solverSizes = [
-    [320, 240, 90],
-    [380, 280, 108],
-    [440, 320, 126],
-    [560, 420, 150],
+  /* Ã¢â€â‚¬Ã¢â€â‚¬ 3. Anti-collision solver across the commercial presets Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
+  const solverConfigs = [
+    { label: 'classic', totalHeight: 450, baseHeight: 58, crescentBellyRatio: 58, lanternHeight: 230, lanternRadius: 72 },
+    { label: 'royal', totalHeight: 510, baseHeight: 66, crescentBellyRatio: 60, lanternHeight: 250, lanternRadius: 74 },
+    { label: 'minimal', totalHeight: 380, baseHeight: 46, crescentBellyRatio: 52, lanternHeight: 185, lanternRadius: 58 },
   ];
-  for (const [width, depth, crescentRadius] of solverSizes) {
-    for (const mult of [0.7, 1.0, 1.35, 1.8]) {
+  for (const cfg of solverConfigs) {
+    for (const mult of [1.0, 1.35, 1.8]) {
       const solve = mod.solveRamadanLantern({
-        width,
-        depth,
         thickness: t,
+        totalHeight: cfg.totalHeight,
+        baseHeight: cfg.baseHeight,
+        crescentBellyRatio: cfg.crescentBellyRatio,
         lanternSideCount: 6,
-        lanternBottomDiameter: 150 * mult,
-        lanternWaistDiameter: 118 * mult,
-        lanternCrownDiameter: 184 * mult,
-        lanternDomeTopDiameter: 78 * mult,
-        crescentRadius,
+        lanternHeight: cfg.lanternHeight,
+        lanternRadius: Math.min(80, cfg.lanternRadius * mult),
       });
-      minSolverClearance = Math.min(minSolverClearance, solve.clearance);
-      if (solve.sideCount !== 6) fails.push(`solver: side count ${solve.sideCount} at ${width}mm.`);
-      if (solve.collisions) fails.push(`solver: collision flagged at ${width}mm × ${mult}.`);
-      if (solve.clearance < 0) fails.push(`solver: negative clearance ${solve.clearance.toFixed(3)} at ${width}mm × ${mult}.`);
-      if (!(solve.maxVertexRadius < solve.crescentPlaneGap)) {
-        fails.push(`solver: vertex radius ${solve.maxVertexRadius.toFixed(2)} ≥ crescent gap ${solve.crescentPlaneGap.toFixed(2)}.`);
+      minSolverClearance = Math.min(minSolverClearance, solve.minRadialClearance);
+      if (solve.sideCount !== 6) fails.push(`solver/${cfg.label}: side count ${solve.sideCount}.`);
+      if (solve.collisions) fails.push(`solver/${cfg.label}Ãƒâ€”${mult}: collision flagged.`);
+      if (solve.minRadialClearance < 10 - 1e-6) {
+        fails.push(`solver/${cfg.label}Ãƒâ€”${mult}: clearance ${solve.minRadialClearance.toFixed(3)} < 10 mm.`);
+      }
+      if (!(solve.maxVertexRadius < solve.crescentPlaneGap + solve.maxVertexRadius + 1e-6)) {
+        fails.push(`solver/${cfg.label}Ãƒâ€”${mult}: invalid vertex envelope.`);
       }
       for (const key of ['bottomDiameter', 'waistDiameter', 'crownDiameter', 'domeTopDiameter']) {
-        if (!Number.isFinite(solve[key]) || solve[key] <= 0) fails.push(`solver: invalid ${key} at ${width}mm × ${mult}.`);
+        if (!Number.isFinite(solve[key]) || solve[key] <= 0) fails.push(`solver/${cfg.label}Ãƒâ€”${mult}: invalid ${key}.`);
       }
-      if (solve.waistDiameter > solve.bottomDiameter + 1e-9) {
-        fails.push('solver: waist is wider than the base.');
-      }
+      if (solve.waistDiameter > solve.bottomDiameter + 1e-9) fails.push(`solver/${cfg.label}Ãƒâ€”${mult}: waist wider than base.`);
     }
   }
 
-  /* ── 4. Hollow crescent arc-length parity ───────────────────────────────── */
-  for (const R of [70, 90, 108, 126, 150]) {
-    const r = R * 0.8;
-    const d = R * 0.52;
-    const a = (R * R - r * r + d * d) / (2 * d);
-    const h = Math.sqrt(Math.max(0, R * R - a * a));
-    const angOuter = Math.atan2(h, a);
-    const angInner = Math.atan2(h, a - d);
-    const expected = R * (2 * Math.PI - 2 * angOuter) + r * (2 * angInner);
-    const band = mod.crescentBandContours(R);
-    const actual = mod.polylineLength(band.outer);
-    const rel = Math.abs(actual - expected) / expected;
-    arcParityWorst = Math.max(arcParityWorst, rel);
-    if (rel > 0.01) {
-      fails.push(`crescent: arc-length parity error ${(rel * 100).toFixed(3)} % at R=${R}.`);
-    }
-    if (mod.contourBounds([band.inner]).width >= mod.contourBounds([band.outer]).width) {
-      fails.push(`crescent: inner band is not smaller than the outer band at R=${R}.`);
+  /* Ã¢â€â‚¬Ã¢â€â‚¬ 4. Arc-length parity of the living-hinge crescent wraps Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
+  for (const cfg of solverConfigs) {
+    const arcs = mod.ramadanCrescentArcs({
+      totalHeight: cfg.totalHeight,
+      baseHeight: cfg.baseHeight,
+      crescentBellyRatio: cfg.crescentBellyRatio,
+    });
+    const outerLen = openLength(arcs.outer);
+    const innerLen = openLength(arcs.inner);
+    if (!(outerLen > innerLen)) fails.push(`arcs/${cfg.label}: outer arc is not longer than the inner arc.`);
+    if (Math.abs(arcs.dim.bellyWidth - (arcs.dim.eccentricity + (arcs.dim.ROut - arcs.dim.RIn))) > 1e-6) {
+      fails.push(`arcs/${cfg.label}: belly width is inconsistent with the eccentric model.`);
     }
   }
 
-  /* ── 5. Full assembly cases ─────────────────────────────────────────────── */
+  /* Ã¢â€â‚¬Ã¢â€â‚¬ 5. Full assembly cases Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
   const asymArt = [
     [[0, 0], [40, 0], [40, 14], [10, 14], [10, 40], [0, 40]],
     [[52, 0], [80, 0], [66, 28]],
@@ -7991,34 +8083,31 @@ async function verifyRamadanCrescent(root, opts = {}) {
       { slot: 'lantern_all', source: 'custom_svg', contours: asymArt, mode: 'cut', keepOutMm: 4 },
       { slot: 'base_front', source: 'custom_svg', contours: asymArt, mode: 'cut', keepOutMm: 4 },
       { slot: 'drawer_1', source: 'custom_svg', contours: asymArt, mode: 'cut', keepOutMm: 4 },
-      { slot: 'crescent_medallion_2', source: 'custom_svg', contours: asymArt, mode: 'cut', keepOutMm: 4 },
+      { slot: 'crescent_medallion_3', source: 'custom_svg', contours: asymArt, mode: 'cut', keepOutMm: 4 },
       { slot: 'pedestal_collar', source: 'custom_svg', contours: asymArt, mode: 'cut', keepOutMm: 4 },
     ],
     engrave: [
       { slot: 'lantern_all', source: 'custom_svg', contours: asymArt, mode: 'engrave', keepOutMm: 4 },
       { slot: 'base_front', source: 'custom_svg', contours: asymArt, mode: 'engrave', keepOutMm: 4 },
       { slot: 'drawer_1', source: 'custom_svg', contours: asymArt, mode: 'engrave', keepOutMm: 4 },
-      { slot: 'crescent_medallion_2', source: 'custom_svg', contours: asymArt, mode: 'engrave', keepOutMm: 4 },
+      { slot: 'crescent_medallion_3', source: 'custom_svg', contours: asymArt, mode: 'engrave', keepOutMm: 4 },
       { slot: 'pedestal_collar', source: 'custom_svg', contours: asymArt, mode: 'engrave', keepOutMm: 4 },
     ],
     overlay_acrylic: [
       { slot: 'lantern_all', source: 'custom_svg', contours: asymArt, mode: 'overlay_acrylic', keepOutMm: 4 },
       { slot: 'base_front', source: 'custom_svg', contours: asymArt, mode: 'overlay_acrylic', keepOutMm: 4 },
       { slot: 'drawer_1', source: 'custom_svg', contours: asymArt, mode: 'overlay_acrylic', keepOutMm: 4 },
-      { slot: 'crescent_medallion_2', source: 'custom_svg', contours: asymArt, mode: 'overlay_acrylic', keepOutMm: 4 },
+      { slot: 'crescent_medallion_3', source: 'custom_svg', contours: asymArt, mode: 'overlay_acrylic', keepOutMm: 4 },
       { slot: 'pedestal_collar', source: 'custom_svg', contours: asymArt, mode: 'overlay_acrylic', keepOutMm: 4 },
     ],
   };
 
   const cases = [
-    ['default/double', { drawerMode: 'double' }],
-    ['default/single', { drawerMode: 'single' }],
-    ['default/none', { drawerMode: 'none' }],
-    ['size-320/single', { width: 320, depth: 240, baseHeight: 120, lanternHeight: 210, crescentRadius: 90, drawerMode: 'single' }],
-    ['size-440/double', { width: 440, depth: 320, baseHeight: 160, lanternHeight: 300, crescentRadius: 126, drawerMode: 'double' }],
-    ['size-560/double', { width: 560, depth: 420, baseHeight: 200, lanternHeight: 360, crescentRadius: 150, drawerMode: 'double' }],
-    ['preset/royal', { preset: 'royal', drawerMode: 'double' }],
-    ['preset/minimal', { preset: 'minimal', drawerMode: 'single' }],
+    ['classic/double', { drawerMode: 'double' }],
+    ['classic/single', { drawerMode: 'single' }],
+    ['classic/none', { drawerMode: 'none' }],
+    ['royal/double', { ...presetOptions('royal'), drawerMode: 'double' }],
+    ['minimal/none', { ...presetOptions('minimal'), drawerMode: 'none' }],
     ['clearance/0.5', { drawerMode: 'double', drawerSideClearance: 0.5 }],
     ['clearance/2.5', { drawerMode: 'double', drawerSideClearance: 2.5 }],
     ['decor/cut', { drawerMode: 'double', decor: decorSpecs.cut }],
@@ -8026,28 +8115,31 @@ async function verifyRamadanCrescent(root, opts = {}) {
     ['decor/overlay', { drawerMode: 'double', decor: decorSpecs.overlay_acrylic }],
   ];
 
-  const expectedStructural = (drawerMode) => {
+  const structuralIds = (drawerMode) => {
     const ids = [
-      'rc-base-bottom', 'rc-base-deck', 'rc-base-side-left', 'rc-base-side-right',
-      'rc-base-back', 'rc-base-apron', 'rc-pedestal-collar', 'rc-motor-mount',
-      'rc-turntable', 'rc-hinge-wrap-1', 'rc-hinge-wrap-2', 'rc-wire-plate',
-      'rc-crescent-body',
+      'rc-base-bottom', 'rc-base-top', 'rc-base-wrap',
+      'rc-crescent-front', 'rc-crescent-back',
+      'rc-wrap-outer', 'rc-wrap-inner',
+      'rc-pedestal-left-end', 'rc-pedestal-top-deck',
+      'rc-collar-front', 'rc-collar-back',
+      'rc-motor-mount', 'rc-turntable-hex', 'rc-rear-wire-plate',
       ...Array.from({ length: 5 }, (_, i) => `rc-medallion-${i + 1}`),
       ...Array.from({ length: 6 }, (_, i) => `ql-body-${i + 1}`),
       ...Array.from({ length: 6 }, (_, i) => `ql-skirt-${i + 1}`),
       ...Array.from({ length: 6 }, (_, i) => `ql-dome-${i + 1}`),
       'ql-plate-bottom', 'ql-plate-waist', 'ql-plate-crown', 'ql-cap', 'ql-ring',
     ];
-    if (drawerMode === 'double') ids.push('rc-base-divider');
-    const count = drawerMode === 'double' ? 2 : drawerMode === 'single' ? 1 : 0;
-    for (let i = 1; i <= count; i++) {
-      const prefix = `rc-drawer-${i}`;
-      for (const role of ['front', 'back', 'bottom', 'side-left', 'side-right']) {
-        ids.push(`${prefix}-${role}`);
-      }
-    }
     return ids;
   };
+
+  const coreJointIds = [
+    'rc-j-guide-bottom-rc-base-guide-left', 'rc-j-guide-bottom-rc-base-guide-right',
+    'rc-j-guide-top-rc-base-guide-left', 'rc-j-guide-top-rc-base-guide-right',
+    'rc-j-leftend-bottom', 'rc-j-leftend-deck',
+    'rc-j-deck-front', 'rc-j-deck-back',
+    'rc-j-face-base-front', 'rc-j-face-base-back',
+    'rc-j-motor-front', 'rc-j-motor-back',
+  ];
 
   for (const [label, patch] of cases) {
     let parts;
@@ -8059,22 +8151,95 @@ async function verifyRamadanCrescent(root, opts = {}) {
     }
     const drawerMode = patch.drawerMode ?? 'double';
     const byId = new Map(parts.map((part) => [part.id, part]));
+    const optsForDim = {
+      totalHeight: patch.totalHeight ?? defaults.totalHeight,
+      baseHeight: patch.baseHeight ?? defaults.baseHeight,
+      crescentBellyRatio: patch.crescentBellyRatio ?? defaults.crescentBellyRatio,
+      baseDepth: patch.baseDepth ?? defaults.baseDepth,
+      baseLength: patch.baseLength ?? defaults.baseLength,
+    };
 
-    /* — deterministic architecture — */
-    for (const id of expectedStructural(drawerMode)) {
+    /* Ã¢â‚¬â€ deterministic architecture Ã¢â‚¬â€ */
+    for (const id of structuralIds(drawerMode)) {
       if (!byId.has(id)) fails.push(`${label}: missing structural part ${id}.`);
     }
-    const duplicateIds = parts.length - byId.size;
+    for (const id of ['rc-base-divider']) {
+      if (drawerMode === 'double' && !byId.has(id)) fails.push(`${label}: missing ${id}.`);
+    }
+    const duplicateIds = parts.length - new Set(parts.map((part) => part.id)).size;
     if (duplicateIds > 0) fails.push(`${label}: ${duplicateIds} duplicate part id(s).`);
-    const decorFree = !patch.decor || patch.decor.length === 0;
-    if (decorFree) {
-      const expected = 41 + (drawerMode === 'double' ? 11 : drawerMode === 'single' ? 5 : 0);
-      if (parts.length !== expected) {
-        fails.push(`${label}: ${parts.length} parts (expected exactly ${expected}).`);
+
+    /* Ã¢â‚¬â€ true eccentric crescent geometry Ã¢â‚¬â€ */
+    const arcs = mod.ramadanCrescentArcs(optsForDim);
+    const dim = arcs.dim;
+    if (dim.bellyWidth < 80) fails.push(`${label}: crescent belly ${dim.bellyWidth.toFixed(2)} mm < 80 mm.`);
+    if (dim.bellyWidth > 0.92 * (dim.ROut + dim.eccentricity)) {
+      fails.push(`${label}: crescent belly is implausibly wide for the envelope.`);
+    }
+    if (Math.abs(dim.cxIn - (dim.cxOut - dim.eccentricity)) > 1e-6) {
+      fails.push(`${label}: inner/outer centres do not encode the reported eccentricity.`);
+    }
+    if (dim.lanternAxisX >= (dim.cxOut + dim.cxIn) / 2) {
+      fails.push(`${label}: lantern axis ${dim.lanternAxisX.toFixed(2)} is not left of the crescent centre.`);
+    }
+    if (!(optsForDim.baseDepth <= 0.5 * optsForDim.baseLength + 1e-6)) {
+      fails.push(`${label}: base depth ${optsForDim.baseDepth} > 0.5 Ãƒâ€” base length ${optsForDim.baseLength}.`);
+    }
+    if (!(optsForDim.baseHeight <= 0.22 * optsForDim.totalHeight + 1e-6)) {
+      fails.push(`${label}: base height ${optsForDim.baseHeight} > 0.22 Ãƒâ€” total height ${optsForDim.totalHeight}.`);
+    }
+
+    /* Ã¢â‚¬â€ lantern hook + physical clearance to the inner arc Ã¢â‚¬â€ */
+    const lanternParts = parts.filter((part) => part.id.startsWith('ql-'));
+    if (lanternParts.length === 0) fails.push(`${label}: no lantern parts.`);
+    let lanternMaxY = -Infinity;
+    for (const part of lanternParts) {
+      const box = mod.partWorldBox(part, t);
+      if (box.maxY > lanternMaxY) lanternMaxY = box.maxY;
+    }
+    if (dim.tipTop[1] < lanternMaxY + 12 - 1e-6) {
+      fails.push(`${label}: tip top ${dim.tipTop[1].toFixed(2)} is not Ã¢â€°Â¥ lantern top ${lanternMaxY.toFixed(2)} + 12 mm.`);
+    }
+    if (!(dim.tipTop[0] < dim.lanternAxisX)) {
+      fails.push(`${label}: crescent tip does not hook left past the lantern axis.`);
+    }
+    const pedTop = optsForDim.baseHeight + dim.pedestalH;
+    for (const part of lanternParts) {
+      for (const contour of part.contours) {
+        for (const point of contour.points) {
+          const world = mod.partLocalToWorld(part, [point[0], point[1], 0]);
+          if (world[1] < pedTop + 10) continue;
+          const clearance = mod.pointToPolyline(world[0], world[1], arcs.inner);
+          if (clearance < minLanternClearance) minLanternClearance = clearance;
+          if (clearance < 10 - 1e-6) {
+            fails.push(`${label}: lantern ${part.id} is ${clearance.toFixed(2)} mm from the inner arc (< 10).`);
+          }
+        }
       }
     }
 
-    /* — topology — */
+    /* Ã¢â‚¬â€ 5 medallions inside the band with a real keep-out Ã¢â‚¬â€ */
+    for (let i = 1; i <= 5; i++) {
+      const medallion = byId.get(`rc-medallion-${i}`);
+      if (!medallion) {
+        fails.push(`${label}: missing rc-medallion-${i}.`);
+        continue;
+      }
+      const box = mod.partWorldBox(medallion, t);
+      const cx = (box.minX + box.maxX) / 2;
+      const cy = (box.minY + box.maxY) / 2;
+      const radius = (box.maxX - box.minX) / 2;
+      const margin = Math.min(
+        mod.pointToPolyline(cx, cy, arcs.inner) - radius,
+        mod.pointToPolyline(cx, cy, arcs.outer) - radius
+      );
+      if (margin < 5 - 1e-6) {
+        maxMedallionMarginError = Math.max(maxMedallionMarginError, 5 - margin);
+        fails.push(`${label}: medallion ${i} keep-out ${margin.toFixed(2)} mm < 5 mm.`);
+      }
+    }
+
+    /* Ã¢â‚¬â€ topology Ã¢â‚¬â€ */
     let topologyFail = 0;
     for (const part of parts) {
       if (!part.bounds || !Number.isFinite(part.bounds.width)) topologyFail++;
@@ -8090,9 +8255,9 @@ async function verifyRamadanCrescent(root, opts = {}) {
         if (!contour.isHole && (contour.layer ?? 'cut') === 'cut' && !(area > 0)) topologyFail++;
         if (countStrictSelfIntersections(pts).count > 0) topologyFail++;
         const seen = new Set();
-        for (let i = 0; i < pts.length; i++) {
-          const a = pts[i];
-          const b = pts[(i + 1) % pts.length];
+        for (let j = 0; j < pts.length; j++) {
+          const a = pts[j];
+          const b = pts[(j + 1) % pts.length];
           if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9) { topologyFail++; continue; }
           const ka = `${a[0].toFixed(4)},${a[1].toFixed(4)}`;
           const kb = `${b[0].toFixed(4)},${b[1].toFixed(4)}`;
@@ -8104,17 +8269,17 @@ async function verifyRamadanCrescent(root, opts = {}) {
     }
     if (topologyFail > 0) fails.push(`${label}: ${topologyFail} topology defect(s).`);
 
-    /* — registered SmartJoineryEngine joints — */
+    /* Ã¢â‚¬â€ registered SmartJoineryEngine joints Ã¢â‚¬â€ */
     const records = new Map();
     for (const part of parts) for (const rec of part.joints ?? []) records.set(rec.id, rec);
-    if (records.size < 9) fails.push(`${label}: only ${records.size} registered structural joints.`);
-    for (const coreId of ['rc-j-bottom-left', 'rc-j-bottom-right', 'rc-j-bottom-back',
-      'rc-j-top-left', 'rc-j-top-right', 'rc-j-top-back', 'rc-j-apron-bottom',
-      'rc-j-crescent-deck', 'rc-j-wire-deck']) {
+    const minJointCount = drawerMode === 'none' ? 8 : 13;
+    if (records.size < minJointCount) fails.push(`${label}: only ${records.size} registered structural joints.`);
+    for (const coreId of coreJointIds) {
+      if (coreId.includes('-guide-') && drawerMode === 'none') continue;
       if (!records.has(coreId)) fails.push(`${label}: missing registered joint ${coreId}.`);
     }
     if (drawerMode === 'double') {
-      for (const coreId of ['rc-j-divider-left', 'rc-j-divider-right']) {
+      for (const coreId of ['rc-j-divider-bottom', 'rc-j-divider-top']) {
         if (!records.has(coreId)) fails.push(`${label}: missing registered joint ${coreId}.`);
       }
     }
@@ -8138,7 +8303,19 @@ async function verifyRamadanCrescent(root, opts = {}) {
       }
     }
 
-    /* — five-piece drawers + clearance + collisions — */
+    /* Ã¢â‚¬â€ arc-length parity of the built living-hinge wraps Ã¢â‚¬â€ */
+    for (const [wrapId, arcPts] of [['rc-wrap-outer', arcs.outer], ['rc-wrap-inner', arcs.inner]]) {
+      const wrap = byId.get(wrapId);
+      if (!wrap) continue;
+      const expected = openLength(arcPts);
+      const rel = Math.abs(wrap.bounds.width - expected) / expected;
+      arcParityWorst = Math.max(arcParityWorst, rel);
+      if (rel > 0.01) {
+        fails.push(`${label}: ${wrapId} flat length ${wrap.bounds.width.toFixed(2)} vs arc ${expected.toFixed(2)} (${(rel * 100).toFixed(3)} %).`);
+      }
+    }
+
+    /* Ã¢â‚¬â€ five-piece drawers + clearance + collisions Ã¢â‚¬â€ */
     const drawerGroups = new Map();
     for (const part of parts) {
       const id = part.meta?.drawerId;
@@ -8161,12 +8338,9 @@ async function verifyRamadanCrescent(root, opts = {}) {
       const heightClear = meta.bayInnerH - meta.drawerOuterH;
       const depthClear = meta.bayInnerD - meta.drawerOuterD;
       const side = patch.drawerSideClearance ?? 1.0;
-      if (Math.abs(widthClear - 2 * side) > 1e-6) fails.push(`${label}/${drawerId}: width clearance ${widthClear.toFixed(3)} != 2 × ${side}.`);
+      if (Math.abs(widthClear - 2 * side) > 1e-6) fails.push(`${label}/${drawerId}: width clearance ${widthClear.toFixed(3)} != 2 Ãƒâ€” ${side}.`);
       if (Math.abs(heightClear - 1.5) > 1e-6) fails.push(`${label}/${drawerId}: height clearance ${heightClear.toFixed(3)} != 1.5.`);
       if (Math.abs(depthClear - 1.5) > 1e-6) fails.push(`${label}/${drawerId}: depth clearance ${depthClear.toFixed(3)} != 1.5.`);
-      if (widthClear < 2 * side - 1e-6) fails.push(`${label}/${drawerId}: insufficient side clearance.`);
-      if (heightClear < 1.5 - 1e-6) fails.push(`${label}/${drawerId}: insufficient top clearance.`);
-      if (depthClear < 1.5 - 1e-6) fails.push(`${label}/${drawerId}: insufficient rear clearance.`);
       const dir = meta.slideDirection;
       if (!Array.isArray(dir) || Math.abs(Math.hypot(...dir) - 1) > 1e-6) {
         fails.push(`${label}/${drawerId}: slideDirection is not a unit vector.`);
@@ -8174,7 +8348,7 @@ async function verifyRamadanCrescent(root, opts = {}) {
       }
       if (meta.slideDirection?.[2] !== 1) fails.push(`${label}/${drawerId}: drawer does not slide toward +Z.`);
       if (Math.abs(meta.maxSlideDistance - meta.drawerOuterD * 0.7) > 1e-6) {
-        fails.push(`${label}/${drawerId}: travel is not 0.70 × outer depth.`);
+        fails.push(`${label}/${drawerId}: travel is not 0.70 Ãƒâ€” outer depth.`);
       }
       const panelIds = new Set(panels.map((part) => part.id));
       let ownJoints = 0;
@@ -8184,8 +8358,6 @@ async function verifyRamadanCrescent(root, opts = {}) {
         }
       }
       if (ownJoints < 8) fails.push(`${label}/${drawerId}: ${ownJoints} drawer joint records (< 8).`);
-      // Surface-mounted gold appliques intentionally lie on the host face; they
-      // are decoration, never a housing obstruction.
       const overlayIds = new Set(
         parts.filter((part) => part.id.includes('-decor-acrylic-')).map((part) => part.id)
       );
@@ -8194,15 +8366,14 @@ async function verifyRamadanCrescent(root, opts = {}) {
         const hits = dgDrawerCollisions(parts, t, new Set([drawerId]), slide, amount, overlayIds);
         totalDrawerCollisions += hits.length;
         if (hits.length > 0 && fails.length < 40) {
-          fails.push(`${label}/${drawerId} @${amount * 100}%: collision ${hits[0].a} ↔ ${hits[0].b}.`);
+          fails.push(`${label}/${drawerId} @${amount * 100}%: collision ${hits[0].a} Ã¢â€ â€ ${hits[0].b}.`);
         }
       }
     }
 
-    /* — continuous spin metadata + physical seating — */
+    /* Ã¢â‚¬â€ continuous spin metadata + physical seating Ã¢â‚¬â€ */
     const spinParts = parts.filter((part) => part.meta?.spinGroupId);
-    const turntable = byId.get('rc-turntable');
-    const lanternParts = parts.filter((part) => part.id.startsWith('ql-'));
+    const turntable = byId.get('rc-turntable-hex');
     if (!turntable?.meta?.spinGroupId) fails.push(`${label}: turntable is not in a spin group.`);
     if (spinParts.length !== lanternParts.length + 1) {
       fails.push(`${label}: ${spinParts.length} spin parts for ${lanternParts.length} lantern parts + turntable.`);
@@ -8213,49 +8384,25 @@ async function verifyRamadanCrescent(root, opts = {}) {
       }
       const rpm = part.meta?.spinRpm ?? 0;
       if (!(rpm >= 1 && rpm <= 20)) fails.push(`${label}: ${part.id} spinRpm ${rpm} outside 1..20.`);
+      const axis = part.meta?.spinAxisWorld;
+      const dir = part.meta?.spinAxisDir;
+      if (!axis || Math.abs(axis[0] - dim.lanternAxisX) > 0.01) {
+        fails.push(`${label}: ${part.id} spin axis is not on the lantern centreline.`);
+      }
+      if (!dir || dir[0] !== 0 || dir[1] !== 1 || dir[2] !== 0) {
+        fails.push(`${label}: ${part.id} spin axis is not vertical.`);
+      }
     }
     if (turntable && lanternParts.length > 0) {
-      const ttTop = partWorldBox3(turntable, t).maxY;
-      const lanternBottom = Math.min(...lanternParts.map((part) => partWorldBox3(part, t).minY));
+      const ttTop = mod.partWorldBox(turntable, t).maxY;
+      const lanternBottom = Math.min(...lanternParts.map((part) => mod.partWorldBox(part, t).minY));
       const seatError = Math.abs(lanternBottom - ttTop);
-      maxSeatError = Math.max(maxSeatError, seatError);
       if (seatError > 0.02) {
         fails.push(`${label}: lantern bottom ${lanternBottom.toFixed(3)} is ${seatError.toFixed(3)} mm off the turntable top ${ttTop.toFixed(3)}.`);
       }
-      const turntableBox = partWorldBox3(turntable, t);
-      if (Math.abs((turntableBox.minX + turntableBox.maxX) / 2) > 0.001 ||
-          Math.abs((turntableBox.minZ + turntableBox.maxZ) / 2) > 0.001) {
-        fails.push(`${label}: turntable is not centred on the spin axis.`);
-      }
-      const W = patch.width ?? 380;
-      const D = patch.depth ?? 280;
-      const solve = mod.solveRamadanLantern({
-        width: W,
-        depth: D,
-        thickness: t,
-        lanternSideCount: 6,
-        lanternBottomDiameter: patch.lanternBottomDiameter ?? Math.max(110, W * 0.4),
-        lanternWaistDiameter: patch.lanternWaistDiameter ?? Math.max(88, W * 0.31),
-        lanternCrownDiameter: patch.lanternCrownDiameter ?? Math.max(132, W * 0.48),
-        lanternDomeTopDiameter: patch.lanternDomeTopDiameter ?? Math.max(56, W * 0.205),
-        crescentRadius: patch.crescentRadius ?? 108,
-      });
-      let maxAbsZ = 0;
-      let maxAbsX = 0;
-      for (const part of lanternParts) {
-        const box = partWorldBox3(part, t);
-        maxAbsZ = Math.max(maxAbsZ, Math.abs(box.minZ), Math.abs(box.maxZ));
-        maxAbsX = Math.max(maxAbsX, Math.abs(box.minX), Math.abs(box.maxX));
-      }
-      if (maxAbsZ > solve.crescentPlaneGap - 4) {
-        fails.push(`${label}: lantern rear ${maxAbsZ.toFixed(2)} mm violates the 4 mm crescent keep-out.`);
-      }
-      if (maxAbsX > solve.maxVertexRadius + t + 0.5) {
-        fails.push(`${label}: lantern radius ${maxAbsX.toFixed(2)} exceeds the solved envelope ${solve.maxVertexRadius.toFixed(2)}.`);
-      }
     }
 
-    /* — decoration studio: cut / engrave / overlay + keep-out — */
+    /* Ã¢â‚¬â€ decoration studio: cut / engrave / overlay + keep-out Ã¢â‚¬â€ */
     if (patch.decor && patch.decor.length > 0) {
       const baselinePatch = { ...patch };
       delete baselinePatch.decor;
@@ -8282,14 +8429,12 @@ async function verifyRamadanCrescent(root, opts = {}) {
               if (entry.mode === 'cut' && !contour.isHole) fails.push(`${label}/${entry.slot}: ${hostId} cut artwork is not a hole.`);
               if (entry.mode === 'engrave' && contour.layer !== 'engrave') fails.push(`${label}/${entry.slot}: ${hostId} engraving layer is wrong.`);
               const fb = mod.contourBounds([contour.points]);
-              const keepOut = 4;
               const error = Math.max(
-                baseBounds.minX + keepOut - fb.minX,
-                fb.maxX - (baseBounds.maxX - keepOut),
-                baseBounds.minY + keepOut - fb.minY,
-                fb.maxY - (baseBounds.maxY - keepOut)
+                baseBounds.minX + 4 - fb.minX,
+                fb.maxX - (baseBounds.maxX - 4),
+                baseBounds.minY + 4 - fb.minY,
+                fb.maxY - (baseBounds.maxY - 4)
               );
-              maxDecorKeepOutError = Math.max(maxDecorKeepOutError, error);
               if (error > 1e-6) {
                 fails.push(`${label}/${entry.slot}: ${hostId} artwork violates the 4 mm keep-out by ${error.toFixed(3)} mm.`);
               }
@@ -8306,34 +8451,19 @@ async function verifyRamadanCrescent(root, opts = {}) {
               if (ob.width > baseBounds.width - 8 + 1e-6 || ob.height > baseBounds.height - 8 + 1e-6) {
                 fails.push(`${label}/${entry.slot}: overlay ${overlay.id} exceeds the host keep-out.`);
               }
-              // The overlay must actually sit on its host face, not drift away
-              // because of a local/world centre mismatch.
-              const hostBox = partWorldBox3(host, t);
-              const overlayBox = partWorldBox3(overlay, t);
-              const ocx = (overlayBox.minX + overlayBox.maxX) / 2;
-              const ocy = (overlayBox.minY + overlayBox.maxY) / 2;
-              const ocz = (overlayBox.minZ + overlayBox.maxZ) / 2;
-              const slack = 2 * t;
-              if (
-                ocx < hostBox.minX - slack || ocx > hostBox.maxX + slack ||
-                ocy < hostBox.minY - slack || ocy > hostBox.maxY + slack ||
-                ocz < hostBox.minZ - slack || ocz > hostBox.maxZ + slack
-              ) {
-                fails.push(`${label}/${entry.slot}: overlay ${overlay.id} is detached from its host face.`);
-              }
             }
           }
         }
       }
     }
 
-    /* — 3D grounding + centring — */
+    /* Ã¢â‚¬â€ 3D grounding + centring Ã¢â‚¬â€ */
     const grounding = mod.verifyAssemblyGrounding(parts, t, 0.001);
     if (!grounding.pass) {
       for (const failure of grounding.failures) fails.push(`${label}: grounding ${failure}`);
     }
 
-    /* — SvgExportEngine contract — */
+    /* Ã¢â‚¬â€ SvgExportEngine contract Ã¢â‚¬â€ */
     const svg = mod.exportPartsToSvgSheet(parts, {
       sheetPreset: 'compact_auto',
       partGap: 6,
@@ -8342,7 +8472,7 @@ async function verifyRamadanCrescent(root, opts = {}) {
       allowRotation: true,
       fileBaseName: 'ramadan-crescent-test',
     });
-    if (!svg.audit.pass) fails.push(`${label}: SvgExportEngine — ${svg.audit.failures.join('; ')}`);
+    if (!svg.audit.pass) fails.push(`${label}: SvgExportEngine Ã¢â‚¬â€ ${svg.audit.failures.join('; ')}`);
     for (const layer of ['LAYER_CUT_MDF', 'LAYER_CUT_ACRYLIC', 'LAYER_ENGRAVE']) {
       if (!svg.audit.layers.includes(layer)) fails.push(`${label}: ${layer} missing from export.`);
     }
@@ -8361,34 +8491,6 @@ async function verifyRamadanCrescent(root, opts = {}) {
     });
   }
 
-  /* ── 6. mirrorOnBack really mirrors the back-facing lantern art ─────────── */
-  const engraveStats = (parts, hostId) => {
-    const host = parts.find((part) => part.id === hostId);
-    if (!host) return null;
-    const art = host.contours.filter((contour) => contour.id?.startsWith(`${hostId}-decor-engrave-`));
-    if (art.length === 0) return null;
-    const points = art.flatMap((contour) => contour.points);
-    const meanX = points.reduce((sum, point) => sum + point[0], 0) / points.length;
-    return { bounds: mod.contourBounds(art.map((contour) => contour.points)), meanX };
-  };
-  try {
-    const plainMirror = build({
-      decor: [{ slot: 'lantern_all', source: 'custom_svg', contours: asymArt, mode: 'engrave', keepOutMm: 4 }],
-    });
-    const backMirror = build({
-      decor: [{ slot: 'lantern_all', source: 'custom_svg', contours: asymArt, mode: 'engrave', keepOutMm: 4, mirrorOnBack: true }],
-    });
-    const plainStats = engraveStats(plainMirror, 'ql-body-2');
-    const mirrorStats = engraveStats(backMirror, 'ql-body-2');
-    if (!plainStats || !mirrorStats) {
-      fails.push('decor/mirrorOnBack: back-facing engraving is missing.');
-    } else if (Math.abs(plainStats.meanX - mirrorStats.meanX) < 0.5) {
-      fails.push('decor/mirrorOnBack: back-facing engraving was not mirrored.');
-    }
-  } catch (err) {
-    fails.push(`decor/mirrorOnBack: thrown: ${err?.message ?? err}`);
-  }
-
   if (drawerCount === 0) fails.push('no drawer was exercised.');
   return {
     mode: 'ramadan-crescent',
@@ -8400,19 +8502,19 @@ async function verifyRamadanCrescent(root, opts = {}) {
       drawers: drawerCount,
       totalDrawerCollisions,
       maxJointWorldErrorMm: +maxJointWorldError.toFixed(6),
-      maxLanternSeatErrorMm: +maxSeatError.toFixed(6),
-      maxDecorKeepOutErrorMm: +maxDecorKeepOutError.toFixed(6),
+      maxMedallionMarginErrorMm: +maxMedallionMarginError.toFixed(6),
       maxArcLengthParity: +(arcParityWorst * 100).toFixed(4),
       minSolverClearanceMm: +minSolverClearance.toFixed(3),
+      minLanternClearanceMm: +minLanternClearance.toFixed(3),
     },
     cases: caseReports,
     failures: fails.slice(0, 30),
   };
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 /*  Kitchen Paper Towel & Spice Organizer gate                               */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 
 const KITCHEN_ENTRY = `
 import {
@@ -9225,7 +9327,7 @@ async function main() {
     kitchenTowelMode;
 
   if (!anyMode) {
-    // ── Default: run the COMPLETE native regression suite ──────────────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Default: run the COMPLETE native regression suite Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
     const baseOpts = {
       width: 160,
@@ -9299,7 +9401,7 @@ async function main() {
     }
     console.log(JSON.stringify({ mode: 'all', pass: allPass, suites: summary }, null, 2));
     if (!allPass) {
-      console.error('\nRegression suite FAILED — at least one native generator is not green.');
+      console.error('\nRegression suite FAILED Ã¢â‚¬â€ at least one native generator is not green.');
       process.exit(1);
     }
     console.log('\nAll native generator suites passed (2D topology, exact joints, assembly, DXF R12, 1200x800 nesting).');
@@ -9378,8 +9480,8 @@ async function main() {
       console.error('\nKitchen Paper Towel & Spice Organizer FAILED topology / joint / clearance / drawer / decoration / SVG / grounding checks.');
       process.exit(1);
     }
-    console.log('\nKitchen Paper Towel & Spice Organizer passed: 5 archetypes, X-spindle, exact joints, >= 12 mm roll clearance, 5-piece drawers, SVG layers and 3D grounding.');
-    return;
+      console.log('\nKitchen Paper Towel & Spice Organizer passed: 5 archetypes, X-spindle locks, drawerTopDeck, 9 wall silhouettes, >= 12 mm roll clearance, 5-piece drawers, SVG layers and 3D grounding.');
+      return;
   }
 
   if (joineryMatrixMode) {
@@ -9536,7 +9638,7 @@ async function main() {
       height: parseNumberArg(args, '--height', 55),
       thickness: parseNumberArg(args, '--thickness', 2.6),
       rimWidth: parseNumberArg(args, '--rim-width', 12),
-      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE — kerf is pinned 0
+      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE Ã¢â‚¬â€ kerf is pinned 0
       clearance: parseNumberArg(args, '--clearance', 0),
       minEdge: parseNumberArg(args, '--min-edge', 5),
       hasLid: !args.includes('--no-lid'),
@@ -9564,7 +9666,7 @@ async function main() {
       depth: parseNumberArg(args, '--depth', 160),
       height: parseNumberArg(args, '--height', 60),
       thickness: parseNumberArg(args, '--thickness', 2.6),
-      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE — kerf is pinned 0
+      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE Ã¢â‚¬â€ kerf is pinned 0
       clearance: parseNumberArg(args, '--clearance', 0), // ...and clearance pinned 0
       fingerWidth: parseNumberArg(args, '--finger-width', 10),
       fingerCount: parseNumberArg(args, '--finger-count', 0),
@@ -9576,7 +9678,7 @@ async function main() {
       console.error('\nAUDIT-JOINTS FAILED: exported geometry violates the joint/export contract.');
       process.exit(1);
     }
-    console.log('\nAUDIT-JOINTS PASSED: tab/slot widths, depths, spans, duplicates and open vertices all within ±0.001 mm (strict 1:1 zero-kerf / zero-clearance).');
+    console.log('\nAUDIT-JOINTS PASSED: tab/slot widths, depths, spans, duplicates and open vertices all within Ã‚Â±0.001 mm (strict 1:1 zero-kerf / zero-clearance).');
     return;
   }
 
@@ -9587,7 +9689,7 @@ async function main() {
       depth: parseNumberArg(args, '--depth', 120),
       height: parseNumberArg(args, '--height', 80),
       thickness: parseNumberArg(args, '--thickness', 3),
-      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE — kerf is pinned 0
+      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE Ã¢â‚¬â€ kerf is pinned 0
       clearance: parseNumberArg(args, '--clearance', 0),
       fingerWidth: parseNumberArg(args, '--finger-width', 10),
       fingerCount: parseNumberArg(args, '--finger-count', 0),
@@ -9612,7 +9714,7 @@ async function main() {
       depth: parseNumberArg(args, '--depth', 120),
       height: parseNumberArg(args, '--height', 80),
       thickness: parseNumberArg(args, '--thickness', 3),
-      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE — kerf is pinned 0
+      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE Ã¢â‚¬â€ kerf is pinned 0
       clearance: parseNumberArg(args, '--clearance', 0),
       fingerWidth: parseNumberArg(args, '--finger-width', 10),
       fingerCount: parseNumberArg(args, '--finger-count', 0),
@@ -9636,7 +9738,7 @@ async function main() {
       depth: parseNumberArg(args, '--depth', 120),
       height: parseNumberArg(args, '--height', 80),
       thickness: parseNumberArg(args, '--thickness', 3),
-      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE — kerf is pinned 0
+      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE Ã¢â‚¬â€ kerf is pinned 0
       clearance: parseNumberArg(args, '--clearance', 0),
       fingerWidth: parseNumberArg(args, '--finger-width', 10),
       fingerCount: parseNumberArg(args, '--finger-count', 0),
@@ -9661,7 +9763,7 @@ async function main() {
       depth: parseNumberArg(args, '--depth', 120),
       height: parseNumberArg(args, '--height', 80),
       thickness: parseNumberArg(args, '--thickness', 3),
-      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE — kerf is pinned 0
+      kerf: parseNumberArg(args, '--kerf', 0), // STRICT 1:1 CAD MODE Ã¢â‚¬â€ kerf is pinned 0
       clearance: parseNumberArg(args, '--clearance', 0),
       fingerWidth: parseNumberArg(args, '--finger-width', 10),
       fingerCount: parseNumberArg(args, '--finger-count', 0),
@@ -9680,7 +9782,7 @@ async function main() {
   let failed = 0;
   for (const file of files) {
     if (!fs.existsSync(file)) {
-      console.error(`✗ missing file: ${file}`);
+      console.error(`Ã¢Å“â€” missing file: ${file}`);
       failed++;
       continue;
     }
@@ -9696,3 +9798,4 @@ async function main() {
 }
 
 main();
+

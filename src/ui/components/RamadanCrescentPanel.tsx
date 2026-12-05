@@ -197,16 +197,10 @@ export function RamadanCrescentPanel({
 
   const applyPreset = (preset: RamadanCrescentPreset) => {
     const def = RAMADAN_CRESCENT_PRESETS[preset];
-    onChange({
-      preset,
-      ...(def.width !== undefined ? { width: def.width } : {}),
-      ...(def.depth !== undefined ? { depth: def.depth } : {}),
-      ...(def.baseHeight !== undefined ? { baseHeight: def.baseHeight } : {}),
-      ...(def.lanternHeight !== undefined ? { lanternHeight: def.lanternHeight } : {}),
-      ...(def.crescentRadius !== undefined ? { crescentRadius: def.crescentRadius } : {}),
-      ...(def.crescentBand !== undefined ? { crescentBand: def.crescentBand } : {}),
-      ...(def.drawerMode !== undefined ? { drawerMode: def.drawerMode } : {}),
-    });
+    const { thickness: _omitThickness, joinery: _omitJoinery, ...rest } = def;
+    void _omitThickness;
+    void _omitJoinery;
+    onChange({ preset, ...rest });
   };
 
   const upsertDecor = (entry: RamadanDecorEntry) => {
@@ -304,100 +298,49 @@ export function RamadanCrescentPanel({
               ))}
             </div>
 
-            <Section title={ar ? 'القاعدة' : 'Base'} icon={<Boxes size={12} />}>
-              <Row label={ar ? 'العرض' : 'Width'}>
-                <NumberField value={value.width} min={260} max={760} step={5} unit="mm" onChange={(v) => onChange({ width: v })} />
+            <Section title={ar ? 'المنتج' : 'Product'} icon={<Moon size={12} />}>
+              <Row label={ar ? 'الارتفاع الكلي' : 'Total height'}>
+                <NumberField value={value.totalHeight ?? 450} min={320} max={600} step={5} unit="mm" onChange={(v) => onChange({ totalHeight: v })} />
               </Row>
-              <Row label={ar ? 'العمق' : 'Depth'}>
-                <NumberField value={value.depth} min={190} max={620} step={5} unit="mm" onChange={(v) => onChange({ depth: v })} />
+              <Row label={ar ? 'عمق الهلال' : 'Crescent depth'}>
+                <NumberField value={value.crescentDepth ?? 68} min={48} max={100} step={2} unit="mm" onChange={(v) => onChange({ crescentDepth: v })} />
               </Row>
+              <Row label={ar ? 'عرض بطن الهلال' : 'Belly width'}>
+                <NumberField value={value.crescentBellyRatio ?? 58} min={48} max={66} step={1} unit="%" onChange={(v) => onChange({ crescentBellyRatio: v })} />
+              </Row>
+            </Section>
+
+            <Section title={ar ? 'القاعدة البيضاوية' : 'Stadium base'} icon={<Boxes size={12} />}>
               <Row label={ar ? 'ارتفاع القاعدة' : 'Base height'}>
-                <NumberField value={value.baseHeight} min={90} max={280} step={5} unit="mm" onChange={(v) => onChange({ baseHeight: v })} />
+                <NumberField value={value.baseHeight ?? 58} min={42} max={85} step={2} unit="mm" onChange={(v) => onChange({ baseHeight: v })} />
               </Row>
-              <Row label={ar ? 'ارتفاع الواجهة' : 'Apron height'}>
-                <NumberField
-                  value={value.apronHeight ?? 26}
-                  min={14}
-                  max={46}
-                  step={2}
-                  unit="mm"
-                  onChange={(v) => onChange({ apronHeight: v })}
-                />
+              <Row label={ar ? 'عمق القاعدة' : 'Base depth'}>
+                <NumberField value={value.baseDepth ?? 108} min={85} max={145} step={2} unit="mm" onChange={(v) => onChange({ baseDepth: v })} />
+              </Row>
+              <Row label={ar ? 'طول القاعدة' : 'Base length'}>
+                <NumberField value={value.baseLength ?? 285} min={220} max={400} step={5} unit="mm" onChange={(v) => onChange({ baseLength: v })} />
               </Row>
             </Section>
 
-            <Section title={ar ? 'الهلال المجوّف' : 'Hollow crescent'} icon={<Moon size={12} />}>
-              <Row label={ar ? 'نصف القطر' : 'Outer radius'}>
+            <Section title={ar ? 'الفانوس الثلاثي' : '3-tier lantern'} icon={<Sparkles size={12} />}>
+              <Row label={ar ? 'ارتفاع الفانوس' : 'Lantern height'}>
                 <NumberField
-                  value={value.crescentRadius ?? 108}
-                  min={70}
-                  max={150}
-                  step={2}
-                  unit="mm"
-                  onChange={(v) => onChange({ crescentRadius: v })}
-                />
-              </Row>
-              <Row label={ar ? 'سماكة الحزام' : 'Band thickness'}>
-                <NumberField
-                  value={value.crescentBand ?? 14}
-                  min={8}
-                  max={24}
-                  step={1}
-                  unit="mm"
-                  onChange={(v) => onChange({ crescentBand: v })}
-                />
-              </Row>
-            </Section>
-
-            <Section title={ar ? 'الفانوس السداسي' : 'Hexagonal lantern'} icon={<Sparkles size={12} />}>
-              <Row label={ar ? 'الارتفاع' : 'Height'}>
-                <NumberField
-                  value={value.lanternHeight ?? 260}
-                  min={160}
+                  value={value.lanternHeight ?? 230}
+                  min={140}
                   max={420}
-                  step={10}
+                  step={5}
                   unit="mm"
                   onChange={(v) => onChange({ lanternHeight: v })}
                 />
               </Row>
-              <Row label={ar ? 'قطر الأسفل' : 'Bottom Ø'}>
+              <Row label={ar ? 'عدد نوافذ الصور' : 'Photo windows'}>
                 <NumberField
-                  value={value.lanternBottomDiameter ?? 150}
-                  min={90}
-                  max={220}
-                  step={5}
-                  unit="mm"
-                  onChange={(v) => onChange({ lanternBottomDiameter: v })}
-                />
-              </Row>
-              <Row label={ar ? 'قطر الوسط' : 'Waist Ø'}>
-                <NumberField
-                  value={value.lanternWaistDiameter ?? 118}
-                  min={70}
-                  max={200}
-                  step={5}
-                  unit="mm"
-                  onChange={(v) => onChange({ lanternWaistDiameter: v })}
-                />
-              </Row>
-              <Row label={ar ? 'قطر التاج' : 'Crown Ø'}>
-                <NumberField
-                  value={value.lanternCrownDiameter ?? 184}
-                  min={110}
-                  max={260}
-                  step={5}
-                  unit="mm"
-                  onChange={(v) => onChange({ lanternCrownDiameter: v })}
-                />
-              </Row>
-              <Row label={ar ? 'قطر القبة' : 'Dome Ø'}>
-                <NumberField
-                  value={value.lanternDomeTopDiameter ?? 78}
-                  min={40}
-                  max={140}
-                  step={5}
-                  unit="mm"
-                  onChange={(v) => onChange({ lanternDomeTopDiameter: v })}
+                  value={value.lanternPhotoWindows ?? 0}
+                  min={0}
+                  max={6}
+                  step={1}
+                  unit=""
+                  onChange={(v) => onChange({ lanternPhotoWindows: Math.round(v) })}
                 />
               </Row>
             </Section>
@@ -424,8 +367,8 @@ export function RamadanCrescentPanel({
               </select>
               <span className="text-[9.5px] text-slate-500">
                 {ar
-                  ? `المقاس الفعلي للقطعة: ${(value.crescentRadius ?? 108).toFixed(0)} / ${(value.lanternHeight ?? 260).toFixed(0)} مم — يتم احتواء الرسم تلقائياً مع هامش ٤ مم.`
-                  : `Live host size ${(value.crescentRadius ?? 108).toFixed(0)} / ${(value.lanternHeight ?? 260).toFixed(0)} mm — auto-fitted with a ≥4 mm keep-out.`}
+                  ? `الارتفاع الكلي: ${(value.totalHeight ?? 450).toFixed(0)} مم — ارتفاع الفانوس: ${(value.lanternHeight ?? 230).toFixed(0)} مم — يتم احتواء الرسم تلقائياً مع هامش ٤ مم.`
+                  : `Total height ${(value.totalHeight ?? 450).toFixed(0)} mm — lantern ${(value.lanternHeight ?? 230).toFixed(0)} mm — art auto-fitted with a ≥4 mm keep-out.`}
               </span>
             </Section>
 
@@ -704,6 +647,28 @@ export function RamadanCrescentPanel({
                     ? 'الفانوس والقرص يدوران حول المحور الرأسي تلقائياً في العارض 3D.'
                     : 'The lantern + platter spin continuously about the vertical axis in the 3D viewer.'}
                 </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  onClick={() => onChange({ spinEnabled: !(value.spinEnabled ?? true) })}
+                  className={`px-1.5 py-1.5 rounded-md text-[9.5px] font-bold border transition cursor-pointer ${
+                    value.spinEnabled ?? true
+                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                      : 'bg-[#151b26] border-[#2b3547] text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {ar ? 'دوران 360°' : '360° spin'}
+                </button>
+                <button
+                  onClick={() => onChange({ collarDecor: !(value.collarDecor ?? true) })}
+                  className={`px-1.5 py-1.5 rounded-md text-[9.5px] font-bold border transition cursor-pointer ${
+                    value.collarDecor ?? true
+                      ? 'bg-orange-500/20 border-orange-500/50 text-orange-300'
+                      : 'bg-[#151b26] border-[#2b3547] text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {ar ? 'زخارف القاعدة' : 'Base collars'}
+                </button>
               </div>
             </Section>
 
