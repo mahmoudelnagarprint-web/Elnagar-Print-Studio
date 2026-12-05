@@ -231,6 +231,14 @@ export interface PartMeta {
   };
   /** Optional surface tone hint for the 3D preview (e.g. 'walnut'). */
   surfaceTone?: string;
+  /**
+   * VISUAL-ONLY preview flag, generator-agnostic. A preview-only part is drawn
+   * by the 3D viewer exactly like `renderOnly`, but it is never a cut part: it
+   * must not reach SVG / DXF export, sheet nesting, the 2D flat view or any
+   * part count. `isCuttablePart()` (svg-export-engine.ts) is the single
+   * predicate every 2D consumer filters through.
+   */
+  previewOnly?: boolean;
   /** Free-form producer tag (e.g. 'serving-tray', 'cajonera'). */
   source?: string;
   /**

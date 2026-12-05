@@ -12,6 +12,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Part2D, LaserLayerType, JointRect } from '../../engine-2d/types';
 import { rectPolygon } from '../../engine-2d/joinery-engine';
+import { isCuttablePart } from '../../engine-2d/svg-export-engine';
 import {
   PX_PER_MM,
   formatMm,
@@ -60,12 +61,15 @@ export const Flat2DView: React.FC<Flat2DViewProps> = ({
   showJoinery = false,
   onToggleJoinery
 }) => {
+  // 3D-visual-only helpers (renderOnly / meta.previewOnly) are never drawn here.
+  // Hook first: this component early-returns for the raw-SVG engine mode.
+  const cuttableParts = useMemo(() => parts.filter(isCuttablePart), [parts]);
   if (rawSvg) {
     return <RawSvgFlatView rawSvg={rawSvg} />;
   }
   return (
     <PartsFlatView
-      parts={parts}
+      parts={cuttableParts}
       selectedPartId={selectedPartId}
       onSelectPart={onSelectPart}
       sheetW={sheetW}

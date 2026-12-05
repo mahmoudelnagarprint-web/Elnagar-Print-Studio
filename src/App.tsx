@@ -33,6 +33,7 @@ import {
 import { FingerJointSolver } from './engine-2d/joint-solver';
 import { KerfCompensator } from './engine-2d/kerf-compensator';
 import { CadExporter } from './engine-2d/dxf-exporter';
+import { isCuttablePart } from './engine-2d/svg-export-engine';
 import { Viewer3D } from './engine-3d/viewer-3d';
 import { Flat2DView } from './ui/layout/Flat2DView';
 import { VectorEditor } from './ui/editor/VectorEditor';
@@ -1306,7 +1307,7 @@ export default function App() {
               session={engineSession}
               generatorType={generatorType}
               engineActive={engineActive}
-              partsCount={generatedParts.length}
+              partsCount={generatedParts.filter(isCuttablePart).length}
             />
 
             {/* 0b. SHAPE2BOX SOURCE: upload/trace + saved-shape library + mode */}
@@ -1426,8 +1427,8 @@ export default function App() {
                 value={houseBox}
                 onChange={(patch) => setHouseBox((prev) => ({ ...prev, ...patch }))}
                 thickness={thickness}
-                woodCount={generatedParts.filter((p) => !p.renderOnly && p.material !== 'acrylic').length}
-                acrylicCount={generatedParts.filter((p) => !p.renderOnly && p.material === 'acrylic').length}
+                woodCount={generatedParts.filter((p) => isCuttablePart(p) && p.material !== 'acrylic').length}
+                acrylicCount={generatedParts.filter((p) => isCuttablePart(p) && p.material === 'acrylic').length}
                 showcase={houseShowcase}
                 onShowcaseChange={setHouseShowcase}
               />
@@ -1941,13 +1942,13 @@ export default function App() {
               >
                 <span>{t.partsTree}</span>
                 <span className="text-[10px] text-orange-400 bg-orange-500/10 px-1.5 py-0.5 rounded font-mono">
-                  {generatedParts.length}
+                  {generatedParts.filter(isCuttablePart).length}
                 </span>
               </button>
 
               {partsOpen && (
                 <div className="p-2 pt-0 flex flex-col gap-1 max-h-48 overflow-y-auto">
-                  {generatedParts.map((part) => (
+                  {generatedParts.filter(isCuttablePart).map((part) => (
                     <button
                       key={part.id}
                       onClick={() => setSelectedPartId(part.id === selectedPartId ? null : part.id)}

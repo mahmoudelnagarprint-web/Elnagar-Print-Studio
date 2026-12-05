@@ -43,6 +43,18 @@
 import { FillRule, unionD, type PathD } from 'clipper2-ts';
 import type { Part2D, Point2D } from './types';
 
+/**
+ * THE shared cutability predicate — the one gate every 2D consumer uses.
+ *
+ * A part is CUTTABLE only when it is neither `renderOnly` (legacy visual-only
+ * helper geometry) nor `meta.previewOnly` (the generator-agnostic, explicit
+ * preview flag). Such parts exist for the 3D viewer alone: they must never be
+ * nested, counted, drawn in a 2D flat view, or emitted to SVG / DXF.
+ */
+export function isCuttablePart(part: Part2D): boolean {
+  return !part.renderOnly && part.meta?.previewOnly !== true;
+}
+
 /* ══════════════════════════════════════════════════════════════════════════ */
 /*  0. Public contracts                                                        */
 /* ══════════════════════════════════════════════════════════════════════════ */
@@ -526,7 +538,8 @@ function resolveDuplicateCutSegments(contours: NormalizedContour[]): NormalizedC
  *   3. translate every vertex by (−minX, −minY) so the part starts at (0, 0).
  */
 export function normalizePart(part: Part2D, sourceIndex = 0): NormalizedPart | null {
-  if (!part || part.renderOnly) return null;
+  // renderOnly helpers AND meta.previewOnly parts are 3D-visual-only.
+  if (!part || !isCuttablePart(part)) return null;
 
   const sanitized: NormalizedContour[] = [];
   for (const contour of part.contours ?? []) {

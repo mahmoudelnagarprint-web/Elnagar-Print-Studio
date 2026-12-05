@@ -10,7 +10,7 @@
 
 import React, { useMemo } from 'react';
 import type { Part2D } from '../../engine-2d/types';
-import { nestParts2D, type SvgSheetPreset } from '../../engine-2d/svg-export-engine';
+import { nestParts2D, isCuttablePart, type SvgSheetPreset } from '../../engine-2d/svg-export-engine';
 import type { Language } from './i18n';
 
 export interface SheetCanvasProps {
@@ -36,16 +36,19 @@ export const SheetCanvas: React.FC<SheetCanvasProps> = ({
   groupByMaterial = true,
   lang = 'ar',
 }) => {
+  // Visual-only helpers (renderOnly / meta.previewOnly) never nest, count or draw.
+  const cuttableParts = useMemo(() => parts.filter(isCuttablePart), [parts]);
+
   const nesting = useMemo(
     () =>
-      nestParts2D(parts, {
+      nestParts2D(cuttableParts, {
         sheetPreset: preset,
         sheetMargin: margin,
         partGap: gap,
         allowRotation,
         groupByMaterial,
       }),
-    [parts, preset, margin, gap, allowRotation, groupByMaterial]
+    [cuttableParts, preset, margin, gap, allowRotation, groupByMaterial]
   );
 
   const ar = lang === 'ar';

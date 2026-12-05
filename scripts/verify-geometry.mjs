@@ -10807,14 +10807,15 @@ import {
   HOUSE_GIFT_BOX_PRESET_DEFAULTS,
 } from './src/engine-2d/generators/house-gift-box';
 import { DEFAULT_JOINERY_CONFIG, partLocalToWorld, partWorldToLocal, rotateLocalToWorld, normalizeJoineryConfig } from './src/engine-2d/joinery-engine';
+import { CadExporter } from './src/engine-2d/dxf-exporter';
 import { verifyAssemblyGrounding, computeGrounding, computeAssemblyBounds, partWorldBox } from './src/engine-3d/grounding';
-import { exportPartsToSvgSheet, verifySvgExportResult, SVG_LAYER_NAMES } from './src/engine-2d/svg-export-engine';
+import { exportPartsToSvgSheet, verifySvgExportResult, SVG_LAYER_NAMES, isCuttablePart } from './src/engine-2d/svg-export-engine';
 export {
   houseGiftBoxGenerator, houseGiftBoxLayout, houseGiftBoxHardware, resolveHouseGiftBoxOptions,
   HOUSE_GIFT_BOX_DEFAULTS, HOUSE_GIFT_BOX_PRESETS, HOUSE_GIFT_BOX_PRESET_DEFAULTS,
   DEFAULT_JOINERY_CONFIG, partLocalToWorld, partWorldToLocal, rotateLocalToWorld, normalizeJoineryConfig,
   verifyAssemblyGrounding, computeGrounding, computeAssemblyBounds, partWorldBox,
-  exportPartsToSvgSheet, verifySvgExportResult, SVG_LAYER_NAMES,
+  CadExporter, exportPartsToSvgSheet, verifySvgExportResult, SVG_LAYER_NAMES, isCuttablePart,
 };
 `;
 
@@ -10958,7 +10959,9 @@ async function verifyHouseBox(root, opts = {}) {
     .map((p) => `${p.id}:${p.contours.filter((c) => c.layer !== 'engrave').map((c) => `${c.isHole ? 'h' : 'o'}${c.points.length}:${bboxPts(c.points).x0.toFixed(1)}`).join(',')}`)
     .join('|');
 
+  let optionsRef = {};
   const run = (label, options, checks = true) => {
+    optionsRef = options;
     const layout = mod.houseGiftBoxLayout(options);
     const hw = mod.houseGiftBoxHardware(options);
     let parts;
@@ -11180,6 +11183,146 @@ async function verifyHouseBox(root, opts = {}) {
         if (want !== null && got !== want) fail(label, `${p.id} rides ${got ?? 'no group'} instead of ${want}`);
       }
     }
+    /* ══ HARD PROOFS (V2) ═════════════════════════════════════════════════ */
+    const areaOf = (pts) => Math.abs(pts.reduce((a, q, i) => {
+      const p = pts[(i + 1) % pts.length];
+      return a + q[0] * p[1] - p[0] * q[1];
+    }, 0) / 2);
+    const expectedArea = (id) => {
+      if (id === 'hb-base') return [layout.baseWidth * layout.baseDepth, 0.55];
+      if (/hb-wall-(front|back)/.test(id)) return [layout.width * layout.wallHeight, 0.55];
+      if (/hb-wall-(left|right)/.test(id)) return [layout.depth * layout.wallHeight, 0.55];
+      if (id === 'hb-gable-left' || id === 'hb-gable-right') {
+        if (layout.sidePentagons) return [layout.depth * (layout.wallHeight + layout.gableApex), 0.55];
+        return [2 * layout.gableHalfBase * layout.gableApex * 0.5, 0.4];
+      }
+      if (id === 'hb-gable-front' || id === 'hb-gable-back') return [layout.width * (layout.wallHeight + layout.gableApex), 0.55];
+      if (/hb-roof-(front|back)/.test(id)) return [layout.ridgeLen * layout.roofCutLen, 0.55];
+      return null;
+    };
+    for (const part of parts) {
+      const outer = part.contours.find((c) => !c.isHole && c.layer !== 'engrave');
+      if (!outer) { fail(label, `${part.id}: no cut outer contour`); continue; }
+      const exp = expectedArea(part.id);
+      if (exp) {
+        const a = areaOf(outer.points);
+        if (a < exp[0] * exp[1]) fail(label, `${part.id}: outer area ${a.toFixed(0)} < ${(exp[0] * exp[1]).toFixed(0)} (collapsed panel)`);
+        if (outer.points.length < 4) fail(label, `${part.id}: outer has only ${outer.points.length} vertices`);
+      }
+      for (const h of holeContours(part)) {
+        if (!pointInPoly2(h.points[0], outer.points)) fail(label, `${part.id}: hole ${h.id} lies outside its outer contour`);
+      }
+    }
+    // Roof hinge ears: real slots, registered tab joints, concentric pivot holes.
+    const ridgeModeCheck = layout.roofAccess === 'ridge_dual_wings' || layout.roofAccess === 'ridge_single_wing';
+    for (const side of ['front', 'back']) {
+      const roof = byId.get(`hb-roof-${side}`);
+      if (!ridgeModeCheck || !roof?.meta?.hingeGroupId) continue;
+      const slotCount = roof.contours.filter((c) => c.isHole && c.id.includes('hinge-slot')).length;
+      if (slotCount < 2) fail(label, `${roof.id}: only ${slotCount} hinge mortise slots (need 2)`);
+    }
+    for (const ear of parts.filter((p) => p.id.startsWith('hb-roof-ear-'))) {
+      const side = ear.id.includes('-front-') ? 'front' : 'back';
+      const sign = ear.id.endsWith('-a') ? -1 : 1;
+      const roof = byId.get(`hb-roof-${side}`);
+      if (!roof) { fail(label, `${ear.id}: host roof missing`); continue; }
+      if (ear.meta?.hingeGroupId !== roof.meta?.hingeGroupId) fail(label, `${ear.id}: hinge group differs from its roof`);
+      const joint = records.find((r) => r.malePartId === ear.id && r.femalePartId === roof.id);
+      if (!joint) fail(label, `${ear.id}: no registered tab joint into ${roof.id}`);
+      else if (joint.type !== 'mortise' || Math.abs(joint.tabWidth - joint.slotWidth) > 0.001 || Math.abs(joint.slotDepth - layout.thickness) > 0.001) {
+        fail(label, `${ear.id}: invalid tab joint (type/width/depth)`);
+      }
+      const earHole = holeContours(ear)[0];
+      const gableId = layout.preset === 'hinged_gift_house'
+        ? sign < 0 ? 'hb-gable-left' : 'hb-gable-right'
+        : side === 'front' ? 'hb-gable-front' : 'hb-gable-back';
+      const gable = byId.get(gableId);
+      if (!earHole || !gable) { fail(label, `${ear.id}: ear/gable hole missing`); continue; }
+      const earCentre = mod.partLocalToWorld(ear, contourCentre(earHole));
+      const apex = holeContours(gable).filter((c) => c.id.includes('apex-pivot'));
+      if (apex.length === 0) { fail(label, `${gableId}: no apex double-ear pivot holes`); continue; }
+      const hp = ear.meta;
+      for (const deg of [0, 45, 95]) {
+        const angle = (hp.hingeDirection * deg * Math.PI) / 180;
+        const moved = rotatePoint(earCentre, hp.hingePivotWorld, hp.hingeAxis, angle);
+        let best = Infinity;
+        for (const c of apex) {
+          const w = mod.partLocalToWorld(gable, contourCentre(c));
+          // Coaxial holes: compare the two coordinates PERPENDICULAR to the axis.
+          const ax = Math.abs(hp.hingeAxis[0]) > 0.5 ? [1, 2] : Math.abs(hp.hingeAxis[1]) > 0.5 ? [0, 2] : [0, 1];
+          best = Math.min(best, Math.hypot(moved[ax[0]] - w[ax[0]], moved[ax[1]] - w[ax[1]]));
+        }
+        if (best > 0.01) fail(label, `${ear.id}: pivot not concentric at ${deg}° (${best.toFixed(4)} mm)`);
+      }
+    }
+    if ((options.roofAccess ?? layout.roofAccess) === 'ridge_single_wing') {
+      const back = byId.get('hb-roof-back');
+      const fixedSlots = back?.contours.filter((c) => c.isHole && c.id.includes('tab-slot')).length ?? 0;
+      if (fixedSlots < 2) fail(label, `single-wing fixed back slope has ${fixedSlots} gable-slope slots`);
+    }
+    // Gable base: 75 % of the front/middle span must be perfectly horizontal.
+    for (const gid of ['hb-gable-left', 'hb-gable-right']) {
+      const gable = byId.get(gid);
+      if (!gable || !gable.meta?.hingeGroupId) continue;
+      const outer = gable.contours.find((c) => !c.isHole && c.layer !== 'engrave');
+      if (!outer) continue;
+      const half = layout.gableHalfBase;
+      let bottomMin = Infinity;
+      let bottomMax = -Infinity;
+      for (let k = 0; k <= 20; k++) {
+        const x = -0.7 * half + (1.4 * half * k) / 20;
+        const hits = [];
+        for (let i = 0; i < outer.points.length; i++) {
+          const a = outer.points[i];
+          const b = outer.points[(i + 1) % outer.points.length];
+          if ((a[0] - x) * (b[0] - x) > 0 || Math.abs(b[0] - a[0]) < 1e-12) continue;
+          const t2 = (x - a[0]) / (b[0] - a[0]);
+          hits.push(a[1] + (b[1] - a[1]) * t2);
+        }
+        if (hits.length === 0) continue;
+        const y = Math.min(...hits);
+        bottomMin = Math.min(bottomMin, y);
+        bottomMax = Math.max(bottomMax, y);
+      }
+      if (bottomMax - bottomMin > 0.05) fail(label, `${gid}: bottom edge flatness ${(bottomMax - bottomMin).toFixed(3)} mm > 0.05`);
+      if (Math.abs(bottomMin - 0.5) > 0.02) fail(label, `${gid}: bottom edge y ${bottomMin.toFixed(3)} != 0.5 mm swing clearance`);
+    }
+    // No individual sub-floor part.
+    for (const part of parts) {
+      if (part.renderOnly) continue;
+      const box = mod.partWorldBox(part, layout.thickness);
+      if (box.minY < -0.001) fail(label, `${part.id}: part minY ${box.minY.toFixed(3)} < 0`);
+    }
+    // Actual emitted stencil quote must never lose its end letters.
+    if (layout.preset === 'illuminated_photo_house') {
+      for (const text of ['LOVE NEVER FAILS', 'HAPPY VALENTINES TO YOU']) {
+        const qParts = mod.houseGiftBoxGenerator({ ...optionsRef, preset: 'illuminated_photo_house', facadeText: text, thickness: layout.thickness });
+        const qWall = qParts.find((p) => p.id === 'hb-gable-front');
+        const quote = qWall?.contours.filter((c) => c.id.includes('quote')) ?? [];
+        if (quote.length < 6) { fail(label, `quote "${text}" only ${quote.length} emitted contours`); continue; }
+        const b = bboxPts(quote.flatMap((c) => c.points));
+        if (b.x0 < 12 || b.x1 > layout.width - 12) fail(label, `quote "${text}" leaves the 12 mm margin (${b.x0.toFixed(2)}..${b.x1.toFixed(2)})`);
+        if (b.x1 - b.x0 < 0.5 * (layout.width - 28)) fail(label, `quote "${text}" emitted width ${(b.x1 - b.x0).toFixed(2)} looks truncated`);
+      }
+    }
+    // Preview-only panes never survive any 2D / export pipeline.
+    for (const part of parts) {
+      if (part.meta?.previewOnly !== true && !part.renderOnly) continue;
+      if (mod.isCuttablePart(part)) fail(label, `${part.id}: preview-only flagged but considered cuttable`);
+    }
+    {
+      const cuttable = parts.filter((p) => mod.isCuttablePart(p));
+      const svg = mod.exportPartsToSvgSheet(cuttable.length ? parts : cuttable, { sheetPreset: '1200x800', partGap: 6 });
+      for (const p of parts.filter((x) => x.meta?.previewOnly === true || x.renderOnly)) {
+        if (svg.parts.some((x) => x.id === p.id)) fail(label, `${p.id}: preview-only pane leaked into the SVG layout`);
+      }
+      if (mod.CadExporter?.exportToDxfR12) {
+        const dxfWith = mod.CadExporter.exportToDxfR12(parts);
+        const dxfWithout = mod.CadExporter.exportToDxfR12(cuttable);
+        if (dxfWith.length !== dxfWithout.length) fail(label, 'preview-only panes add DXF entities (2D filter missing)');
+      }
+    }
+
     caseReports.push({ label, mode: layout.roofAccess, parts: parts.length, records: records.length });
     return { parts, layout, hw };
   };

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import type { Part2D, Point2D } from '../../engine-2d/types';
 import { CadExporter } from '../../engine-2d/dxf-exporter';
+import { isCuttablePart } from '../../engine-2d/svg-export-engine';
 import { countSvgParts, getSvgSizeMm } from '../../engine-2d/raw-svg';
 
 export interface VectorEditorProps {
@@ -269,7 +270,10 @@ export const VectorEditor: React.FC<VectorEditorProps> = ({
     }
 
     // ── Native mode: draw Part2D contours ──────────────────────────────────
-    if (!parts || parts.length === 0) {
+    // 3D-visual-only helpers (renderOnly / meta.previewOnly) never enter the
+    // editable 2D canvas, so they can never be exported from here either.
+    const cuttableParts = parts.filter(isCuttablePart);
+    if (cuttableParts.length === 0) {
       canvas.backgroundColor = '#1c1f26';
       canvas.renderAll();
       return;
@@ -287,7 +291,7 @@ export const VectorEditor: React.FC<VectorEditorProps> = ({
     let cursorYMm = marginMm;
     let rowHeightMm = 0;
 
-    parts.forEach((part) => {
+    cuttableParts.forEach((part) => {
       const partW = Math.max(part.bounds.width, 1);
       const partH = Math.max(part.bounds.height, 1);
 

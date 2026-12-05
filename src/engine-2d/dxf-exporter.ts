@@ -11,6 +11,7 @@
 
 import makerjs from 'makerjs';
 import type { Part2D, Point2D, ExportOptions, LaserLayerType } from './types';
+import { isCuttablePart } from './svg-export-engine';
 
 export class CadExporter {
   /**
@@ -78,7 +79,7 @@ export class CadExporter {
     let partOffsetX = 0;
     const spacing = 15; // 15mm spacing between parts if unplaced
 
-    for (const part of parts) {
+    for (const part of parts.filter(isCuttablePart)) {
       for (const contour of part.contours) {
         const pts = contour.points;
         const layerName = contour.layer === 'score' ? 'SCORE' : contour.layer === 'engrave' ? 'ENGRAVE' : 'CUT';
@@ -120,7 +121,9 @@ export class CadExporter {
     let totalWidth = 0;
     let maxHeight = 0;
 
-    for (const part of parts) {
+    const cuttable = parts.filter(isCuttablePart);
+
+    for (const part of cuttable) {
       totalWidth += part.bounds.width + spacing;
       if (part.bounds.height > maxHeight) {
         maxHeight = part.bounds.height;
@@ -137,7 +140,7 @@ export class CadExporter {
     let curX = 10;
     const curY = 10;
 
-    for (const part of parts) {
+    for (const part of cuttable) {
       for (const contour of part.contours) {
         const pts = contour.points;
         if (pts.length < 2) continue;

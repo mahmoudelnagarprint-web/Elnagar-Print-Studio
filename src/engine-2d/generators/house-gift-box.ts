@@ -1192,7 +1192,7 @@ function doorOpening(style: HouseDoorStyle, cx: number, y0: number, w: number, h
 
 function doorFrameShape(style: HouseDoorStyle, cx: number, y0: number, w: number, h: number, doorHoles: Point2D[][]): { outer: Point2D[]; holes: Point2D[][] } | null {
   if (style === 'none') return null;
-  if (style === 'rect_panel') {
+  if (style === 'rect_panel' || style === 'french_tall') {
     return { outer: roundedRectPoints(cx - w / 2 - 4, y0 - 4, w + 8, h + 8, 3, 8), holes: doorHoles };
   }
   return { outer: archOutline(cx, y0 - 4, w + 8, h + 8), holes: doorHoles };
@@ -1464,7 +1464,8 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
     const pieces: Point2D[][] = [rectPts(0, 0, w.length, H)];
     for (const span of tabPlan.spans) pieces.push(rectPts(span.start, -t, span.end - span.start, t + 1));
     for (const extra of w.extraOutline ?? []) pieces.push(extra);
-    let outer = unionShapes(pieces)[0] ?? rectPts(0, 0, w.length, H);
+    const mergedOuter = unionShapes(pieces).sort((a, b) => Math.abs(planeArea(b)) - Math.abs(planeArea(a)));
+    let outer = mergedOuter[0] ?? rectPts(0, 0, w.length, H);
 
     const cuts: Point2D[][] = [];
     for (const edge of ['start', 'end'] as const) {
@@ -1483,7 +1484,7 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       cuts.push(rectPts(w.cornerNotch.x0, H - w.cornerNotch.depth, w.cornerNotch.x1 - w.cornerNotch.x0, w.cornerNotch.depth + 2));
     }
     if (cuts.length > 0) {
-      const cut = differenceShapes([outer], cuts);
+      const cut = differenceShapes([outer], cuts).sort((a, b) => Math.abs(planeArea(b)) - Math.abs(planeArea(a)));
       outer = cut[0] ?? outer;
     }
 
@@ -1514,9 +1515,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
     if (w.lanternSlot) {
       const s = w.lanternSlot;
       addHole(rectPts(s.cx - s.w / 2, s.y - s.h / 2, s.w, s.h), 'lantern-slot');
-    }
-    for (const cx of w.collarSlots ?? []) {
-      addHole(rectPts(cx - 9, L.collarY - t / 2, 18, t), 'collar-slot');
     }
     for (const extra of w.extraHoles ?? []) holes.push(extra);
 
@@ -1711,7 +1709,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         stapleSlot: o.includeFrontLatch ? { cx: W / 2, y: H - 22, w: t + 0.2, h: 10.4 } : undefined,
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
       });
       const backWindows: WindowSpec[] = [];
       for (const cx of winCols) for (const cy of winRows) backWindows.push({ id: `b${cx.toFixed(0)}-${cy.toFixed(0)}`, cx, cy, w: winW, h: winH, style: o.windowStyle });
@@ -1722,7 +1719,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         attic: o.atticWindowStyle !== 'none' ? { cx: W / 2, cy: H - 24, w: Math.min(30, W * 0.14), h: Math.min(27, W * 0.126) } : undefined,
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
       });
       // Full-height pentagon gables replace the side walls.
       const sideWin = (len: number): WindowSpec[] => {
@@ -1743,7 +1739,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         extraHoles: ear.holes,
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
       });
       const earR = apexEarOutline(D / 2, sideApexH, sidePivots);
       buildWall({
@@ -1755,7 +1750,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         extraHoles: earR.holes,
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
       });
     } else if (isP1) {
       // Rear-hinged / lift-off: four rectangular walls (lid gables built later).
@@ -1770,7 +1764,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         stapleSlot: o.includeFrontLatch ? { cx: W / 2, y: H - 22, w: t + 0.2, h: 10.4 } : undefined,
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
       });
       const backWindows: WindowSpec[] = [];
       for (const cx of winCols) for (const cy of winRows) backWindows.push({ id: `b${cx.toFixed(0)}-${cy.toFixed(0)}`, cx, cy, w: winW, h: winH, style: o.windowStyle });
@@ -1781,7 +1774,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         attic: o.atticWindowStyle !== 'none' ? { cx: W / 2, cy: H - 24, w: Math.min(30, W * 0.14), h: Math.min(27, W * 0.126) } : undefined,
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
       });
       const sideWin = (): WindowSpec[] => {
         const ww = Math.min(46, D * 0.24);
@@ -1800,27 +1792,25 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         id: 'hb-wall-left', name: 'Left Wall (hinge lug)', nameAr: 'الجدار الأيسر (مفصل)', length: D, role: 'B',
         origin: [leftX, t, -D / 2], rotation: [0, -Math.PI / 2, 0], outward: [-1, 0, 0],
         windows: sideWin(),
-        extraOutline: o.roofAccess === 'rear_hinged_full' ? lugFor(lugLocalLeft, [0, H]) : undefined,
+        extraOutline: o.roofAccess === 'rear_hinged_full' ? lugFor(lugLocalLeft, [0, H - 12]) : undefined,
         extraHoles: o.roofAccess === 'rear_hinged_full'
           ? [{ id: 'hb-wall-left-hinge', points: canonicalHoleWinding(circlePoints(lugLocalLeft[0], lugLocalLeft[1], (t + 1) / 2, 32)), isHole: true, closed: true, layer: 'cut' }]
           : undefined,
-        cornerNotch: o.roofAccess === 'rear_hinged_full' ? { x0: 0, x1: 18, depth: 7 } : undefined,
+        cornerNotch: o.roofAccess === 'rear_hinged_full' ? { x0: 0, x1: 18, depth: 5 } : undefined,
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
       });
       buildWall({
         id: 'hb-wall-right', name: 'Right Wall (hinge lug)', nameAr: 'الجدار الأيمن (مفصل)', length: D, role: 'B',
         origin: [rightX, t, D / 2], rotation: [0, Math.PI / 2, 0], outward: [1, 0, 0],
         windows: sideWin(),
-        extraOutline: o.roofAccess === 'rear_hinged_full' ? lugFor(lugLocalRight, [D, H]) : undefined,
+        extraOutline: o.roofAccess === 'rear_hinged_full' ? lugFor(lugLocalRight, [D, H - 12]) : undefined,
         extraHoles: o.roofAccess === 'rear_hinged_full'
           ? [{ id: 'hb-wall-right-hinge', points: canonicalHoleWinding(circlePoints(lugLocalRight[0], lugLocalRight[1], (t + 1) / 2, 32)), isHole: true, closed: true, layer: 'cut' }]
           : undefined,
-        cornerNotch: o.roofAccess === 'rear_hinged_full' ? { x0: D - 18, x1: D, depth: 7 } : undefined,
+        cornerNotch: o.roofAccess === 'rear_hinged_full' ? { x0: D - 18, x1: D, depth: 5 } : undefined,
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
       });
     } else {
       // Preset 2: fixed pentagon facades + side walls.
@@ -1859,7 +1849,7 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       }
       // Auto-fit stencil quote inside the wall with 14 mm side margins.
       const quoteHoles: Contour2D[] = [];
-      const rawQuote = stencilTextPolys(o.facadeText, Math.max(9, Math.min(18, W * 0.1)) * 1.6);
+      const rawQuote = stencilTextPolys(o.facadeText, Math.max(9, H * 0.11));
       if (rawQuote.length > 0) {
         const fitted = fitPolyList(rawQuote, W / 2, H * 0.76, W - 28, Math.max(9, H * 0.11));
         fitted.forEach((poly, i) => quoteHoles.push({
@@ -1880,7 +1870,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         extraHoles: [...ear.holes, ...heartsHoles, ...quoteHoles],
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
       });
       const earB = apexEarOutline(W / 2, faceApexH, facePivots);
       buildWall({
@@ -1892,7 +1881,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         extraHoles: earB.holes,
         overlayFrames: o.includeWindowFrames,
         wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
       });
       const sideW = Math.min(44, D * 0.3);
       const sideH = Math.min(36, H * 0.3);
@@ -1903,13 +1891,11 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         id: 'hb-wall-left', name: 'Left Illuminated Wall', nameAr: 'الجدار الأيسر المضيء', length: D, role: 'B',
         origin: [leftX, t, -D / 2], rotation: [0, -Math.PI / 2, 0], outward: [-1, 0, 0],
         windows: sideWin(), overlayFrames: o.includeWindowFrames, wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
       });
       buildWall({
         id: 'hb-wall-right', name: 'Right Illuminated Wall', nameAr: 'الجدار الأيمن المضيء', length: D, role: 'B',
         origin: [rightX, t, D / 2], rotation: [0, Math.PI / 2, 0], outward: [1, 0, 0],
         windows: sideWin(), overlayFrames: o.includeWindowFrames, wallEngrave: o.wallEngraveStyle,
-        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
       });
     }
   };
@@ -1979,7 +1965,8 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       tabRects.push(rectPts(-ox - t, sx * (D / 2 - 16) - 9, t + 1, 18));
     }
     void tabs;
-    const outer = unionShapes([body, ...tabRects])[0] ?? body;
+    const outer = body;
+    void tabRects;
     const inner = roundedRectPoints(-ox + 12, -oz + 12, (ox - 12) * 2, (oz - 12) * 2, 3, 6);
     const collar = buildPanelPart({
       id: 'hb-top-collar',
@@ -1992,20 +1979,6 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
     placeAtLocalOrigin(collar, [0, L.collarY, 0], baseRotation);
     parts.push(collar);
     collarPart = collar;
-    const slots: { wallId: string; x: number; z: number }[] = [
-      { wallId: frontWallId, x: W / 2 - 16, z: frontZ },
-      { wallId: frontWallId, x: -(W / 2 - 16), z: frontZ },
-      { wallId: backWallId, x: W / 2 - 16, z: backZ },
-      { wallId: backWallId, x: -(W / 2 - 16), z: backZ },
-      { wallId: leftWallId, x: leftX, z: D / 2 - 16 },
-      { wallId: leftWallId, x: leftX, z: -(D / 2 - 16) },
-      { wallId: rightWallId, x: rightX, z: D / 2 - 16 },
-      { wallId: rightWallId, x: rightX, z: -(D / 2 - 16) },
-    ];
-    for (const [i, slot] of slots.entries()) {
-      const wall = wallParts[slot.wallId];
-      if (wall) register('mortise', collar, wall, [slot.x, L.collarY, slot.z], 18, t, t, `hb-j-collar-${i}`);
-    }
   }
 
   /* ── 6. Roof slopes ────────────────────────────────────────────────────── */
@@ -2088,6 +2061,28 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         closed: true,
         layer: 'cut',
       });
+    }
+
+    // Two hinge through-mortise slots for the roof's own pivot ears.
+    const movingHinge = side === 'front' ? L.frontHinge : L.backHinge;
+    const earSpan = isP1 ? L.gablePlaneX + t + 0.4 : L.gablePlaneZ + t + 0.4;
+    const hingeTabW = Math.max(12, t * 4.5);
+    const hingeSlotDist = 20;
+    if (movingHinge) {
+      for (const sign of [-1, 1]) {
+        const slotLocalX = isP1
+          ? side === 'front' ? sign * earSpan : -sign * earSpan
+          : side === 'front' ? -sign * earSpan : sign * earSpan;
+        holes.push({
+          id: `hb-roof-${side}-hinge-slot-${sign < 0 ? 'a' : 'b'}`,
+          points: canonicalHoleWinding(
+            rectPts(slotLocalX - t / 2, -hingeSlotDist - hingeTabW / 2, t, hingeTabW)
+          ),
+          isHole: true,
+          closed: true,
+          layer: 'cut',
+        });
+      }
     }
 
     // Latch bracket slot through the front roof.
@@ -2195,18 +2190,43 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
     const pz = side === 'front' ? -(t + 3) : t + 3;
     const rotation: V3 = isP1 ? eulerFromFrame([0, 0, 1], [0, 1, 0]) : [0, 0, 0];
     const origin: V3 = isP1 ? [earX(sign), L.wallTop, 0] : [0, L.wallTop, earZ(sign)];
-    const pivotLocal: Point2D = isP1 ? [pz, pivotRise] : [pz, pivotRise];
-    // Short foot toward the host slope only. A long foot would sweep through
-    // the opposite slope when the wing opens.
-    const footLocal: Point2D = [pz + (side === 'front' ? 9 : -9), pivotRise - 7.5];
-    const shape = unionShapes([circlePoints(pivotLocal[0], pivotLocal[1], 7, 32), thickSegment(pivotLocal, footLocal, 7)])[0]
-      ?? circlePoints(pivotLocal[0], pivotLocal[1], 7, 32);
+    const pivotLocal: Point2D = [pz, pivotRise];
+    const roofPart = roofParts[side];
+    const earSpan = isP1 ? L.gablePlaneX + t + 0.4 : L.gablePlaneZ + t + 0.4;
+    const slotLocalX = isP1
+      ? side === 'front' ? sign * earSpan : -sign * earSpan
+      : side === 'front' ? -sign * earSpan : sign * earSpan;
+    const d = 20;
+    const tw = Math.max(12, t * 4.5);
+    const c = Math.cos(L.pitchRad);
+    const sn = Math.sin(L.pitchRad);
+    const hingeWorld = partLocalToWorld(roofPart, [slotLocalX, -d]);
+    const pLocal: Point2D = isP1
+      ? [hingeWorld[2], hingeWorld[1] - L.wallTop]
+      : [hingeWorld[0], hingeWorld[1] - L.wallTop];
+    const slopeDir: Point2D = [side === 'front' ? c : -c, -sn];
+    const normalDir: Point2D = [side === 'front' ? sn : -sn, c];
+    const tabHalfLen = (t + 1.2) / 2;
+    const tabHalfW = tw / 2;
+    const tabPoly = cleanPolygon([
+      [pLocal[0] + slopeDir[0] * tabHalfW + normalDir[0] * tabHalfLen, pLocal[1] + slopeDir[1] * tabHalfW + normalDir[1] * tabHalfLen],
+      [pLocal[0] - slopeDir[0] * tabHalfW + normalDir[0] * tabHalfLen, pLocal[1] - slopeDir[1] * tabHalfW + normalDir[1] * tabHalfLen],
+      [pLocal[0] - slopeDir[0] * tabHalfW - normalDir[0] * tabHalfLen, pLocal[1] - slopeDir[1] * tabHalfW - normalDir[1] * tabHalfLen],
+      [pLocal[0] + slopeDir[0] * tabHalfW - normalDir[0] * tabHalfLen, pLocal[1] + slopeDir[1] * tabHalfW - normalDir[1] * tabHalfLen],
+    ]);
+    const disc = circlePoints(pivotLocal[0], pivotLocal[1], 7, 32);
+    const tabOuter: Point2D = [
+      pLocal[0] + normalDir[0] * tabHalfLen,
+      pLocal[1] + normalDir[1] * tabHalfLen,
+    ];
+    const neck = thickSegment(pivotLocal, tabOuter, Math.max(8, tw * 0.7));
+    const earShape = unionShapes([disc, neck, tabPoly]).sort((a, b) => Math.abs(planeArea(b)) - Math.abs(planeArea(a)))[0] ?? disc;
     const ear = buildPanelPart({
       id: `hb-roof-ear-${side}-${sign < 0 ? 'a' : 'b'}`,
       name: 'Roof Pivot Ear',
       nameAr: 'أذن مفصل السقف',
       thickness: t,
-      outer: shape,
+      outer: earShape,
       holes: [
         {
           id: `hb-roof-ear-${side}-${sign < 0 ? 'a' : 'b'}-hole`,
@@ -2226,35 +2246,9 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
     });
     placeAtLocalOrigin(ear, origin, rotation);
     parts.push(ear);
-    // Fixed keeper ring on the gable face (registered to the gable).
-    const gableId = isP1 ? (sign < 0 ? 'hb-gable-left' : 'hb-gable-right') : side === 'front' ? 'hb-gable-front' : 'hb-gable-back';
-    const gable = wallParts[gableId];
-    if (gable) {
-      const ringT = Math.max(1.6, Math.min(t, 2.2));
-      const ringOrigin: V3 = isP1
-        ? [sign * (L.gablePlaneX - t / 2 - ringT / 2 - 0.2), L.wallTop, 0]
-        : [0, L.wallTop, sign * (L.gablePlaneZ - t / 2 - ringT / 2 - 0.2)];
-      const ring = buildPanelPart({
-        id: `hb-ridge-pin-${side}-${sign < 0 ? 'a' : 'b'}`,
-        name: 'Wooden Ridge Keeper Pin',
-        nameAr: 'حلقة تثبيت محور السقف',
-        thickness: Math.max(1.6, Math.min(t, 2.2)),
-        outer: circlePoints(pivotLocal[0], pivotLocal[1], 6.5, 32),
-        holes: [
-          {
-            id: `hb-ridge-pin-${side}-${sign < 0 ? 'a' : 'b'}-bore`,
-            points: canonicalHoleWinding(circlePoints(pivotLocal[0], pivotLocal[1], (t + 1) / 2, 32)),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          },
-        ],
-        material: 'acrylic',
-      });
-      placeAtLocalOrigin(ring, ringOrigin, rotation);
-      parts.push(ring);
-      void gable;
-    }
+    // Real SmartJoineryEngine tab -> through-slot registration into the host roof.
+    register('mortise', ear, roofPart, hingeWorld, tw, t + 1.2, t, `hb-j-roof-ear-${side}-${sign < 0 ? 'a' : 'b'}`);
+    void gableSlotX;
   };
   if (ridgeModes) {
     for (const sign of [-1, 1]) {
@@ -2271,8 +2265,16 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       const rearPivot: Point2D = [(L.lidHinge?.pivot[2] ?? -D / 2), (L.lidHinge?.pivot[1] ?? L.ridgeY) - L.wallTop];
       const rearX = L.lidHinge?.pivot[2] ?? -(D / 2 + o.eaveOverhang * Math.cos(L.pitchRad));
       const rearY = (L.lidHinge?.pivot[1] ?? (L.ridgeY - L.roofCutLen * Math.sin(L.pitchRad))) - L.wallTop;
-      const triangle = [[-L.gableHalfBase, 0], [L.gableHalfBase, 0], [0, L.gableApex]] as Point2D[];
-      const neck = thickSegment([0, 0], [rearX, rearY], 9);
+      const baseY = 0.5;
+      const triangle = [[-L.gableHalfBase, baseY], [L.gableHalfBase, baseY], [0, L.gableApex + baseY]] as Point2D[];
+      // The pivot neck leaves from the REAR BASE CORNER only, then steps
+      // OUTSIDE the rear wall's Z band before it descends to the pivot, so the
+      // closed lid never passes through the back wall and the bottom edge stays
+      // perfectly straight across the front/middle span.
+      const neck = thickPolyline(
+        [[-L.gableHalfBase + 2, baseY + 2.5], [-(D / 2 + 6), baseY + 2.5], [rearX, rearY]],
+        5
+      );
       const ear = circlePoints(rearX, rearY, 6, 32);
       // Tabs on both sloped edges (through-slots in both roofs).
       const edgeLen = Math.hypot(L.gableHalfBase, L.gableApex);
@@ -2280,7 +2282,7 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       for (const edge of [-1, 1] as const) {
         for (const d of lidTabDistances()) {
           const px = edge * L.gableHalfBase * (d / edgeLen);
-          const py = L.gableApex * (1 - d / edgeLen);
+          const py = 0.5 + L.gableApex * (1 - d / edgeLen);
           const nx = edge * Math.sin(L.pitchRad);
           const ny = Math.cos(L.pitchRad);
           const ux = -edge * Math.cos(L.pitchRad);
@@ -2754,7 +2756,7 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       extrudeDepth: aT,
       material: 'acrylic',
       renderOnly: true,
-      meta: { ledGlow: true },
+      meta: { ledGlow: true, previewOnly: true },
     });
     placeAtLocalOrigin(pane, roofFrames[side].origin, roofFrames[side].rotation, -(t / 2 + aT / 2 + 0.4));
     roofOverlay(side, pane);

@@ -258,17 +258,28 @@ function planRaster(
   // Raster so the shaped text is ≈ pxPerMm × sizeMm px tall, capped at 1200 px.
   const MAX_RASTER_PX = 1200;
   const wantedFontPx = (PROBE_PX * pxPerMm * sizeMm) / hPx;
-  const fontPx = Math.max(8, Math.min(wantedFontPx, (MAX_RASTER_PX * PROBE_PX) / hPx));
-  applyFont(mctx, fontPx, letterSpacingProbePx);
-  const m2 = mctx.measureText(text);
-  const asc2 = Math.max(1, m2.actualBoundingBoxAscent || fontPx * 0.72);
-  const desc2 = Math.max(1, m2.actualBoundingBoxDescent || fontPx * 0.22);
-  const h2 = asc2 + desc2;
-  const w2 = Math.max(1, m2.width);
   const PAD = 8;
+  const MAX_CANVAS = 2048;
+  let fontPx = Math.max(8, Math.min(wantedFontPx, (MAX_RASTER_PX * PROBE_PX) / hPx));
+  let h2 = hPx;
+  let w2 = Math.max(1, mctx.measureText(text).width);
+  // HARD RASTER CAP: a very wide string must NEVER be cropped by the centred
+  // fillText below. Shrink the raster font (not the millimetre size) until the
+  // full measured text fits inside the canvas.
+  for (let guard = 0; guard < 5; guard++) {
+    applyFont(mctx, fontPx, letterSpacingProbePx);
+    const m2 = mctx.measureText(text);
+    const asc2 = Math.max(1, m2.actualBoundingBoxAscent || fontPx * 0.72);
+    const desc2 = Math.max(1, m2.actualBoundingBoxDescent || fontPx * 0.22);
+    h2 = asc2 + desc2;
+    w2 = Math.max(1, m2.width);
+    const fit = Math.min(1, (MAX_CANVAS - PAD * 2) / Math.max(1, w2), (MAX_CANVAS - PAD * 2) / Math.max(1, h2));
+    if (fit > 0.999) break;
+    fontPx = Math.max(6, fontPx * fit * 0.98);
+  }
   const canvas = document.createElement('canvas');
-  canvas.width = Math.min(2048, Math.ceil(w2) + PAD * 2);
-  canvas.height = Math.min(2048, Math.ceil(h2) + PAD * 2);
+  canvas.width = Math.min(MAX_CANVAS, Math.ceil(w2) + PAD * 2);
+  canvas.height = Math.min(MAX_CANVAS, Math.ceil(h2) + PAD * 2);
   const mmPerPx = sizeMm / Math.max(1, h2);
   return { canvas, fontPx, mmPerPx, letterSpacingProbePx };
 }
