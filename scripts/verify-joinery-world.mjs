@@ -470,6 +470,23 @@ export function buildCaseParams(type, mod, config, overrides = {}) {
       },
     };
   }
+  if (type === 'kitchen-towel') {
+    return {
+      ...base,
+      width: 300,
+      depth: 240,
+      height: 340,
+      joinery: config ?? undefined,
+      kitchenTowel: {
+        preset: 'wall_cutting_board',
+        rollLength: 235,
+        rollMaxDiameter: 130,
+        spindleDiameter: 28,
+        showPaperRollPreview: true,
+        decor: [],
+      },
+    };
+  }
   return base;
 }
 
@@ -633,6 +650,7 @@ const SUITE_CASES = [
   { type: 'collage-frame', label: 'collage-frame', tolerance: 0.001 },
   { type: 'gift-box', label: 'gift-box', tolerance: 0.001 },
   { type: 'ramadan-crescent', label: 'ramadan-crescent', tolerance: 0.001 },
+  { type: 'kitchen-towel', label: 'kitchen-towel', tolerance: 0.001 },
 ];
 
 /** 3D world-space physical mating gate over every covered generator. */
@@ -933,7 +951,7 @@ export async function verifyJoineryMatrix(root, opts = {}) {
   const base = mod.joinery.DEFAULT_JOINERY_CONFIG;
   const results = [];
   const fails = [];
-  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame', 'gift-box', 'ramadan-crescent'];
+  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame', 'gift-box', 'ramadan-crescent', 'kitchen-towel'];
 
   for (const type of generators) {
     const signatures = new Map();

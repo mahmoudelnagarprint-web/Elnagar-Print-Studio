@@ -41,6 +41,10 @@ import {
   ramadanCrescentGenerator,
   type RamadanCrescentOptions
 } from '../engine-2d/generators/ramadan-crescent';
+import {
+  kitchenTowelGenerator,
+  type KitchenTowelOptions
+} from '../engine-2d/generators/kitchen-towel-organizer';
 
 export type GeneratorType =
   | 'box'
@@ -60,7 +64,8 @@ export type GeneratorType =
   | 'serving-tray'
   | 'desk-organizer'
   | 'gift-box'
-  | 'ramadan-crescent';
+  | 'ramadan-crescent'
+  | 'kitchen-towel';
 
 export interface GeneratorParams {
   width: number;
@@ -123,6 +128,11 @@ export interface GeneratorParams {
    * Width / depth / base height default from the global params when omitted.
    */
   ramadanCrescent?: Omit<RamadanCrescentOptions, 'thickness'>;
+  /**
+   * KitchenTowelOrganizer only: the complete roll / shelf / basket / drawer
+   * studio spec. Thickness is passed through the global parameter.
+   */
+  kitchenTowel?: Omit<KitchenTowelOptions, 'thickness' | 'joinery'>;
 }
 
 export type GeneratorFn = (params: GeneratorParams) => Part2D[];
@@ -231,6 +241,17 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
       },
       params.joinery ?? undefined
     ),
+  'kitchen-towel': (params) =>
+    kitchenTowelGenerator(
+      {
+        ...(params.kitchenTowel ?? {}),
+        thickness: params.thickness,
+        ...(params.drawerClearanceMm !== undefined &&
+        params.kitchenTowel?.drawerSideClearance === undefined
+          ? { drawerSideClearance: params.drawerClearanceMm }
+          : {}),
+      }
+    ),
   'ramadan-crescent': (params) =>
     ramadanCrescentGenerator({
       width: params.width,
@@ -294,5 +315,9 @@ export const generatorLabels: Record<GeneratorType, { en: string; ar: string }> 
   'ramadan-crescent': {
     en: '🌙 Ramadan Crescent & Rotating Lantern',
     ar: 'مولد هلال رمضان والفانوس الدوّار'
+  },
+  'kitchen-towel': {
+    en: '🧻 Kitchen Paper Towel & Spice Organizer',
+    ar: 'مولد حامل مناديل المطبخ ومنظم التوابل'
   },
 };

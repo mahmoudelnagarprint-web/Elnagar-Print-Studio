@@ -71,6 +71,11 @@ import {
   RAMADAN_CRESCENT_UI_DEFAULTS,
   type RamadanCrescentUiState,
 } from './ui/components/RamadanCrescentPanel';
+import {
+  KitchenTowelPanel,
+  KITCHEN_TOWEL_UI_DEFAULTS,
+  type KitchenTowelUiState,
+} from './ui/components/KitchenTowelPanel';
 import { GIFT_BOX_DEFAULTS } from './engine-2d/generators/gift-box';
 import { computeAssemblyBounds } from './engine-3d/grounding';
 import { useEngineGeneratorSession, type CatalogRestoreRequest } from './ui/hooks/useEngineGeneratorSession';
@@ -277,6 +282,10 @@ export default function App() {
   const [ramadanCrescent, setRamadanCrescent] =
     useState<RamadanCrescentUiState>(RAMADAN_CRESCENT_UI_DEFAULTS);
 
+  // KitchenTowelOrganizer (paper towel + spice organizer, 4 archetypes).
+  const [kitchenTowel, setKitchenTowel] =
+    useState<KitchenTowelUiState>(KITCHEN_TOWEL_UI_DEFAULTS);
+
   // Components & Assembly
   const [hasLid, setHasLid] = useState<boolean>(true);
   const [separation, setSeparation] = useState<number>(0);
@@ -430,6 +439,7 @@ export default function App() {
       ...(generatorType === 'collage-frame' ? { collageFrame } : {}),
       ...(generatorType === 'gift-box' ? { giftBox } : {}),
       ...(generatorType === 'ramadan-crescent' ? { ramadanCrescent } : {}),
+      ...(generatorType === 'kitchen-towel' ? { kitchenTowel } : {}),
     };
     return (generatorMap[generatorType] ?? generatorMap.box)(genParams).map((part) =>
       // Beam compensation comes from the LIVE joinery calibration (kerf =
@@ -437,7 +447,8 @@ export default function App() {
       // `DEFAULT_JOINERY_CONFIG` already encodes (0.000 mm → pass bypassed).
       KerfCompensator.compensatePart(part, { kerfMm: joinery.kerf })
     );
-  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, drawerClearanceMm, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame, giftBox, ramadanCrescent]);
+  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, drawerClearanceMm, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame, giftBox, ramadanCrescent, kitchenTowel]);
+
 
   const [generatedParts, setGeneratedParts] = useState<Part2D[]>(() => {
     try {
@@ -446,6 +457,11 @@ export default function App() {
       return [];
     }
   });
+  const paperRollPreview = useMemo(() => {
+    if (generatorType !== 'kitchen-towel') return null;
+    const part = generatedParts.find((p) => p.meta?.paperRollPreview);
+    return part?.meta?.paperRollPreview ?? null;
+  }, [generatorType, generatedParts]);
   const computeRef = useRef(computeGeneratedParts);
   const pendingTimerRef = useRef<number | null>(null);
   const firstGenerationRef = useRef(true);
@@ -627,6 +643,18 @@ export default function App() {
         height: Math.max(maxY - minY, 60) + 24,
       };
     }
+    // KitchenTowelOrganizer frames its real generated assembly.
+    if (!engineActive && generatorType === 'kitchen-towel') {
+      if (generatedParts.length === 0) {
+        return { width: 360, depth: 320, height: 380 };
+      }
+      const b = computeAssemblyBounds(generatedParts, thickness);
+      return {
+        width: Math.max(b.width, 120) + 20,
+        depth: Math.max(b.depth, 120) + 20,
+        height: Math.max(b.height, 120) + 20,
+      };
+    }
     // RamadanCrescent frames the real generated assembly (tall lantern + base).
     if (!engineActive && generatorType === 'ramadan-crescent') {
       if (generatedParts.length === 0) {
@@ -668,7 +696,7 @@ export default function App() {
       depth: Math.max(maxY - minY, 40),
       height: Math.max(thickness, 10),
     };
-  }, [engineActive, engineRawSvg, generatedParts, width, depth, height, thickness, generatorType, quadLantern, servingTray, deskOrganizer, ramadanCrescent]);
+  }, [engineActive, engineRawSvg, generatedParts, width, depth, height, thickness, generatorType, quadLantern, servingTray, deskOrganizer, ramadanCrescent, kitchenTowel]);
 
   // Export handlers
   // Python-engine projects export the engine's own machine-ready files:
@@ -787,6 +815,7 @@ export default function App() {
     setGiftBox(GIFT_BOX_DEFAULTS);
     setGiftShowcase(0);
     setRamadanCrescent(RAMADAN_CRESCENT_UI_DEFAULTS);
+    setKitchenTowel(KITCHEN_TOWEL_UI_DEFAULTS);
     setRawEngineParts(null);
     setEngineRawSvg(null);
     setEngineGeneratorName(null);
@@ -1287,6 +1316,19 @@ export default function App() {
               />
             )}
 
+            {/* 0h. KITCHEN TOWEL & SPICE ORGANIZER: 4 archetypes + decor studio */}
+            {!engineActive && generatorType === 'kitchen-towel' && (
+              <KitchenTowelPanel
+                lang={lang}
+                value={kitchenTowel}
+                onChange={(patch) => setKitchenTowel((prev) => ({ ...prev, ...patch }))}
+                thickness={thickness}
+                woodCount={generatedParts.filter((p) => p.material !== 'acrylic' && p.material !== 'overlay').length}
+                acrylicCount={generatedParts.filter((p) => p.material === 'acrylic').length}
+                overlayCount={generatedParts.filter((p) => p.material === 'overlay').length}
+              />
+            )}
+
             {/* 1. DIMENSIONS COLLAPSIBLE (native generators only) */}
             {!engineActive &&
               generatorType !== 'quad-lantern' &&
@@ -1294,7 +1336,8 @@ export default function App() {
               generatorType !== 'desk-organizer' &&
               generatorType !== 'collage-frame' &&
               generatorType !== 'gift-box' &&
-              generatorType !== 'ramadan-crescent' && (
+              generatorType !== 'ramadan-crescent' &&
+              generatorType !== 'kitchen-towel' && (
             <div className="bg-[#161b24] rounded-xl border border-[#232c3b] overflow-hidden">
               <button
                 onClick={() => setDimOpen(!dimOpen)}
@@ -1837,6 +1880,7 @@ export default function App() {
               selectedPartId={selectedPartId}
               onSelectPart={setSelectedPartId}
               showLid={engineActive ? true : hasLid}
+              paperRoll={paperRollPreview}
               rawSvg={engineRawSvg}
               showJoinery={joineryInspector}
               showJointGuides={joineryInspector}

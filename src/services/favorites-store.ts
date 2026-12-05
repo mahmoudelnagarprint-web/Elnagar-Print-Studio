@@ -60,6 +60,7 @@ const LEGACY_KEYS = [
  * `native:<type>` is the catalog id; the resolver also accepts a bare type.
  */
 export const DEFAULT_FAVORITE_GENERATOR_TYPES = [
+  'kitchen-towel',
   'gift-box',
   'ramadan-crescent',
   'serving-tray',

@@ -63,6 +63,17 @@ export interface Viewer3DProps {
    * lid → doors → drawers for the luxury gift box showcase.
    */
   showcaseOpening?: number;
+  /**
+   * VISUAL-ONLY translucent paper-towel reference cylinder. Never part of the
+   * 2D cut list, SVG, DXF or nesting — it exists purely so the user sees the
+   * real roll scale and the guaranteed radial clearance.
+   */
+  paperRoll?: {
+    center: [number, number, number];
+    axis: 'x' | 'y';
+    diameter: number;
+    length: number;
+  } | null;
 }
 
 /* ── Joinery inspector constants / helpers ──────────────────────────────── */
@@ -969,7 +980,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   showJointGuides = false,
   onToggleJoinery,
   interactiveDrawers = true,
-  showcaseOpening = 0
+  showcaseOpening = 0,
+  paperRoll = null
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -1595,6 +1607,47 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     scene.add(grid);
     gridRef.current = grid;
 
+    // ── VISUAL-ONLY paper-towel reference cylinder ──────────────────────────
+    // Meta-driven, translucent, and completely outside every export path.
+    if (paperRoll && paperRoll.diameter > 0 && paperRoll.length > 0) {
+      const geo = new THREE.CylinderGeometry(
+        paperRoll.diameter / 2,
+        paperRoll.diameter / 2,
+        paperRoll.length,
+        56,
+        1,
+        false
+      );
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xf2e7d5,
+        roughness: 0.85,
+        metalness: 0.0,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const rollMesh = new THREE.Mesh(geo, mat);
+      rollMesh.name = 'paper-roll-preview';
+      rollMesh.position.set(paperRoll.center[0], paperRoll.center[1], paperRoll.center[2]);
+      if (paperRoll.axis === 'x') rollMesh.rotation.z = Math.PI / 2;
+      rollMesh.renderOrder = 2;
+      assemblyRoot.add(rollMesh);
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(paperRoll.diameter / 2, Math.max(0.25, t * 0.22), 8, 56),
+        new THREE.MeshStandardMaterial({ color: 0xd9b98a, roughness: 0.7, metalness: 0.05 })
+      );
+      rim.position.set(paperRoll.center[0], paperRoll.center[1], paperRoll.center[2]);
+      if (paperRoll.axis === 'x') {
+        rim.rotation.y = Math.PI / 2;
+        rim.position.x += paperRoll.length / 2;
+      } else {
+        rim.rotation.x = Math.PI / 2;
+        rim.position.y += paperRoll.length / 2;
+      }
+      rollMesh.add(rim);
+    }
+
     // ── Per-drawer interactive state ────────────────────────────────────────
     // Drop stale drawers from a previous model and seed every drawer of this
     // model at the current global preview amount.
@@ -1726,7 +1779,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
 
     // Selection is handled by the lightweight recolour effect below; it must
     // never be a dependency here or picking a part would rebuild every mesh.
-  }, [parts, rawSvg, boxDimensions, materialThickness, showLid, showJoinery, showJointGuides, syncJointGuides]);
+  }, [parts, rawSvg, boxDimensions, materialThickness, showLid, showJoinery, showJointGuides, syncJointGuides, paperRoll]);
 
   // Recolour only, on selection changes.
   useEffect(() => {

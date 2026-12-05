@@ -358,6 +358,46 @@ function RamadanCrescentThumb() {
   );
 }
 
+
+function KitchenTowelThumb() {
+  return (
+    <Frame>
+      {/* wall cutting-board backplate with hanging hole */}
+      <g stroke={ORANGE} strokeWidth="2" strokeLinejoin="round" fill={FILL_PANEL}>
+        <path d="M30 20 Q30 14 36 14 L84 14 Q90 14 90 20 L90 74 Q90 82 82 82 L38 82 Q30 82 30 74 Z" />
+        <circle cx="60" cy="22" r="4" fill={FILL_DARK} />
+      </g>
+      {/* shelf + corbels */}
+      <g stroke={ORANGE} strokeWidth="1.8" strokeLinejoin="round" fill={FILL_DARK}>
+        <path d="M30 40 L90 40 L90 46 L30 46 Z" />
+        <path d="M38 46 L46 46 L38 58 Z" fill="none" stroke={AMBER} />
+        <path d="M82 46 L74 46 L82 58 Z" fill="none" stroke={AMBER} />
+      </g>
+      {/* paper-towel reference roll */}
+      <g>
+        <rect x="49" y="48" width="22" height="26" rx="10" fill="#e8e0cf" stroke={SLATE} strokeWidth="1.2" opacity="0.85" />
+        <ellipse cx="60" cy="48" rx="11" ry="3.4" fill="none" stroke={AMBER} strokeWidth="1.3" />
+        <ellipse cx="60" cy="74" rx="11" ry="3.4" fill="none" stroke={SLATE} strokeWidth="1.1" />
+      </g>
+      {/* lower roll arms */}
+      <g stroke={AMBER} strokeWidth="1.6" fill="none" strokeLinecap="round">
+        <path d="M36 64 L44 64 M76 64 L84 64" />
+      </g>
+      {/* drawer cabinet hint */}
+      <g stroke={SLATE} strokeWidth="1.2" fill="none">
+        <path d="M34 66 H86 M34 72 H86" />
+      </g>
+      {/* spice jar dots */}
+      <g fill={AMBER} stroke="none">
+        <circle cx="44" cy="35" r="2.2" />
+        <circle cx="53" cy="35" r="2.2" />
+        <circle cx="67" cy="35" r="2.2" />
+        <circle cx="76" cy="35" r="2.2" />
+      </g>
+    </Frame>
+  );
+}
+
 const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   box: BoxThumb,
   dividers: DividersThumb,
@@ -377,6 +417,7 @@ const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   'collage-frame': CollageFrameThumb,
   'gift-box': GiftBoxThumb,
   'ramadan-crescent': RamadanCrescentThumb,
+  'kitchen-towel': KitchenTowelThumb,
 };
 
 export function NativeThumb({ type }: { type: GeneratorType }) {

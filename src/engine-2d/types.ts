@@ -162,6 +162,16 @@ export interface PartMeta {
   spinRpm?: number;
   /** Free-form producer tag (e.g. 'serving-tray', 'cajonera'). */
   source?: string;
+  /**
+   * VISUAL-ONLY 3D reference cylinder (paper-towel roll). The viewer draws it
+   * as a translucent mesh; it is never a cut part and never reaches SVG / DXF.
+   */
+  paperRollPreview?: {
+    center: [number, number, number];
+    axis: 'x' | 'y';
+    diameter: number;
+    length: number;
+  };
 }
 
 export interface Part2D {
@@ -176,7 +186,7 @@ export interface Part2D {
    * Optional sheet material tag. `acrylic` parts render frosted/clear in the
    * 3D preview (lids, knobs); everything else defaults to wood/mdf.
    */
-  material?: 'mdf' | 'acrylic';
+  material?: 'mdf' | 'acrylic' | 'overlay';
   /**
    * Optional override for the 3D extrusion depth. Parts whose physical length
    * runs along the extrusion axis (hinge pins) set this; every other part

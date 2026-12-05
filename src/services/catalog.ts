@@ -187,6 +187,17 @@ const NATIVE_META: Record<GeneratorType, {
       'درج', 'باب', 'غطاء', 'ذهبي', 'أكريليك', 'قلب', 'صور',
     ],
   },
+  'kitchen-towel': {
+    category: 'organizers',
+    descEn: 'Kitchen paper towel & spice organizer: 4 wall/counter archetypes, zero-hardware wooden X-spindle, 5-piece sliding drawers and a multi-SVG engraving studio',
+    descAr: 'حامل مناديل المطبخ ومنظم التوابل: ٤ نماذج جدارية وكاونتر، عمود خشبي صليبي بدون مسامير، أدراج منزلقة خمسية واستوديو نقش متعدد الـ SVG',
+    keywords: [
+      'kitchen', 'towel', 'paper', 'roll', 'spice', 'organizer', 'holder', 'drawer',
+      'x-spindle', 'wall', 'counter', 'svg', 'decor',
+      'مطبخ', 'مناديل', 'رول', 'ورق', 'توابل', 'منظم', 'حامل', 'أدراج', 'درج',
+      'جداري', 'كاونتر', 'زخرفة', 'نقش',
+    ],
+  },
   'ramadan-crescent': {
     category: 'frames',
     descEn: 'Ramadan crescent & rotating hexagonal lantern: hollow crescent, 6 RPM turntable, 3-tier lantern, stadium base with 1–2 drawers and a multi-SVG decoration studio',

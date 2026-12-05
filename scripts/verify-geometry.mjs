@@ -6197,9 +6197,10 @@ import { servingTrayGenerator } from './src/engine-2d/generators/serving-tray';
 import { collageFrameGenerator, presetSpec, COLLAGE_FRAME_PRESETS } from './src/engine-2d/generators/collage-frame';
 import { giftBoxGenerator } from './src/engine-2d/generators/gift-box';
 import { ramadanCrescentGenerator } from './src/engine-2d/generators/ramadan-crescent';
+import { kitchenTowelGenerator, solveKitchenTowel } from './src/engine-2d/generators/kitchen-towel-organizer';
 import { DEFAULT_JOINERY_CONFIG } from './src/engine-2d/joinery-engine';
 import { SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult } from './src/engine-2d/svg-export-engine';
-export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, servingTrayGenerator, collageFrameGenerator, giftBoxGenerator, ramadanCrescentGenerator, DEFAULT_JOINERY_CONFIG, presetSpec, COLLAGE_FRAME_PRESETS, SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult };
+export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, servingTrayGenerator, collageFrameGenerator, giftBoxGenerator, ramadanCrescentGenerator, kitchenTowelGenerator, solveKitchenTowel, DEFAULT_JOINERY_CONFIG, presetSpec, COLLAGE_FRAME_PRESETS, SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult };
 `;
 
 const SVG_EXPORT_PRESETS = ['compact_auto', '1200x800', '900x600', '600x400'];
@@ -6471,6 +6472,56 @@ async function verifySvgExport(root, opts = {}) {
             { slot: 'lantern_all', source: 'custom_svg', contours: ramadanArt, mode: 'overlay_acrylic' },
             { slot: 'base_front', source: 'custom_svg', contours: ramadanArt, mode: 'overlay_acrylic' },
           ],
+        },
+        mod.DEFAULT_JOINERY_CONFIG
+      ),
+    { expectEngrave: true }
+  );
+
+  const kitchenBase = {
+    thickness,
+    rollLength: 235,
+    rollMaxDiameter: 130,
+    spindleDiameter: 28,
+    showPaperRollPreview: true,
+    joinery: mod.DEFAULT_JOINERY_CONFIG,
+    decor: [],
+  };
+  const kitchenArt = [
+    [[0, 0], [30, 0], [30, 10], [8, 10], [8, 30], [0, 30]],
+    [[40, 0], [62, 0], [51, 22]],
+  ];
+  collect('kitchen-towel-cutting-board', () =>
+    mod.kitchenTowelGenerator({ ...kitchenBase, preset: 'wall_cutting_board' }, mod.DEFAULT_JOINERY_CONFIG),
+    { expectEngrave: true }
+  );
+  collect('kitchen-towel-crest-basket', () =>
+    mod.kitchenTowelGenerator({ ...kitchenBase, preset: 'wall_crest_basket' }, mod.DEFAULT_JOINERY_CONFIG),
+    { expectEngrave: true }
+  );
+  collect(
+    'kitchen-towel-vertical-tower',
+    () =>
+      mod.kitchenTowelGenerator(
+        {
+          ...kitchenBase,
+          preset: 'counter_vertical_tower',
+          drawerCount: 3,
+          decor: [{ slot: 'drawer_1', source: 'custom_svg', contours: kitchenArt, mode: 'overlay_acrylic' }],
+        },
+        mod.DEFAULT_JOINERY_CONFIG
+      ),
+    { expectEngrave: true }
+  );
+  collect(
+    'kitchen-towel-aframe-cut',
+    () =>
+      mod.kitchenTowelGenerator(
+        {
+          ...kitchenBase,
+          preset: 'counter_aframe_drawers',
+          drawerCols: 2,
+          decor: [{ slot: 'tray_front', source: 'custom_svg', contours: kitchenArt, mode: 'cut' }],
         },
         mod.DEFAULT_JOINERY_CONFIG
       ),
@@ -6845,11 +6896,12 @@ import { deskOrganizerGenerator, solveDeskOrganizer } from './src/engine-2d/gene
 import { servingTrayGenerator, solveServingTray } from './src/engine-2d/generators/serving-tray';
 import { giftBoxGenerator } from './src/engine-2d/generators/gift-box';
 import { ramadanCrescentGenerator } from './src/engine-2d/generators/ramadan-crescent';
+import { kitchenTowelGenerator, solveKitchenTowel } from './src/engine-2d/generators/kitchen-towel-organizer';
 import { collageFrameGenerator, presetSpec, COLLAGE_FRAME_PRESETS } from './src/engine-2d/generators/collage-frame';
 import { partLocalToWorld } from './src/engine-2d/joinery-engine';
 import { DEFAULT_JOINERY_CONFIG } from './src/engine-2d/joinery-engine';
 import { computeGrounding, verifyAssemblyGrounding, gridPlan, partWorldBox, GRID_Z_OFFSET_MM } from './src/engine-3d/grounding';
-export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, solveDeskOrganizer, servingTrayGenerator, solveServingTray, giftBoxGenerator, ramadanCrescentGenerator, RAMADAN_CRESCENT_PRESETS, RAMADAN_CRESCENT_DEFAULTS, collageFrameGenerator, presetSpec, COLLAGE_FRAME_PRESETS, partLocalToWorld, DEFAULT_JOINERY_CONFIG, computeGrounding, verifyAssemblyGrounding, gridPlan, partWorldBox, GRID_Z_OFFSET_MM };
+export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, solveDeskOrganizer, servingTrayGenerator, solveServingTray, giftBoxGenerator, ramadanCrescentGenerator, kitchenTowelGenerator, solveKitchenTowel, RAMADAN_CRESCENT_PRESETS, RAMADAN_CRESCENT_DEFAULTS, collageFrameGenerator, presetSpec, COLLAGE_FRAME_PRESETS, partLocalToWorld, DEFAULT_JOINERY_CONFIG, computeGrounding, verifyAssemblyGrounding, gridPlan, partWorldBox, GRID_Z_OFFSET_MM };
 `;
 
 /** Build a prism record (outer polygon + holes + assembly transform). */
@@ -7185,6 +7237,52 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     }
   }
 
+  // ── KitchenTowelOrganizer: vertical tower 1-3 drawers + A-frame twin ────
+  for (const drawerCount of [1, 2, 3]) {
+    let parts;
+    try {
+      parts = mod.kitchenTowelGenerator(
+        {
+          thickness: t,
+          preset: 'counter_vertical_tower',
+          rollLength: 235,
+          rollMaxDiameter: 130,
+          spindleDiameter: 28,
+          drawerCount,
+          joinery: mod.DEFAULT_JOINERY_CONFIG,
+          decor: [],
+        },
+        mod.DEFAULT_JOINERY_CONFIG
+      );
+    } catch (err) {
+      fails.push(`kitchen-towel/tower/${drawerCount}: generator threw: ${err?.message ?? err}`);
+      continue;
+    }
+    drawerCheck(`kitchen-towel/tower/${drawerCount}`, parts, []);
+  }
+  for (const drawerCols of [1, 2]) {
+    let parts;
+    try {
+      parts = mod.kitchenTowelGenerator(
+        {
+          thickness: t,
+          preset: 'counter_aframe_drawers',
+          rollLength: 235,
+          rollMaxDiameter: 130,
+          spindleDiameter: 28,
+          drawerCols,
+          joinery: mod.DEFAULT_JOINERY_CONFIG,
+          decor: [],
+        },
+        mod.DEFAULT_JOINERY_CONFIG
+      );
+    } catch (err) {
+      fails.push(`kitchen-towel/aframe/${drawerCols}: generator threw: ${err?.message ?? err}`);
+      continue;
+    }
+    drawerCheck(`kitchen-towel/aframe/${drawerCols}`, parts, []);
+  }
+
   // ── 3D floor grounding across ALL native generators ─────────────────────
   const groundingCases = [];
   const baseParams = {
@@ -7252,6 +7350,22 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
       () => mod.collageFrameGenerator(mod.presetSpec(preset.id, 520, t)),
     ]);
   }
+  for (const kitchenPreset of [
+    'wall_cutting_board',
+    'wall_crest_basket',
+    'counter_vertical_tower',
+    'counter_aframe_drawers',
+  ]) {
+    groundingCases.push([
+      `kitchen-towel/${kitchenPreset}`,
+      () =>
+        mod.kitchenTowelGenerator(
+          { thickness: t, preset: kitchenPreset, joinery: mod.DEFAULT_JOINERY_CONFIG, decor: [] },
+          mod.DEFAULT_JOINERY_CONFIG
+        ),
+    ]);
+  }
+
   // Native variants (rounded / trapezoidal / sliding / eye-hinge / hexagonal /
   // flex) use the very same assembly contract.
   const variantParams = JSON.parse(JSON.stringify(baseParams));
@@ -8281,6 +8395,510 @@ async function verifyRamadanCrescent(root, opts = {}) {
   };
 }
 
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Kitchen Paper Towel & Spice Organizer gate                               */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+const KITCHEN_ENTRY = `
+import {
+  kitchenTowelGenerator,
+  solveKitchenTowel,
+  KITCHEN_DECOR_SLOTS,
+  KITCHEN_DECOR_PRESETS,
+  KITCHEN_TOWEL_PRESETS,
+  KITCHEN_TOWEL_DEFAULTS,
+  kitchenTowelDecorSlotHostIds,
+  kitchenTowelPresetArtwork,
+} from './src/engine-2d/generators/kitchen-towel-organizer';
+import { DEFAULT_JOINERY_CONFIG, partLocalToWorld } from './src/engine-2d/joinery-engine';
+import { verifyAssemblyGrounding, computeGrounding } from './src/engine-3d/grounding';
+import { exportPartsToSvgSheet, verifySvgExportResult } from './src/engine-2d/svg-export-engine';
+export {
+  kitchenTowelGenerator, solveKitchenTowel, KITCHEN_DECOR_SLOTS,
+  KITCHEN_DECOR_PRESETS, KITCHEN_TOWEL_PRESETS, KITCHEN_TOWEL_DEFAULTS,
+  kitchenTowelDecorSlotHostIds, kitchenTowelPresetArtwork,
+  DEFAULT_JOINERY_CONFIG, partLocalToWorld, verifyAssemblyGrounding,
+  computeGrounding, exportPartsToSvgSheet, verifySvgExportResult,
+};
+`;
+
+/**
+ * `--kitchen-towel` gate: the complete Kitchen Paper Towel & Spice Organizer
+ * product contract across all four commercial archetypes:
+ *   • 0 topology defects (closed, finite, CCW outer / CW holes, no self-cross)
+ *   • 100 % registered SmartJoineryEngine joints (0 orphans, ≤ 0.001 mm world
+ *     error, tabWidth === slotWidth, slot depth === thickness)
+ *   • the full-roll radial clearance proof (≥ 12 mm to every neighbour)
+ *   • the vertical X-spindle (half-lap) and the horizontal X-spindle
+ *   • five-piece drawers: exact 1.0 / 1.5 / 1.5 mm envelopes, 0 collisions at
+ *     0 / 50 / 100 % open travel, independent drawerId metadata
+ *   • multi-SVG cut / engrave / acrylic-overlay decoration with a joint
+ *     keep-out, and the visual-only 3D roll preview never leaving meta
+ *   • SvgExportEngine: 0 overlaps, 0 clipping, layers, 1:1 mm parity
+ *   • exact 3D floor grounding (minY = centerX = centerZ = 0)
+ */
+async function verifyKitchenTowel(root, opts = {}) {
+  let mod;
+  try {
+    mod = await loadNativeBoxModule(root, KITCHEN_ENTRY);
+  } catch (err) {
+    return { mode: 'kitchen-towel', pass: false, error: `Could not bundle: ${err?.message ?? err}` };
+  }
+
+  const baseThickness = opts.thickness ?? 2.6;
+  const fails = [];
+  const caseReports = [];
+  let maxJointWorldError = 0;
+  let totalDrawers = 0;
+  let totalCollisions = 0;
+  let minClearanceMm = Infinity;
+  let maxGroundError = 0;
+  let svgCases = 0;
+  let decorCases = 0;
+
+  const base = {
+    thickness: baseThickness,
+    rollLength: 235,
+    rollMaxDiameter: 130,
+    spindleDiameter: 28,
+    showPaperRollPreview: true,
+    joinery: mod.DEFAULT_JOINERY_CONFIG,
+    decor: [],
+  };
+  const build = (patch) =>
+    mod.kitchenTowelGenerator({ ...base, ...patch }, mod.DEFAULT_JOINERY_CONFIG);
+
+  const topologyAudit = (label, parts) => {
+    let selfIntersections = 0;
+    let openContours = 0;
+    let duplicateVertices = 0;
+    let badWinding = 0;
+    let nonFinite = 0;
+    for (const part of parts) {
+      for (const contour of part.contours) {
+        const pts = contour.points;
+        if (!pts || pts.length < 3) {
+          openContours += 1;
+          continue;
+        }
+        if (!contour.closed) openContours += 1;
+        for (const [x, y] of pts) if (!Number.isFinite(x) || !Number.isFinite(y)) nonFinite += 1;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-7) duplicateVertices += 1;
+        }
+        const si = countStrictSelfIntersections(pts);
+        selfIntersections += si.count;
+        const area = signedArea(pts);
+        if (contour.isHole) {
+          if (!(area < -1e-9)) badWinding += 1;
+        } else if (!(area > 1e-9)) {
+          badWinding += 1;
+        }
+      }
+    }
+    if (selfIntersections > 0) fails.push(`${label}: ${selfIntersections} self-intersecting contour(s).`);
+    if (openContours > 0) fails.push(`${label}: ${openContours} open/degenerate contour(s).`);
+    if (duplicateVertices > 0) fails.push(`${label}: ${duplicateVertices} duplicate vertex/vertices.`);
+    if (badWinding > 0) fails.push(`${label}: ${badWinding} contour(s) with non-canonical winding.`);
+    if (nonFinite > 0) fails.push(`${label}: ${nonFinite} non-finite coordinate(s).`);
+    return { selfIntersections, openContours, duplicateVertices, badWinding, nonFinite };
+  };
+
+  const jointAudit = (label, parts) => {
+    const byId = new Map(parts.map((p) => [p.id, p]));
+    const seen = new Set();
+    const records = [];
+    for (const part of parts) {
+      for (const record of part.joints ?? []) {
+        if (seen.has(record.id)) continue;
+        seen.add(record.id);
+        records.push(record);
+      }
+    }
+    let orphans = 0;
+    let worst = 0;
+    for (const record of records) {
+      const male = byId.get(record.malePartId);
+      const female = byId.get(record.femalePartId);
+      if (!male || !female) {
+        orphans += 1;
+        continue;
+      }
+      const mw = mod.partLocalToWorld(male, record.maleLocalCenter);
+      const fw = mod.partLocalToWorld(female, record.femaleLocalCenter);
+      const err = Math.hypot(mw[0] - fw[0], mw[1] - fw[1], mw[2] - fw[2]);
+      worst = Math.max(worst, err);
+      if (Math.abs(record.tabWidth - record.slotWidth) > 0.001) {
+        fails.push(`${label}: ${record.id} tabWidth != slotWidth.`);
+      }
+      if (
+        record.slotDepth !== undefined &&
+        ['finger', 'mortise', 'curved'].includes(record.type) &&
+        Math.abs(record.slotDepth - (parts[0].materialThickness || baseThickness)) > 0.001
+      ) {
+        fails.push(`${label}: ${record.id} slot depth != material thickness.`);
+      }
+    }
+    if (orphans > 0) fails.push(`${label}: ${orphans} orphan joint record(s).`);
+    if (worst > 0.001) fails.push(`${label}: worst world mating error ${worst.toFixed(6)} mm > 0.001 mm.`);
+    maxJointWorldError = Math.max(maxJointWorldError, worst);
+    return records;
+  };
+
+  const drawerAudit = (label, parts, thickness, checkCollisions = false) => {
+    const groups = new Map();
+    for (const part of parts) {
+      const id = part.meta?.drawerId;
+      if (!id) continue;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(part);
+    }
+    const roles = ['bottom', 'front', 'back', 'side-left', 'side-right'];
+    for (const [drawerId, panels] of groups) {
+      totalDrawers += 1;
+      const roleSet = new Set(panels.map((p) => p.meta?.drawerRole));
+      const missing = roles.filter((role) => !roleSet.has(role));
+      if (missing.length > 0 || panels.length < 5) {
+        fails.push(`${label}/${drawerId}: incomplete five-piece box (${[...roleSet].join(', ')}).`);
+      }
+      const meta = (panels.find((p) => p.meta?.drawerRole === 'front') ?? panels[0]).meta;
+      const dir = meta.slideDirection;
+      const distance = meta.maxSlideDistance;
+      if (!Array.isArray(dir) || Math.abs(Math.hypot(...dir) - 1) > 1e-6) {
+        fails.push(`${label}/${drawerId}: slideDirection is not a unit vector.`);
+        continue;
+      }
+      if (!(distance > 0)) fails.push(`${label}/${drawerId}: maxSlideDistance is not positive.`);
+      if (Math.abs(distance - meta.drawerOuterD * 0.7) > 1e-6) {
+        fails.push(`${label}/${drawerId}: maxSlideDistance is not 0.70 × outer depth.`);
+      }
+      const widthClear = meta.bayInnerW - meta.drawerOuterW;
+      const heightClear = meta.bayInnerH - meta.drawerOuterH;
+      const depthClear = meta.bayInnerD - meta.drawerOuterD;
+      const minWidthClear =
+        meta.sideSlideClearance >= 0.75 - 1e-9 ? 1.5 : 2 * meta.sideSlideClearance;
+      if (widthClear < minWidthClear - 1e-6) {
+        fails.push(`${label}/${drawerId}: width clearance ${widthClear.toFixed(3)} < ${minWidthClear.toFixed(3)} mm.`);
+      }
+      if (heightClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: height clearance < 1.0 mm.`);
+      if (depthClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: depth clearance < 1.0 mm.`);
+      if (Math.abs(meta.sideSlideClearance * 2 - widthClear) > 1e-6) {
+        fails.push(`${label}/${drawerId}: width clearance != 2 × sideSlideClearance.`);
+      }
+      if (Math.abs(meta.topSlideClearance - heightClear) > 1e-6) {
+        fails.push(`${label}/${drawerId}: height clearance != topSlideClearance.`);
+      }
+      if (Math.abs(meta.rearStopClearance - depthClear) > 1e-6) {
+        fails.push(`${label}/${drawerId}: depth clearance != rearStopClearance.`);
+      }
+
+      const panelIds = new Set(panels.map((p) => p.id));
+      const records = new Map();
+      for (const panel of panels) {
+        for (const record of panel.joints ?? []) {
+          if (panelIds.has(record.malePartId) && panelIds.has(record.femalePartId)) {
+            records.set(record.id, record);
+          }
+        }
+      }
+      if (records.size < 8) {
+        fails.push(`${label}/${drawerId}: ${records.size} drawer joint records (expected >= 8).`);
+      }
+      for (const record of records.values()) {
+        const male = parts.find((p) => p.id === record.malePartId);
+        const female = parts.find((p) => p.id === record.femalePartId);
+        if (!male || !female) {
+          fails.push(`${label}/${drawerId}: orphan drawer record ${record.id}.`);
+          continue;
+        }
+        const mw = mod.partLocalToWorld(male, record.maleLocalCenter);
+        const fw = mod.partLocalToWorld(female, record.femaleLocalCenter);
+        const err = Math.hypot(mw[0] - fw[0], mw[1] - fw[1], mw[2] - fw[2]);
+        maxJointWorldError = Math.max(maxJointWorldError, err);
+        if (err > 0.001) fails.push(`${label}/${drawerId}: joint ${record.id} world error ${err.toFixed(6)} mm.`);
+      }
+
+      if (!checkCollisions) continue;
+      const slide = [dir[0] * distance, dir[1] * distance, dir[2] * distance];
+      for (const amount of [0, 0.5, 1]) {
+        const hits = dgDrawerCollisions(parts, thickness, new Set([drawerId]), slide, amount, new Set());
+        totalCollisions += hits.length;
+        if (hits.length > 0) {
+          fails.push(
+            `${label}/${drawerId} @${amount * 100}%: collision ${hits[0].a} <-> ${hits[0].b} at ${JSON.stringify(hits[0].sample)}`
+          );
+        }
+      }
+    }
+    if (groups.size === 0) fails.push(`${label}: no five-piece drawer produced.`);
+  };
+
+  const svgAudit = (label, parts, expect = {}) => {
+    let result;
+    try {
+      result = mod.exportPartsToSvgSheet(parts, {
+        sheetPreset: '1200x800',
+        sheetMargin: 5,
+        partGap: 6,
+        groupByMaterial: true,
+      });
+    } catch (err) {
+      fails.push(`${label}: SVG export threw: ${err?.message ?? err}`);
+      return;
+    }
+    svgCases += 1;
+    const audit = mod.verifySvgExportResult(result);
+    if (!audit.pass) {
+      for (const failure of audit.failures.slice(0, 6)) fails.push(`${label}: svg ${failure}`);
+    }
+    if (audit.clippedVertices > 0 || audit.openSubpaths > 0 || audit.duplicateSegments > 0) {
+      fails.push(`${label}: svg clipped/open/duplicate vertices present.`);
+    }
+    if (!audit.layers.includes('LAYER_CUT_MDF')) fails.push(`${label}: LAYER_CUT_MDF missing.`);
+    if (expect.acrylic && !audit.layers.includes('LAYER_CUT_ACRYLIC')) {
+      fails.push(`${label}: LAYER_CUT_ACRYLIC missing.`);
+    }
+    if (expect.engrave && !audit.layers.includes('LAYER_ENGRAVE')) {
+      fails.push(`${label}: LAYER_ENGRAVE missing.`);
+    }
+    if (Math.abs(audit.widthMm - audit.viewBoxWidthMm) > 1e-6) {
+      fails.push(`${label}: svg width/viewBox parity broken.`);
+    }
+    if (Math.abs(audit.heightMm - audit.viewBoxHeightMm) > 1e-6) {
+      fails.push(`${label}: svg height/viewBox parity broken.`);
+    }
+  };
+
+  const runCase = (label, patch, expect = {}) => {
+    let parts;
+    try {
+      parts = build(patch);
+    } catch (err) {
+      fails.push(`${label}: generator threw: ${err?.message ?? err}`);
+      return null;
+    }
+    if (!Array.isArray(parts) || parts.length === 0) {
+      fails.push(`${label}: generator produced no parts.`);
+      return null;
+    }
+    const thickness = patch.thickness ?? baseThickness;
+    const topology = topologyAudit(label, parts);
+    const records = jointAudit(label, parts);
+
+    // X-spindle is mandatory in every archetype.
+    if (!parts.some((p) => p.id === 'kt-spindle-a') || !parts.some((p) => p.id === 'kt-spindle-b')) {
+      fails.push(`${label}: X-spindle strips missing.`);
+    }
+    const halfLaps = records.filter((r) => r.type === 'half_lap');
+    if (halfLaps.length < 2) fails.push(`${label}: half-lap cross-joint telemetry missing.`);
+
+    // Visual-only roll preview: meta descriptor only, never a part.
+    const solver = mod.solveKitchenTowel({ ...base, ...patch });
+    minClearanceMm = Math.min(minClearanceMm, solver.clearances.minMm);
+    if (solver.clearances.minMm < 12 - 1e-6) {
+      fails.push(`${label}: full-roll radial clearance ${solver.clearances.minMm.toFixed(3)} mm < 12 mm.`);
+    }
+    const hostWithPreview = parts.find((p) => p.meta?.paperRollPreview);
+    if (patch.showPaperRollPreview !== false) {
+      if (!hostWithPreview) {
+        fails.push(`${label}: meta.paperRollPreview missing.`);
+      } else {
+        const preview = hostWithPreview.meta.paperRollPreview;
+        if (!Number.isFinite(preview.center[0]) || !Number.isFinite(preview.center[1]) || !Number.isFinite(preview.center[2])) {
+          fails.push(`${label}: paper-roll preview centre is not finite.`);
+        }
+        if (!(preview.diameter > 0) || !(preview.length > 0)) {
+          fails.push(`${label}: paper-roll preview dimensions are invalid.`);
+        }
+      }
+    }
+    if (parts.some((p) => p.renderOnly)) fails.push(`${label}: renderOnly part leaked into the cut list.`);
+    if (parts.some((p) => /paper-roll|paperRoll/i.test(p.id))) {
+      fails.push(`${label}: paper-roll preview was emitted as a 2D part.`);
+    }
+
+    // Grounding: |minY|, |centerX|, |centerZ| <= 0.001 mm.
+    const grounding = mod.verifyAssemblyGrounding(parts, thickness, 0.001);
+    if (!grounding.pass) {
+      for (const failure of grounding.failures.slice(0, 3)) fails.push(`${label}: grounding ${failure}`);
+    }
+    maxGroundError = Math.max(
+      maxGroundError,
+      Math.abs(grounding.minY),
+      Math.abs(grounding.centerX),
+      Math.abs(grounding.centerZ)
+    );
+
+    // Drawers (presets 3 & 4).
+    if (solver.drawerCount > 0 || solver.drawerCols > 0) {
+      drawerAudit(label, parts, thickness, Boolean(expect.drawerCollisions));
+    }
+
+    if (expect.svg) svgAudit(label, parts, expect);
+    caseReports.push({
+      label,
+      parts: parts.length,
+      records: records.length,
+      selfIntersections: topology.selfIntersections,
+      minClearanceMm: +solver.clearances.minMm.toFixed(3),
+      minY: +grounding.minY.toFixed(6),
+    });
+    return parts;
+  };
+
+  /* ── 1. Matrix: 4 archetypes × 2 thicknesses × 3 roll sizes ───────────── */
+  const presets = ['wall_cutting_board', 'wall_crest_basket', 'counter_vertical_tower', 'counter_aframe_drawers'];
+  for (const thickness of [2.6, 3.0]) {
+    for (const preset of presets) {
+      const lengths = [210, 235, 270];
+      for (let i = 0; i < lengths.length; i++) {
+        const patch = {
+          thickness,
+          preset,
+          rollLength: lengths[i],
+          rollMaxDiameter: i === 2 ? 150 : i === 1 ? 130 : 110,
+          spindleDiameter: i === 0 ? 22 : i === 2 ? 34 : 28,
+          drawerCount: i + 1,
+          drawerCols: i === 0 ? 1 : 2,
+        };
+        runCase(`kitchen/${preset}/t=${thickness}/roll=${lengths[i]}`, patch, {
+          svg: thickness === 2.6 && i === 1,
+          engrave: true,
+          drawerCollisions: thickness === 2.6 && i === 1,
+        });
+      }
+    }
+  }
+
+  /* ── 2. Drawer-count sweep (tower 1–3, A-frame 1–2 wide) ───────────────── */
+  for (const drawerCount of [1, 2, 3]) {
+    runCase(`kitchen/tower/drawers=${drawerCount}`, {
+      preset: 'counter_vertical_tower',
+      drawerCount,
+      drawerSideClearance: drawerCount === 1 ? 0.5 : drawerCount === 3 ? 2.5 : 1.0,
+    }, { drawerCollisions: true });
+  }
+  for (const drawerCols of [1, 2]) {
+    runCase(`kitchen/aframe/cols=${drawerCols}`, {
+      preset: 'counter_aframe_drawers',
+      drawerCols,
+      drawerKnobStyle: drawerCols === 1 ? 'finger_notch' : 'layered_circle',
+      drawerKnobPosition: drawerCols === 1 ? 'center' : 'top_left',
+    }, { drawerCollisions: true });
+  }
+
+  /* ── 3. Decoration studio: cut / engrave / acrylic overlay ─────────────── */
+  const art = [
+    [[0, 0], [34, 0], [34, 12], [10, 12], [10, 34], [0, 34]],
+    [[46, 0], [72, 0], [59, 26]],
+  ];
+  const decorCase = (label, patch, expect, check) => {
+    decorCases += 1;
+    const parts = runCase(label, patch, expect);
+    if (!parts) return;
+    check(parts);
+  };
+  decorCase(
+    'kitchen/decor/cut',
+    {
+      preset: 'wall_cutting_board',
+      decor: [{ slot: 'backplate_text', source: 'custom_svg', contours: art, mode: 'cut', keepOutMm: 5 }],
+    },
+    { svg: true, engrave: false, acrylic: false },
+    (parts) => {
+      const host = parts.find((p) => p.id === 'kt-backplate');
+      if (!host || !host.contours.some((c) => c.isHole && c.id.includes('decor-cut'))) {
+        fails.push('kitchen/decor/cut: custom SVG through-cut was not applied.');
+      }
+    }
+  );
+  decorCase(
+    'kitchen/decor/engrave',
+    {
+      preset: 'wall_crest_basket',
+      basketFrontStyle: 'solid_engraved',
+      decor: [{ slot: 'basket_front', source: 'custom_svg', contours: art, mode: 'engrave', keepOutMm: 4 }],
+    },
+    { svg: true, engrave: true, acrylic: false },
+    (parts) => {
+      const host = parts.find((p) => p.id === 'kt-basket-front');
+      if (!host || !host.contours.some((c) => c.layer === 'engrave')) {
+        fails.push('kitchen/decor/engrave: custom SVG engrave was not applied.');
+      }
+    }
+  );
+  decorCase(
+    'kitchen/decor/overlay',
+    {
+      preset: 'counter_vertical_tower',
+      drawerCount: 2,
+      decor: [{ slot: 'drawer_1', source: 'custom_svg', contours: art, mode: 'overlay_acrylic' }],
+    },
+    { svg: true, engrave: true, acrylic: true },
+    (parts) => {
+      if (!parts.some((p) => p.material === 'acrylic' && p.id.includes('decor-acrylic'))) {
+        fails.push('kitchen/decor/overlay: acrylic overlay part was not created.');
+      }
+    }
+  );
+  decorCase(
+    'kitchen/decor/tray-cut',
+    {
+      preset: 'counter_aframe_drawers',
+      drawerCols: 2,
+      decor: [{ slot: 'tray_front', source: 'custom_svg', contours: art, mode: 'cut' }],
+    },
+    { svg: true, engrave: true, acrylic: false },
+    (parts) => {
+      const host = parts.find((p) => p.id === 'kt-tray-front');
+      if (!host || !host.contours.some((c) => c.isHole && c.id.includes('decor-cut'))) {
+        fails.push('kitchen/decor/tray-cut: custom tray cut was not applied.');
+      }
+    }
+  );
+
+  /* ── 4. Public contract exposure ──────────────────────────────────────── */
+  if (!Array.isArray(mod.KITCHEN_TOWEL_PRESETS) || mod.KITCHEN_TOWEL_PRESETS.length !== 4) {
+    fails.push('kitchen contract: 4 preset descriptors are required.');
+  }
+  if (!Array.isArray(mod.KITCHEN_DECOR_SLOTS) || mod.KITCHEN_DECOR_SLOTS.length < 10) {
+    fails.push('kitchen contract: decoration slot registry is incomplete.');
+  }
+  for (const slot of mod.KITCHEN_DECOR_SLOTS ?? []) {
+    if (typeof mod.kitchenTowelDecorSlotHostIds(slot.id) !== 'object') {
+      fails.push(`kitchen contract: slot ${slot.id} host resolver missing.`);
+    }
+  }
+  for (const preset of mod.KITCHEN_DECOR_PRESETS ?? []) {
+    const contours = mod.kitchenTowelPresetArtwork(preset.id);
+    if (!Array.isArray(contours) || contours.length === 0) {
+      fails.push(`kitchen contract: decoration preset ${preset.id} has no artwork.`);
+    }
+  }
+
+  return {
+    mode: 'kitchen-towel',
+    pass: fails.length === 0,
+    caseCount: caseReports.length,
+    passedCases: fails.length === 0 ? caseReports.length : 0,
+    aggregate: {
+      cases: caseReports.length,
+      svgCases,
+      decorCases,
+      drawers: totalDrawers,
+      totalDrawerCollisions: totalCollisions,
+      maxJointWorldErrorMm: +maxJointWorldError.toFixed(6),
+      minRollClearanceMm: +minClearanceMm.toFixed(3),
+      maxGroundingErrorMm: +maxGroundError.toFixed(6),
+    },
+    cases: caseReports.slice(0, 12),
+    failures: fails.slice(0, 30),
+  };
+}
+
+
 async function main() {
   const args = process.argv.slice(2);
   const files = [];
@@ -8304,6 +8922,7 @@ async function main() {
   const drawersGroundingMode = args.includes('--drawers-and-grounding');
   const giftBoxMode = args.includes('--gift-box');
   const ramadanCrescentMode = args.includes('--ramadan-crescent');
+  const kitchenTowelMode = args.includes('--kitchen-towel');
 
   const anyMode =
     files.length > 0 ||
@@ -8322,7 +8941,8 @@ async function main() {
     svgExportMode ||
     drawersGroundingMode ||
     giftBoxMode ||
-    ramadanCrescentMode;
+    ramadanCrescentMode ||
+    kitchenTowelMode;
 
   if (!anyMode) {
     // ── Default: run the COMPLETE native regression suite ──────────────────
@@ -8372,17 +8992,20 @@ async function main() {
       ['drawers-and-grounding', () => verifyDrawersAndGrounding(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
       ['gift-box', () => verifyGiftBox(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
       ['ramadan-crescent', () => verifyRamadanCrescent(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
+      ['kitchen-towel', () => verifyKitchenTowel(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
     ];
     const summary = [];
     let allPass = true;
     for (const [name, run] of suites) {
       const started = Date.now();
+      process.stderr.write(`\n[verify] ${name} ... `);
       let res;
       try {
         res = await run();
       } catch (err) {
         res = { pass: false, error: String(err && err.stack ? err.stack : err) };
       }
+      process.stderr.write(`${res && res.pass ? 'PASS' : 'FAIL'} ${Date.now() - started}ms\n`);
       const ok = Boolean(res && res.pass);
       if (!ok) allPass = false;
       summary.push({
@@ -8420,7 +9043,8 @@ async function main() {
     !svgExportMode &&
     !drawersGroundingMode &&
     !giftBoxMode &&
-    !ramadanCrescentMode
+    !ramadanCrescentMode &&
+    !kitchenTowelMode
   ) {
     console.error(
       'Usage: node scripts/verify-geometry.mjs --svg <file.svg> [...]\n' +
@@ -8440,6 +9064,7 @@ async function main() {
         '\\n       node scripts/verify-geometry.mjs --drawers-and-grounding  (5-piece sliding drawers: envelope, 0 collisions at 0/50/100 %, exact SmartJoineryEngine mating; 3D floor grounding min.y=0 across ALL native generators)' +
         '\\n       node scripts/verify-geometry.mjs --gift-box  (Luxury Gift & Happiness Box: 2 presets, doors, 1-4 side drawers, gold acrylic + engrave layers, exact joints, 3D grounding)' +
         '\\n       node scripts/verify-geometry.mjs --ramadan-crescent  (Ramadan Crescent & Rotating Lantern: 4 subassemblies, 320/440/560, none/single/double drawers, multi-SVG cut/engrave/overlay keep-out, anti-collision solver, arc-length parity, spin seating, exact joints and 3D grounding)'
+        + '\n       node scripts/verify-geometry.mjs --kitchen-towel  (Kitchen Paper Towel & Spice Organizer: 4 archetypes, X-spindle half-lap, exact shelf/bracket/basket/drawer joints, >= 12 mm full-roll clearance, five-piece drawer collisions at 0/50/100 %, multi-SVG cut/engrave/acrylic layers, 1:1 SVG nesting and 3D grounding)'
     );
     process.exit(2);
   }
@@ -8458,6 +9083,22 @@ async function main() {
       process.exit(1);
     }
     console.log('\\nSmartJoineryEngine world-space gate passed: 0 orphans, world-space alignment within tolerance, exact tab/slot widths, valid DXF R12, 1200x800 nesting, kerf responsiveness.');
+    return;
+  }
+
+  if (kitchenTowelMode) {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const result = await verifyKitchenTowel(root, { thickness: parseNumberArg(args, '--thickness', 2.6) });
+    console.log(JSON.stringify(result, null, 2));
+    if (result.error) {
+      console.error(`KitchenTowel verification error: ${result.error}`);
+      process.exit(1);
+    }
+    if (!result.pass) {
+      console.error('\nKitchen Paper Towel & Spice Organizer FAILED topology / joint / clearance / drawer / decoration / SVG / grounding checks.');
+      process.exit(1);
+    }
+    console.log('\nKitchen Paper Towel & Spice Organizer passed: 4 archetypes, X-spindle, exact joints, >= 12 mm roll clearance, 5-piece drawers, SVG layers and 3D grounding.');
     return;
   }
 
