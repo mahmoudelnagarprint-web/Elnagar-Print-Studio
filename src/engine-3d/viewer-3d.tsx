@@ -607,6 +607,7 @@ export function part2DToMesh(
   // click on any panel (front, handle, side, bottom) toggles the whole drawer.
   if (part.meta?.drawerId) mesh.userData.drawerId = part.meta.drawerId;
   if (part.meta?.hingeGroupId) mesh.userData.hingeGroupId = part.meta.hingeGroupId;
+  if (part.meta?.liftGroupId) mesh.userData.liftGroupId = part.meta.liftGroupId;
 
   const edgesMaterial = new THREE.LineBasicMaterial({
     color: selected ? 0xffffff : 0x4a3520,
@@ -1165,6 +1166,8 @@ interface PlacedPart {
   drawerTravel?: THREE.Vector3;
   /** Rotational hinge mechanism id (lid / door). */
   hingeGroupId?: string;
+  /** Vertical lift mechanism id (rigid lift-off roof). */
+  liftGroupId?: string;
   /** Continuous turntable / spinner group id (rotates about +Y). */
   spinGroupId?: string;
   /**
@@ -1251,6 +1254,10 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         target: number;
       }
     >
+  >(new Map());
+  /** Vertical lift groups (rigid lift-off lids). */
+  const liftGroupsRef = useRef<
+    Map<string, { pivot: THREE.Group; distance: number; value: number; target: number }>
   >(new Map());
   /** Continuous spinner groups (turntable / rotating lantern). */
   const spinGroupsRef = useRef<
@@ -1375,6 +1382,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         while (obj) {
           const hingeId = obj.userData?.hingeGroupId;
           if (typeof hingeId === 'string' && hingeId.length > 0) return `hinge:${hingeId}`;
+          const liftId = obj.userData?.liftGroupId;
+          if (typeof liftId === 'string' && liftId.length > 0) return `lift:${liftId}`;
           const drawerId = obj.userData?.drawerId;
           if (typeof drawerId === 'string' && drawerId.length > 0) return `drawer:${drawerId}`;
           obj = obj.parent;
@@ -1412,7 +1421,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         const active = Boolean(
           id &&
             ((id.startsWith('drawer:') && entry.drawerId === id.slice(7)) ||
-              (id.startsWith('hinge:') && entry.hingeGroupId === id.slice(6)))
+              (id.startsWith('hinge:') && entry.hingeGroupId === id.slice(6)) ||
+              (id.startsWith('lift:') && entry.liftGroupId === id.slice(5)))
         );
         entry.group.traverse((child) => {
           const mesh = child as THREE.Mesh;
@@ -1451,6 +1461,9 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
             const state = drawerStateRef.current.get(drawerId) ?? { value: 0, target: 0 };
             state.target = state.target > 0.5 ? 0 : 1;
             drawerStateRef.current.set(drawerId, state);
+          } else if (id.startsWith('lift:')) {
+            const group = liftGroupsRef.current.get(id.slice(5));
+            if (group) group.target = group.target > 0.5 ? 0 : 1;
           } else {
             const group = hingeGroupsRef.current.get(id.slice(6));
             if (group) group.target = group.target > 0.5 ? 0 : 1;
@@ -1590,6 +1603,9 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     // Drop the previous model's rotational hinge pivots.
     hingeGroupsRef.current.forEach((group) => group.pivot.removeFromParent());
     hingeGroupsRef.current.clear();
+    // Drop the previous model's lift pivots.
+    liftGroupsRef.current.forEach((group) => group.pivot.removeFromParent());
+    liftGroupsRef.current.clear();
     // Drop the previous model's continuous spinner pivots.
     spinGroupsRef.current.forEach((group) => group.pivot.removeFromParent());
     spinGroupsRef.current.clear();
@@ -1782,6 +1798,37 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         drawerId && metaDir && metaDistance && metaDistance > 0
           ? new THREE.Vector3(metaDir[0], metaDir[1], metaDir[2]).multiplyScalar(metaDistance)
           : undefined;
+
+      // Vertical lift group (rigid lift-off roof): the whole lid is parented to
+      // one pivot group that translates straight up by `liftDistanceMm`.
+      const metaLiftId = part.meta?.liftGroupId;
+      if (metaLiftId && !part.meta?.hingeGroupId) {
+        let liftGroup = liftGroupsRef.current.get(metaLiftId);
+        if (!liftGroup) {
+          const pivot = new THREE.Group();
+          pivot.name = `${metaLiftId}-lift`;
+          assemblyRoot.add(pivot);
+          const show = THREE.MathUtils.clamp(showcaseRef.current, 0, 1);
+          const seed = THREE.MathUtils.clamp((show - 0.15) / 0.85, 0, 1);
+          liftGroup = {
+            pivot,
+            distance: Math.max(0, part.meta?.liftDistanceMm ?? 80),
+            value: seed,
+            target: seed,
+          };
+          liftGroupsRef.current.set(metaLiftId, liftGroup);
+        }
+        mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+        mesh.position.set(position[0], position[1], position[2]);
+        liftGroup.pivot.add(mesh);
+        meshesMapRef.current.set(part.id, {
+          group: mesh,
+          initialPos: new THREE.Vector3(...position),
+          normal,
+          liftGroupId: metaLiftId,
+        });
+        return;
+      }
 
       // Meta-driven rotational hinge (lid / doors): every part sharing the
       // hingeGroupId becomes a child of ONE pivot group.
@@ -2334,6 +2381,9 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       const angle = group.direction * group.value * group.maxAngle;
       group.pivot.quaternion.setFromAxisAngle(group.axis, angle);
     });
+    liftGroupsRef.current.forEach((group) => {
+      group.pivot.position.set(0, group.value * group.distance, 0);
+    });
   }, [boxDimensions.width, boxDimensions.depth, boxDimensions.height]);
   applyTransformsRef.current = applyTransforms;
 
@@ -2360,6 +2410,9 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     const t = THREE.MathUtils.clamp(showcaseOpening, 0, 1);
     drawerStateRef.current.forEach((state) => {
       state.target = THREE.MathUtils.clamp((t - 0.5) / 0.5, 0, 1);
+    });
+    liftGroupsRef.current.forEach((group) => {
+      group.target = THREE.MathUtils.clamp((t - 0.15) / 0.85, 0, 1);
     });
     hingeGroupsRef.current.forEach((group, id) => {
       group.target =

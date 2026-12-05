@@ -39,7 +39,11 @@ import {
   HOUSE_GIFT_BOX_DEFAULTS,
   HOUSE_GIFT_BOX_PRESETS,
   HOUSE_GIFT_BOX_PRESET_DEFAULTS,
-  type HouseAtticWindowShape,
+  type HouseAtticWindowStyle,
+  type HouseWindowStyle,
+  type HouseDoorStyle,
+  type HouseRoofShinglePattern,
+  type HouseWallEngraveStyle,
   type HouseDecorEntry,
   type HouseDecorSlot,
   type HouseEaveStyle,
@@ -80,14 +84,16 @@ const LIMITS = {
 type Option<T extends string> = { id: T; ar: string; en: string };
 
 const EAVE_STYLES: Option<HouseEaveStyle>[] = [
-  { id: 'scalloped', ar: 'مموجة', en: 'Scalloped' },
+  { id: 'scalloped_oval', ar: 'موجة بيضاوي', en: 'Oval scallop' },
+  { id: 'scalloped_round', ar: 'موجة دائري', en: 'Round scallop' },
   { id: 'straight', ar: 'مستقيمة', en: 'Straight' },
 ];
 
 const ROOF_ACCESS_MODES: Option<HouseRoofAccess>[] = [
-  { id: 'hinged_full', ar: 'مفصلي كامل', en: 'Full hinge' },
-  { id: 'hinged_single_slope', ar: 'مفصلي لوجه واحد', en: 'Single slope' },
-  { id: 'lift_off', ar: 'قابل للرفع', en: 'Lift off' },
+  { id: 'ridge_dual_wings', ar: 'ضلفتان مستقلتان من القمة', en: 'Dual ridge wings' },
+  { id: 'ridge_single_wing', ar: 'ضلفة واحدة من القمة', en: 'Single ridge wing' },
+  { id: 'rear_hinged_full', ar: 'سقف كامل يفتح للخلف', en: 'Rear-hinged lid' },
+  { id: 'lift_off', ar: 'قابل للرفع بالكامل', en: 'Lift off' },
 ];
 
 const WINDOW_ROWS: Option<'1' | '2'>[] = [
@@ -95,11 +101,42 @@ const WINDOW_ROWS: Option<'1' | '2'>[] = [
   { id: '2', ar: 'صفان', en: 'Two rows' },
 ];
 
-const ATTIC_SHAPES: Option<HouseAtticWindowShape>[] = [
-  { id: 'round', ar: 'دائري', en: 'Round' },
-  { id: 'arch', ar: 'مقوّس', en: 'Arch' },
+const ATTIC_SHAPES: Option<HouseAtticWindowStyle>[] = [
+  { id: 'round_4pane', ar: 'دائري ٤ ضلف', en: 'Round 4-pane' },
+  { id: 'arched_4pane', ar: 'مقوّس ٤ ضلف', en: 'Arched 4-pane' },
+  { id: 'arched_sunburst', ar: 'مقوّس شمسي', en: 'Arched sunburst' },
   { id: 'heart', ar: 'قلب', en: 'Heart' },
   { id: 'none', ar: 'بدون', en: 'None' },
+];
+
+const WINDOW_STYLES: Option<HouseWindowStyle>[] = [
+  { id: 'rect_4pane', ar: 'مستطيل ٤ ضلف', en: 'Rect 4-pane' },
+  { id: 'arched_4pane', ar: 'مقوّس ٤ ضلف', en: 'Arched 4-pane' },
+  { id: 'shuttered_rect', ar: 'مستطيل بشيش', en: 'Shuttered rect' },
+  { id: 'round_sunburst', ar: 'دائري شمسي', en: 'Round sunburst' },
+  { id: 'arched_sunburst', ar: 'مقوّس شمسي', en: 'Arched sunburst' },
+  { id: 'heart', ar: 'قلب', en: 'Heart' },
+];
+
+const DOOR_STYLES: Option<HouseDoorStyle>[] = [
+  { id: 'arched_classic', ar: 'مقوّس كلاسيك', en: 'Arched classic' },
+  { id: 'arched_heart_window', ar: 'مقوّس بنافذة قلب', en: 'Arched heart window' },
+  { id: 'rect_panel', ar: 'مستطيل بلوحات', en: 'Rect panel' },
+  { id: 'french_tall', ar: 'فرنسي طويل مضيء', en: 'Tall French' },
+  { id: 'none', ar: 'بدون باب', en: 'No door' },
+];
+
+const SHINGLE_PATTERNS: Option<HouseRoofShinglePattern>[] = [
+  { id: 'none', ar: 'بدون', en: 'None' },
+  { id: 'rounded_scales', ar: 'قشور مستديرة', en: 'Rounded scales' },
+  { id: 'hex_tiles', ar: 'بلاط سداسي', en: 'Hex tiles' },
+];
+
+const WALL_ENGRAVES: Option<HouseWallEngraveStyle>[] = [
+  { id: 'none', ar: 'بدون', en: 'None' },
+  { id: 'bricks', ar: 'طوب', en: 'Bricks' },
+  { id: 'vertical_siding', ar: 'تكسية رأسية', en: 'Vertical siding' },
+  { id: 'timber_frame', ar: 'هيكل خشبي', en: 'Timber frame' },
 ];
 
 const PHOTO_SIDES: Option<HousePhotoRoofSide>[] = [
@@ -370,10 +407,17 @@ export function HouseGiftBoxPanel({
   const roofPitchDeg = numberOr(value.roofPitchDeg, numberOr(defaults.roofPitchDeg, 38));
   const baseOverhang = numberOr(value.baseOverhang, numberOr(defaults.baseOverhang, 6));
   const eaveOverhang = numberOr(value.eaveOverhang, numberOr(defaults.eaveOverhang, 10));
-  const eaveStyle = pickOr(value.eaveStyle, pickOr<HouseEaveStyle>(defaults.eaveStyle, 'scalloped'));
-  const roofAccess = pickOr(value.roofAccess, pickOr<HouseRoofAccess>(defaults.roofAccess, 'hinged_full'));
+  const eaveStyle = pickOr(value.eaveStyle, pickOr<HouseEaveStyle>(defaults.eaveStyle, 'scalloped_oval'));
+  const roofAccess = pickOr(value.roofAccess, pickOr<HouseRoofAccess>(defaults.roofAccess, 'rear_hinged_full'));
   const windowRows: 1 | 2 = value.windowRows === 2 ? 2 : 1;
-  const atticShape = pickOr(value.atticWindowShape, pickOr<HouseAtticWindowShape>(defaults.atticWindowShape, 'arch'));
+  const atticStyle = pickOr(value.atticWindowStyle, pickOr<HouseAtticWindowStyle>(defaults.atticWindowStyle, 'arched_4pane'));
+  const windowStyle = pickOr(value.windowStyle, pickOr<HouseWindowStyle>(defaults.windowStyle, 'arched_4pane'));
+  const doorStyle = pickOr(value.doorStyle, pickOr<HouseDoorStyle>(defaults.doorStyle, 'arched_classic'));
+  const shinglePattern = pickOr(value.roofShinglePattern, pickOr<HouseRoofShinglePattern>(defaults.roofShinglePattern, 'none'));
+  const wallEngrave = pickOr(value.wallEngraveStyle, pickOr<HouseWallEngraveStyle>(defaults.wallEngraveStyle, 'none'));
+  const hasCarryHandle = booleanOr(value.hasCarryHandle, booleanOr(defaults.hasCarryHandle, false));
+  const hasWallLantern = booleanOr(value.hasWallLantern, booleanOr(defaults.hasWallLantern, false));
+  const hasTopCollar = booleanOr(value.hasTopCollar, booleanOr(defaults.hasTopCollar, true));
   const photoSide = pickOr(value.roofPhotoSide, pickOr<HousePhotoRoofSide>(defaults.roofPhotoSide, 'front'));
   const lampMount = pickOr(value.lampMountMode, pickOr<HouseLampMountMode>(defaults.lampMountMode, 'tealight_38mm'));
   const roofTextMode = pickOr(value.roofTextMode, pickOr<HouseRoofTextMode>(defaults.roofTextMode, 'both'));
@@ -407,12 +451,14 @@ export function HouseGiftBoxPanel({
    */
   const geometry = useMemo(() => {
     const pitchRad = (clamp(roofPitchDeg, 5, 75) * Math.PI) / 180;
-    const halfSpan = width / 2;
+    // Preset 1 runs its ridge along the width (gables on the sides); preset 2
+    // faces the gable forward, so its ridge spans the depth.
+    const halfSpan = preset === 'hinged_gift_house' ? depth / 2 : width / 2;
     const peak = halfSpan * Math.tan(pitchRad);
     const slopeLength = halfSpan / Math.cos(pitchRad) + eaveOverhang;
-    const roofPanelLength = depth + eaveOverhang * 2;
+    const roofPanelLength = (preset === 'hinged_gift_house' ? width : depth) + eaveOverhang * 2;
     return { slopeLength, peak, roofPanelLength, totalHeight: wallHeight + peak };
-  }, [width, depth, wallHeight, roofPitchDeg, eaveOverhang]);
+  }, [preset, width, depth, wallHeight, roofPitchDeg, eaveOverhang]);
 
   const showcasePercent = clampInt(showcase, LIMITS.showcase.min, LIMITS.showcase.max);
   const applyShowcase = (next: number) => onShowcaseChange(clampInt(next, LIMITS.showcase.min, LIMITS.showcase.max));
@@ -567,14 +613,12 @@ export function HouseGiftBoxPanel({
             lang={lang}
           />
 
+          <span className="text-[10.5px] text-slate-400 mt-1">{ar ? 'شكل النوافذ' : 'Window style'}</span>
+          <Segmented options={WINDOW_STYLES} value={windowStyle} onChange={(next) => onChange({ windowStyle: next })} lang={lang} cols={2} />
+          <span className="text-[10.5px] text-slate-400 mt-1">{ar ? 'شكل الباب' : 'Door style'}</span>
+          <Segmented options={DOOR_STYLES} value={doorStyle} onChange={(next) => onChange({ doorStyle: next })} lang={lang} cols={2} />
           <span className="text-[10.5px] text-slate-400 mt-1">{ar ? 'شكل شباك المثلث' : 'Gable window shape'}</span>
-          <Segmented
-            options={ATTIC_SHAPES}
-            value={atticShape}
-            onChange={(next) => onChange({ atticWindowShape: next })}
-            lang={lang}
-            cols={4}
-          />
+          <Segmented options={ATTIC_SHAPES} value={atticStyle} onChange={(next) => onChange({ atticWindowStyle: next })} lang={lang} cols={3} />
 
           <ToggleRow label={ar ? 'إطارات نوافذ بارزة أبيض/أكريليك' : 'Raised white / acrylic window frames'}
             checked={includeWindowFrames} onChange={(next) => onChange({ includeWindowFrames: next })} lang={lang} />
@@ -777,6 +821,17 @@ export function HouseGiftBoxPanel({
                 value={`${thickness.toFixed(1)} mm`}
               />
             </div>
+          </div>
+
+          <div className="border-t border-[#232c3b] pt-2 flex flex-col gap-1.5">
+            <span className="text-[10px] font-bold text-slate-300 flex items-center gap-1.5"><Sparkles size={11} className="text-orange-300" />{ar ? 'تفاصيل مرجعية إضافية' : 'Extra reference details'}</span>
+            <ToggleRow label={ar ? 'مقبض حمل علوي' : 'Top carry handle'} checked={hasCarryHandle} onChange={(next) => onChange({ hasCarryHandle: next })} lang={lang} />
+            <ToggleRow label={ar ? 'حلقة تقوية داخلية علوية' : 'Internal top stiffening collar'} checked={hasTopCollar} onChange={(next) => onChange({ hasTopCollar: next })} lang={lang} />
+            <ToggleRow label={ar ? 'فانوس جداري صغير فوق الباب' : 'Mini wall lantern above the door'} checked={hasWallLantern} onChange={(next) => onChange({ hasWallLantern: next })} lang={lang} />
+            <span className="text-[10px] text-slate-400 mt-1">{ar ? 'نقش قشور السقف' : 'Roof shingle engraving'}</span>
+            <Segmented options={SHINGLE_PATTERNS} value={shinglePattern} onChange={(next) => onChange({ roofShinglePattern: next })} lang={lang} cols={3} />
+            <span className="text-[10px] text-slate-400 mt-1">{ar ? 'نقش سطح الجدران' : 'Wall surface engraving'}</span>
+            <Segmented options={WALL_ENGRAVES} value={wallEngrave} onChange={(next) => onChange({ wallEngraveStyle: next })} lang={lang} cols={2} />
           </div>
 
           <div className="rounded-lg bg-[#0f141d] border border-[#232c3b] p-2 flex flex-col gap-1.5">

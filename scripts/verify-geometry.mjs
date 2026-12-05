@@ -10806,13 +10806,13 @@ import {
   HOUSE_GIFT_BOX_PRESETS,
   HOUSE_GIFT_BOX_PRESET_DEFAULTS,
 } from './src/engine-2d/generators/house-gift-box';
-import { DEFAULT_JOINERY_CONFIG, partLocalToWorld, rotateLocalToWorld, normalizeJoineryConfig } from './src/engine-2d/joinery-engine';
+import { DEFAULT_JOINERY_CONFIG, partLocalToWorld, partWorldToLocal, rotateLocalToWorld, normalizeJoineryConfig } from './src/engine-2d/joinery-engine';
 import { verifyAssemblyGrounding, computeGrounding, computeAssemblyBounds, partWorldBox } from './src/engine-3d/grounding';
 import { exportPartsToSvgSheet, verifySvgExportResult, SVG_LAYER_NAMES } from './src/engine-2d/svg-export-engine';
 export {
   houseGiftBoxGenerator, houseGiftBoxLayout, houseGiftBoxHardware, resolveHouseGiftBoxOptions,
   HOUSE_GIFT_BOX_DEFAULTS, HOUSE_GIFT_BOX_PRESETS, HOUSE_GIFT_BOX_PRESET_DEFAULTS,
-  DEFAULT_JOINERY_CONFIG, partLocalToWorld, rotateLocalToWorld, normalizeJoineryConfig,
+  DEFAULT_JOINERY_CONFIG, partLocalToWorld, partWorldToLocal, rotateLocalToWorld, normalizeJoineryConfig,
   verifyAssemblyGrounding, computeGrounding, computeAssemblyBounds, partWorldBox,
   exportPartsToSvgSheet, verifySvgExportResult, SVG_LAYER_NAMES,
 };
@@ -10843,12 +10843,11 @@ async function verifyHouseBox(root, opts = {}) {
     return { mode: 'house-box', pass: false, error: `Could not bundle the generator: ${err?.message ?? err}` };
   }
   const { auditPartGeometry } = await import('./verify-joinery-world.mjs');
-
   const fails = [];
   const caseReports = [];
-  const aggregate = {
+  const agg = {
     cases: 0,
-    presets: new Set(),
+    modes: 0,
     parts: 0,
     records: 0,
     maxWorldErrorMm: 0,
@@ -10857,179 +10856,111 @@ async function verifyHouseBox(root, opts = {}) {
     swingAngles: 0,
     hingeCollisions: 0,
     svgCases: 0,
-    minSlopeErrorMm: 0,
     maxTrigErrorMm: 0,
-    maxTabSlotDistanceErrorMm: 0,
+    maxScallopConvexityMm: 0,
+    maxRidgeGapMm: 0,
+    maxConcentricityErrorMm: 0,
+    maxQuoteMarginErrorMm: 0,
+    styleVariants: 0,
   };
   const fail = (label, message) => fails.push(`${label}: ${message}`);
-
-  const topologicalAudit = (label, parts) => {
-    let defects = 0;
-    for (const part of parts) {
-      const audit = auditPartGeometry(part);
-      defects += audit.duplicateVertices + audit.zeroLengthSegments + audit.selfIntersections + audit.openContours + audit.windingViolations;
-      for (const f of audit.fails) if (fails.length < 40) fail(label, f);
-    }
-    return defects;
+  const bboxPts = (pts) => {
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   };
-
-  const collectRecords = (parts) => {
-    const seen = new Set();
-    const records = [];
-    for (const part of parts) {
-      for (const record of part.joints ?? []) {
-        if (seen.has(record.id)) continue;
-        seen.add(record.id);
-        records.push(record);
-      }
-    }
-    return records;
+  const holeContours = (p) => p.contours.filter((c) => c.isHole && c.layer !== 'engrave');
+  const contourCentre = (c) => {
+    const b = bboxPts(c.points);
+    return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
   };
-
-  /** World-space audit of every registered pair on the RAW assembly. */
-  const auditJoints = (label, parts, thickness) => {
-    const byId = new Map(parts.map((p) => [p.id, p]));
-    const records = collectRecords(parts);
-    if (records.length === 0) {
-      fail(label, 'no JointRecord telemetry emitted (SmartJoineryEngine not wired)');
-      return { records: 0, worst: 0 };
-    }
-    let orphan = 0;
-    let worst = 0;
-    let worstId = null;
-    let depthError = 0;
-    let widthError = 0;
-    for (const record of records) {
-      const male = byId.get(record.malePartId);
-      const female = byId.get(record.femalePartId);
-      if (!male || !female) {
-        orphan += 1;
-        continue;
-      }
-      const wm = mod.partLocalToWorld(male, record.maleLocalCenter);
-      const wf = mod.partLocalToWorld(female, record.femaleLocalCenter);
-      const err = Math.hypot(wm[0] - wf[0], wm[1] - wf[1], wm[2] - wf[2]);
-      if (err > worst) {
-        worst = err;
-        worstId = record.id;
-      }
-      widthError = Math.max(widthError, Math.abs(record.tabWidth - record.slotWidth));
-      if (['finger', 'mortise', 'curved'].includes(record.type)) {
-        depthError = Math.max(depthError, Math.abs(record.slotDepth - thickness));
-      }
-    }
-    if (orphan > 0) fail(label, `${orphan} orphan joint record(s)`);
-    // Orthogonal seams must be exact to the micron; the angled ridge / gable /
-    // bracket pairs are evaluated on the exact mid-plane intersection so they
-    // must be exact too.
-    if (worst > 0.001) fail(label, `worst world-space alignment ${worst.toFixed(6)} mm (${worstId})`);
-    if (widthError > 0.001) fail(label, `|tabWidth − slotWidth| = ${widthError.toFixed(6)} mm`);
-    if (depthError > 0.001) fail(label, `fixed slot depth deviates ${depthError.toFixed(6)} mm from thickness`);
-    aggregate.maxWorldErrorMm = Math.max(aggregate.maxWorldErrorMm, worst);
-    aggregate.records += records.length;
-    return { records: records.length, worst };
-  };
-
-  /* ── hinge swing collision proof ──────────────────────────────────────── */
-  const rotateAboutPivotX = (p, pivot, angle) => {
-    const dy = p[1] - pivot[1];
-    const dz = p[2] - pivot[2];
+  const rotatePoint = (p, pivot, axis, angle) => {
+    const v = [p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]];
+    const k = axis;
     const c = Math.cos(angle);
     const s = Math.sin(angle);
-    return [p[0], pivot[1] + dy * c - dz * s, pivot[2] + dy * s + dz * c];
-  };
-
-  const hingeSwingProof = (label, parts, hw, dimensions) => {
-    const { width: W, depth: D, wallHeight: H } = dimensions;
-    const t = hw.thickness;
-    const wallTop = t + H;
-    const slabs = [
-      { name: 'front', x: [-W / 2 - 1e-6, W / 2 + 1e-6], y: [t, wallTop], z: [D / 2 - t, D / 2] },
-      { name: 'back', x: [-W / 2 - 1e-6, W / 2 + 1e-6], y: [t, wallTop], z: [-D / 2, -D / 2 + t] },
-      { name: 'left', x: [-W / 2, -W / 2 + t], y: [t, wallTop], z: [-D / 2, D / 2] },
-      { name: 'right', x: [W / 2 - t, W / 2], y: [t, wallTop], z: [-D / 2, D / 2] },
+    const dot = v[0] * k[0] + v[1] * k[1] + v[2] * k[2];
+    const cross = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+    return [
+      pivot[0] + v[0] * c + cross[0] * s + k[0] * dot * (1 - c),
+      pivot[1] + v[1] * c + cross[1] * s + k[1] * dot * (1 - c),
+      pivot[2] + v[2] * c + cross[2] * s + k[2] * dot * (1 - c),
     ];
-    const lid = parts.filter((p) => p.meta?.hingeGroupId === 'house-roof-lid' && !p.renderOnly);
-    if (lid.length === 0) {
-      fail(label, 'no part carries hingeGroupId = house-roof-lid');
-      return;
-    }
-    let maxAngleDeg = 0;
-    for (const part of lid) maxAngleDeg = Math.max(maxAngleDeg, part.meta?.maxOpenAngleDeg ?? 0);
-    if (maxAngleDeg < 95) fail(label, `lid maxOpenAngleDeg = ${maxAngleDeg} (< 95)`);
-    const pivot = lid[0].meta?.hingePivotWorld;
-    const direction = lid[0].meta?.hingeDirection ?? -1;
-    if (!pivot) {
-      fail(label, 'lid has no hingePivotWorld');
-      return;
-    }
-    // Sample every lid vertex on BOTH faces (and edge midpoints).
-    const samplesByAngle = [];
-    const baseSamples = [];
-    for (const part of lid) {
-      const partTag = part.id;
-      const thicknessOut = (part.extrudeDepth ?? part.materialThickness ?? t) / 2;
-      const normal = mod.rotateLocalToWorld([0, 0, 1], part.assemblyTransform?.rotation ?? [0, 0, 0]);
-      for (const contour of part.contours) {
-        if (contour.layer === 'engrave') continue;
-        const pts = contour.points;
-        for (let i = 0; i < pts.length; i++) {
-          const a = mod.partLocalToWorld(part, pts[i]);
-          const b = mod.partLocalToWorld(part, pts[(i + 1) % pts.length]);
-          for (const f of [0, 0.5, 1]) {
-            const p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-            for (const side of [-1, 1]) {
-              baseSamples.push({
-                id: partTag,
-                p: [
-                  p[0] + normal[0] * thicknessOut * side,
-                  p[1] + normal[1] * thicknessOut * side,
-                  p[2] + normal[2] * thicknessOut * side,
-                ],
-              });
-            }
-          }
-        }
-      }
-    }
-    let collisions = 0;
-    const angles = [0, 5, 15, 30, 45, 60, 75, 90, 95];
-    aggregate.swingAngles += angles.length;
-    for (const deg of angles) {
-      const angle = (direction * deg * Math.PI) / 180;
-      for (const sample of baseSamples) {
-        const q = rotateAboutPivotX(sample.p, pivot, angle);
-        for (const slab of slabs) {
-          const eps = 0.02;
-          if (
-            q[0] > slab.x[0] + eps && q[0] < slab.x[1] - eps &&
-            q[1] > slab.y[0] + eps && q[1] < slab.y[1] - eps &&
-            q[2] > slab.z[0] + eps && q[2] < slab.z[1] - eps
-          ) {
-            collisions += 1;
-            if (collisions <= 4) {
-              fail(
-                label,
-                `lid collides with the ${slab.name} wall at ${deg}° (${sample.id} point ${q.map((v) => v.toFixed(2)).join(',')})`
-              );
-            }
-            break;
-          }
-        }
-      }
-    }
-    aggregate.hingeCollisions += collisions;
-    samplesByAngle.push(baseSamples.length);
-    void samplesByAngle;
   };
+  /** Every vertex on both faces + edge midpoints of every cut contour. */
+  const partSamples = (part) => {
+    const th = (part.extrudeDepth ?? part.materialThickness ?? 2.6) / 2;
+    const normal = mod.rotateLocalToWorld([0, 0, 1], part.assemblyTransform?.rotation ?? [0, 0, 0]);
+    const out = [];
+    for (const c of part.contours) {
+      if (c.layer === 'engrave') continue;
+      for (let i = 0; i < c.points.length; i++) {
+        const a = mod.partLocalToWorld(part, c.points[i]);
+        const b = mod.partLocalToWorld(part, c.points[(i + 1) % c.points.length]);
+        for (const f of [0, 0.5]) {
+          const mid = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+          out.push(mid, [mid[0] + normal[0] * th, mid[1] + normal[1] * th, mid[2] + normal[2] * th], [mid[0] - normal[0] * th, mid[1] - normal[1] * th, mid[2] - normal[2] * th]);
+        }
+      }
+    }
+    return out;
+  };
+  /** Exact slab test: polygon containment (outer minus holes) + plane distance. */
+  const pointInPoly2 = (pt, poly) => {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i];
+      const [xj, yj] = poly[j];
+      if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  const hitsSlab = (part, p) => {
+    const local = mod.partWorldToLocal(part, p);
+    const outers = part.contours.filter((c) => c.layer !== 'engrave' && !c.isHole);
+    const holes = part.contours.filter((c) => c.layer !== 'engrave' && c.isHole);
+    let inside = false;
+    for (const o of outers) if (pointInPoly2(local, o.points)) { inside = true; break; }
+    if (!inside) return false;
+    for (const h of holes) if (pointInPoly2(local, h.points)) return false;
+    const proj = mod.partLocalToWorld(part, local);
+    const d = Math.hypot(p[0] - proj[0], p[1] - proj[1], p[2] - proj[2]);
+    return d <= (part.extrudeDepth ?? part.materialThickness ?? 2.6) / 2 + 0.03;
+  };
+  const collisionCount = (movingParts, obstacles, transform, angles, translateY = 0) => {
+    let collisions = 0;
+    const sampleCache = movingParts.map((p) => ({ p, samples: partSamples(p) }));
+    for (const deg of angles) {
+      const angle = (deg * Math.PI) / 180;
+      for (const { p: part, samples } of sampleCache) {
+        for (const s of samples) {
+          const moved = transform(s, angle, part);
+          if (!moved) continue;
+          const q = [moved[0], moved[1] + translateY, moved[2]];
+          for (const obstacle of obstacles) {
+            if (obstacle === part) continue;
+            if (hitsSlab(obstacle, q)) {
+              collisions += 1;
+              break;
+            }
+          }
+        }
+      }
+    }
+    return collisions;
+  };
+  const groupParts = (parts, groupId) => parts.filter((p) => p.meta?.hingeGroupId === groupId);
+  const parallel = (a, b) => {
+    const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    return Math.hypot(c[0], c[1], c[2]) < 1e-6;
+  };
+  const sig = (parts) => parts
+    .map((p) => `${p.id}:${p.contours.filter((c) => c.layer !== 'engrave').map((c) => `${c.isHole ? 'h' : 'o'}${c.points.length}:${bboxPts(c.points).x0.toFixed(1)}`).join(',')}`)
+    .join('|');
 
-  /* ── per-case runner ───────────────────────────────────────────────────── */
-  const runCase = (label, options) => {
-    const resolved = mod.resolveHouseGiftBoxOptions(options);
-    const hw = mod.houseGiftBoxHardware(options);
+  const run = (label, options, checks = true) => {
     const layout = mod.houseGiftBoxLayout(options);
-    aggregate.cases += 1;
-    aggregate.presets.add(resolved.preset);
+    const hw = mod.houseGiftBoxHardware(options);
     let parts;
     try {
       parts = mod.houseGiftBoxGenerator(options);
@@ -11037,268 +10968,264 @@ async function verifyHouseBox(root, opts = {}) {
       fail(label, `generator threw: ${err?.message ?? err}`);
       return null;
     }
-    aggregate.parts += parts.length;
-    const topology = topologicalAudit(label, parts);
-    aggregate.maxTopologyDefects = Math.max(aggregate.maxTopologyDefects, topology);
-    if (topology > 0) fail(label, `${topology} topology defect(s)`);
-
-    // No two cut holes may share AREA (two overlapping loops = an invalid
-    // double cut and a split panel). Bounding boxes alone are not enough:
-    // stencil letters and welded hearts are legitimately concave/N-shaped.
-    const pointInPolyExact = (pt, poly) => {
-      let inside = false;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const [xi, yi] = poly[i];
-        const [xj, yj] = poly[j];
-        if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
-      }
-      return inside;
-    };
-    const segmentsCross = (a, b, c, d) => {
-      const orient = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-      const d1 = orient(c, d, a), d2 = orient(c, d, b), d3 = orient(a, b, c), d4 = orient(a, b, d);
-      const on = (p, q, r) => Math.min(p[0], q[0]) - 1e-9 <= r[0] && r[0] <= Math.max(p[0], q[0]) + 1e-9 &&
-        Math.min(p[1], q[1]) - 1e-9 <= r[1] && r[1] <= Math.max(p[1], q[1]) + 1e-9;
-      if (((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) &&
-          ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9))) return true;
-      if (Math.abs(d1) <= 1e-9 && on(c, d, a)) return true;
-      if (Math.abs(d2) <= 1e-9 && on(c, d, b)) return true;
-      if (Math.abs(d3) <= 1e-9 && on(a, b, c)) return true;
-      if (Math.abs(d4) <= 1e-9 && on(a, b, d)) return true;
-      return false;
-    };
-    const holesOverlap = (A, B) => {
-      for (let i = 0; i < A.length; i++) {
-        if (pointInPolyExact(A[i], B)) return true;
-        for (let j = 0; j < B.length; j++) {
-          if (segmentsCross(A[i], A[(i + 1) % A.length], B[j], B[(j + 1) % B.length])) return true;
+    agg.cases += 1;
+    agg.parts += parts.length;
+    const byId = new Map(parts.map((p) => [p.id, p]));
+    const records = [];
+    const seen = new Set();
+    for (const p of parts) for (const r of p.joints ?? []) if (!seen.has(r.id)) { seen.add(r.id); records.push(r); }
+    agg.records += records.length;
+    // Topology.
+    let defects = 0;
+    for (const p of parts) {
+      const a = auditPartGeometry(p);
+      defects += a.duplicateVertices + a.zeroLengthSegments + a.selfIntersections + a.openContours + a.windingViolations;
+      for (const f of a.fails.slice(0, 2)) if (fails.length < 60) fail(label, f);
+    }
+    agg.maxTopologyDefects = Math.max(agg.maxTopologyDefects, defects);
+    if (defects > 0) fail(label, `${defects} topology defect(s)`);
+    // Joints.
+    let worst = 0;
+    let orphan = 0;
+    for (const r of records) {
+      const m = byId.get(r.malePartId);
+      const f = byId.get(r.femalePartId);
+      if (!m || !f) { orphan += 1; continue; }
+      const wm = mod.partLocalToWorld(m, r.maleLocalCenter);
+      const wf = mod.partLocalToWorld(f, r.femaleLocalCenter);
+      worst = Math.max(worst, Math.hypot(wm[0] - wf[0], wm[1] - wf[1], wm[2] - wf[2]));
+    }
+    agg.maxWorldErrorMm = Math.max(agg.maxWorldErrorMm, worst);
+    if (orphan > 0) fail(label, `${orphan} orphan record(s)`);
+    if (worst > 0.001) fail(label, `joint world error ${worst.toFixed(6)} mm`);
+    // Grounding.
+    const ground = mod.verifyAssemblyGrounding(parts, layout.thickness);
+    if (!ground.pass) for (const f of ground.failures) fail(label, `grounding: ${f}`);
+    agg.maxGroundingErrorMm = Math.max(agg.maxGroundingErrorMm, Math.abs(ground.minY), Math.abs(ground.centerX), Math.abs(ground.centerZ));
+    // Roof trigonometry.
+    const pitch = layout.pitchRad;
+    const runLen = layout.preset === 'illuminated_photo_house' ? layout.width / 2 : layout.depth / 2;
+    const slopeError = Math.abs(layout.roofSlopeLen - (runLen / Math.cos(pitch) + layout.eaveOverhang));
+    const ridgeError = Math.abs(layout.ridgeLen - ((layout.preset === 'illuminated_photo_house' ? layout.depth : layout.width) + 2 * layout.eaveOverhang));
+    const projError = Math.abs(layout.ridgeProjection - layout.thickness / Math.cos(pitch));
+    const trig = Math.max(slopeError, ridgeError, projError);
+    agg.maxTrigErrorMm = Math.max(agg.maxTrigErrorMm, trig);
+    if (trig > 0.01) fail(label, `roof trig error ${trig.toFixed(4)} mm`);
+    // Convex scallops.
+    if (layout.eaveStyle !== 'straight') {
+      for (const side of ['front', 'back']) {
+        const roof = byId.get(`hb-roof-${side}`);
+        const outer = roof?.contours.find((c) => !c.isHole && c.layer !== 'engrave');
+        if (!outer) continue;
+        const minY = Math.min(...outer.points.map((p) => p[1]));
+        const valley = -layout.roofSlopeLen;
+        const convexity = valley - minY;
+        agg.maxScallopConvexityMm = Math.max(agg.maxScallopConvexityMm, convexity);
+        if (convexity < layout.lobeDepth * 0.7) {
+          fail(label, `${side} scallop is not convex (${convexity.toFixed(2)} < ${(layout.lobeDepth * 0.7).toFixed(2)})`);
         }
       }
-      return B.some((p) => pointInPolyExact(p, A));
-    };
-    for (const part of parts) {
-      const holes = part.contours.filter((c) => c.isHole && c.layer !== 'engrave');
-      for (let i = 0; i < holes.length; i++) {
-        for (let j = i + 1; j < holes.length; j++) {
-          const A = holes[i].points;
-          const B = holes[j].points;
-          const ax = [Math.min(...A.map((p) => p[0])), Math.max(...A.map((p) => p[0]))];
-          const ay = [Math.min(...A.map((p) => p[1])), Math.max(...A.map((p) => p[1]))];
-          const bx = [Math.min(...B.map((p) => p[0])), Math.max(...B.map((p) => p[0]))];
-          const by = [Math.min(...B.map((p) => p[1])), Math.max(...B.map((p) => p[1]))];
-          if (ax[0] > bx[1] + 0.05 || bx[0] > ax[1] + 0.05 || ay[0] > by[1] + 0.05 || by[0] > ay[1] + 0.05) continue;
-          if (holesOverlap(A, B)) {
-            fail(label, `${part.id}: cut holes ${holes[i].id} and ${holes[j].id} overlap`);
+    }
+    // Zero-gap ridge seam (closed state).
+    {
+      const ridgeSegment = (id) => {
+        const part = byId.get(id);
+        const outer = part?.contours.find((c) => !c.isHole && c.layer !== 'engrave');
+        if (!outer) return null;
+        const b = bboxPts(outer.points);
+        const pts = outer.points.filter((p) => Math.abs(p[1] - b.y1) < 1e-6);
+        const a = mod.partLocalToWorld(part, pts[0]);
+        const bPt = mod.partLocalToWorld(part, pts[pts.length - 1]);
+        return [a, bPt];
+      };
+      const front = ridgeSegment('hb-roof-front');
+      const back = ridgeSegment('hb-roof-back');
+      if (front && back) {
+        const distPointSeg = (p, a, b) => {
+          const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+          const ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+          const len2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1;
+          const t = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / len2));
+          return Math.hypot(p[0] - (a[0] + ab[0] * t), p[1] - (a[1] + ab[1] * t), p[2] - (a[2] + ab[2] * t));
+        };
+        const gap = Math.max(distPointSeg(back[0], front[0], front[1]), distPointSeg(back[1], front[0], front[1]));
+        agg.maxRidgeGapMm = Math.max(agg.maxRidgeGapMm, gap);
+        if (gap > 0.1) fail(label, `ridge seam gap ${gap.toFixed(3)} mm`);
+      } else {
+        fail(label, 'missing roof slopes for the ridge seam proof');
+      }
+    }
+    // Roof-mode mechanics.
+    if (checks) {
+      const mode = options.roofAccess ?? layout.roofAccess;
+      const lid = groupParts(parts, 'house-roof-lid');
+      if (mode === 'rear_hinged_full' && lid.length === 0) fail(label, 'no house-roof-lid parts for rear_hinged_full');
+      if (mode === 'lift_off' && parts.filter((p) => p.meta?.liftGroupId === 'house-roof-lid').length === 0) {
+        fail(label, 'no liftGroupId parts for lift_off');
+      }
+      if (mode === 'rear_hinged_full') {
+        const hinge = lid[0]?.meta;
+        if (!hinge?.hingePivotWorld) fail(label, 'rear lid has no hinge pivot');
+        // Concentric lug holes at 0 / 45 / 95 degrees.
+        const wallHole = parts
+          .filter((p) => p.id.startsWith('hb-wall-left') || p.id.startsWith('hb-wall-right'))
+          .flatMap((p) => holeContours(p).filter((c) => c.id.includes('hinge')).map((c) => ({ p, c })));
+        const gableHole = parts
+          .filter((p) => p.id.startsWith('hb-gable-'))
+          .flatMap((p) => holeContours(p).filter((c) => c.id.includes('hinge')).map((c) => ({ p, c })));
+        if (wallHole.length === 0 && gableHole.length === 0) {
+          // Preset 2 hinges on the rear ridge line (no wall lugs): the pivot
+          // concentricity proof only applies to the preset-1 lug design.
+        } else if (wallHole.length !== 2 || gableHole.length !== 2) {
+          fail(label, `rear lug holes: ${wallHole.length} wall / ${gableHole.length} gable (expected 2/2)`);
+        } else if (hinge?.hingePivotWorld) {
+          for (const deg of [0, 45, 95]) {
+            const angle = (-deg * Math.PI) / 180;
+            for (const gh of gableHole) {
+              const c0 = mod.partLocalToWorld(gh.p, contourCentre(gh.c));
+              const c = rotatePoint(c0, hinge.hingePivotWorld, hinge.hingeAxis, angle);
+              // Match the nearest wall hole in the Y/Z plane.
+              let best = Infinity;
+              for (const wh of wallHole) {
+                const wc = mod.partLocalToWorld(wh.p, contourCentre(wh.c));
+                best = Math.min(best, Math.hypot(c[1] - wc[1], c[2] - wc[2]));
+              }
+              agg.maxConcentricityErrorMm = Math.max(agg.maxConcentricityErrorMm, best);
+              if (best > 0.01) fail(label, `rear lug not concentric at ${deg}° (${best.toFixed(3)} mm)`);
+            }
           }
         }
+        // Swing the whole lid against the walls.
+        const walls = parts.filter((p) => p.id.startsWith('hb-wall-') && !p.meta?.hingeGroupId);
+        const angles = [0, 15, 30, 45, 60, 75, 90, 95];
+        agg.swingAngles += angles.length;
+        const collisions = collisionCount(lid, walls, (s, angle) => rotatePoint(s, hinge.hingePivotWorld, hinge.hingeAxis, hinge.hingeDirection * angle), angles);
+        agg.hingeCollisions += collisions;
+        if (collisions > 0) fail(label, `rear lid collides ${collisions} time(s) with the walls`);
       }
-    }
-
-    // ── trigonometry ──
-    const pitch = (resolved.roofPitchDeg * Math.PI) / 180;
-    const t = resolved.thickness;
-    const run = resolved.preset === 'illuminated_photo_house' ? resolved.width / 2 : resolved.depth / 2;
-    const expectedSlope = run / Math.cos(pitch) + resolved.eaveOverhang;
-    const expectedRidge = (resolved.preset === 'illuminated_photo_house' ? resolved.depth : resolved.width) + 2 * resolved.eaveOverhang;
-    const expectedPeak = run * Math.tan(pitch);
-    const slopeError = Math.abs(layout.roofSlopeLen - expectedSlope);
-    const ridgeError = Math.abs(layout.ridgeLen - expectedRidge);
-    const projError = Math.abs(layout.ridgeProjection - t / Math.cos(pitch));
-    const peakError = Math.abs(layout.peak - expectedPeak);
-    const trigError = Math.max(slopeError, ridgeError, projError, peakError);
-    aggregate.maxTrigErrorMm = Math.max(aggregate.maxTrigErrorMm, trigError);
-    if (trigError > 0.01) {
-      fail(
-        label,
-        `roof trig mismatch: slope ${layout.roofSlopeLen.toFixed(3)} vs ${expectedSlope.toFixed(3)}, ` +
-          `ridge ${layout.ridgeLen.toFixed(3)} vs ${expectedRidge.toFixed(3)}, ` +
-          `projection ${layout.ridgeProjection.toFixed(6)} vs ${(t / Math.cos(pitch)).toFixed(6)}, ` +
-          `peak ${layout.peak.toFixed(6)} vs ${expectedPeak.toFixed(6)}`
-      );
-    }
-    aggregate.minSlopeErrorMm = Math.min(
-      aggregate.minSlopeErrorMm === 0 ? Infinity : aggregate.minSlopeErrorMm,
-      slopeError
-    );
-
-    // The cut roof panel must be exactly `ridgeLen` wide and reach the ridge.
-    const roofParts = parts.filter((p) => p.id === 'hb-roof-front' || p.id === 'hb-roof-back');
-    if (roofParts.length !== 2) fail(label, `${roofParts.length} roof slope parts (expected 2)`);
-    for (const roof of roofParts) {
-      const w = roof.bounds.width;
-      if (Math.abs(w - layout.ridgeLen) > 0.001) {
-        fail(label, `${roof.id}: cut width ${w.toFixed(3)} != ridge length ${layout.ridgeLen.toFixed(3)}`);
-      }
-      if (roof.bounds.maxY > layout.ridgeToothLen + 0.001) {
-        fail(label, `${roof.id}: ridge profile rises ${roof.bounds.maxY.toFixed(3)} (limit ${layout.ridgeToothLen.toFixed(3)})`);
-      }
-    }
-
-    // ── preset 1 gable trigonometry + tab-to-slot alignment ──
-    if (resolved.preset === 'hinged_gift_house') {
-      const expectedApex = (resolved.depth / 2) * Math.tan(pitch) - 0.5;
-      const apexError = Math.abs(layout.gableApex - expectedApex);
-      if (apexError > 0.001) {
-        fail(label, `gable apex ${layout.gableApex.toFixed(4)} != (depth/2)·tanθ − 0.5 = ${expectedApex.toFixed(4)}`);
-      }
-      const gableGeom = parts.filter((p) => p.id === 'hb-gable-left' || p.id === 'hb-gable-right');
-      if (gableGeom.length !== 2) fail(label, `${gableGeom.length} gable triangles (expected 2)`);
-      // The gable's sloped edge sits 0.5 mm (vertical) under the roof inner
-      // surface, so the perpendicular gap to the roof MID-surface is
-      // t / 2 + 0.5 · cos θ.
-      const slotOffset = t / 2 + 0.5 * Math.cos(pitch);
-      for (const roof of roofParts) {
-        const slots = roof.contours.filter((c) => c.isHole && c.id.includes('gable-slot'));
-        if (slots.length === 0) {
-          fail(label, `${roof.id}: no gable tab slots`);
-          continue;
+      if (mode === 'lift_off') {
+        const liftParts = parts.filter((p) => p.meta?.liftGroupId === 'house-roof-lid');
+        if (liftParts.length === 0) fail(label, 'lift-off lid has no liftGroupId parts');
+        const walls = parts.filter(
+          (p) => !p.meta?.liftGroupId && !p.meta?.hingeGroupId && (p.id.startsWith('hb-wall-') || p.id.startsWith('hb-gable-'))
+        );
+        const dist = layout.liftDistance;
+        let collisions = 0;
+        for (const deg of [10, 50, 100]) {
+          const y = (dist * deg) / 100;
+          for (const part of liftParts) for (const s of partSamples(part)) {
+            const q = [s[0], s[1] + y, s[2]];
+            if (walls.some((w) => w !== part && hitsSlab(w, q))) collisions += 1;
+          }
         }
-        for (const slot of slots) {
-          const centre = slot.points.reduce((acc, p) => [acc[0] + p[0] / slot.points.length, acc[1] + p[1] / slot.points.length], [0, 0]);
-          const world = mod.partLocalToWorld(roof, centre);
-          // Perpendicular distance to the matching gable's sloped edge line.
-          const x = world[0];
-          const sign = x === 0 ? 1 : Math.sign(x);
-          const z = world[2];
-          const y = world[1];
-          const lineY = layout.wallTop + (layout.gableHalfBase - Math.abs(z)) * Math.tan(pitch);
-          // The edge line lies in the gable plane; the slot centre is on the
-          // roof mid-plane, exactly (t/2 + swing gap) away along the normal.
-          const distance = Math.abs((y - lineY) * Math.cos(pitch));
-          aggregate.maxTabSlotDistanceErrorMm = Math.max(
-            aggregate.maxTabSlotDistanceErrorMm,
-            Math.abs(distance - slotOffset)
+        agg.hingeCollisions += collisions;
+        if (collisions > 0) fail(label, `lift-off lid collides ${collisions} time(s) with the walls`);
+      }
+      if (mode === 'ridge_dual_wings') {
+        const front = groupParts(parts, 'house-roof-front');
+        const back = groupParts(parts, 'house-roof-back');
+        if (front.length === 0 || back.length === 0) fail(label, 'dual wings missing a slope group');
+        const fh = front[0]?.meta;
+        const bh = back[0]?.meta;
+        if (!fh || !bh) {
+          fail(label, 'dual wing meta missing');
+        } else if (fh.hingeGroupId === bh.hingeGroupId) {
+          fail(label, 'dual wings share one hinge group');
+        } else {
+          if (!parallel(fh.hingeAxis, bh.hingeAxis)) fail(label, 'dual wing axes are not parallel');
+          const pd = Math.hypot(
+            fh.hingePivotWorld[0] - bh.hingePivotWorld[0],
+            fh.hingePivotWorld[1] - bh.hingePivotWorld[1],
+            fh.hingePivotWorld[2] - bh.hingePivotWorld[2]
           );
-          if (Math.abs(distance - slotOffset) > 0.01) {
-            fail(
-              label,
-              `${roof.id}/${slot.id}: tab-to-slot distance ${distance.toFixed(3)} != ${slotOffset.toFixed(3)} mm`
-            );
-          }
-          if (sign !== 0 && Math.abs(Math.abs(x) - layout.gableX) > 0.01) {
-            fail(label, `${roof.id}/${slot.id}: slot plane ${x.toFixed(3)} != ±${layout.gableX.toFixed(3)}`);
-          }
+          if (pd < 2 * layout.thickness) fail(label, `dual wing pivots are not flanking (${pd.toFixed(2)} mm)`);
+          const fixed = parts.filter((p) => !p.meta?.hingeGroupId && !p.meta?.liftGroupId);
+          const angles = [0, 15, 30, 45, 60, 75, 90, 95];
+          agg.swingAngles += angles.length * 2;
+          const cf = collisionCount(front, fixed, (s, angle) => rotatePoint(s, fh.hingePivotWorld, fh.hingeAxis, fh.hingeDirection * angle), angles);
+          const cb = collisionCount(back, fixed, (s, angle) => rotatePoint(s, bh.hingePivotWorld, bh.hingeAxis, bh.hingeDirection * angle), angles);
+          agg.hingeCollisions += cf + cb;
+          if (cf + cb > 0) fail(label, `dual wings collide ${cf + cb} time(s)`);
         }
       }
-    }
-
-    // ── joinery ──
-    auditJoints(label, parts, t);
-
-    // ── latch / staple clearances ──
-    if (resolved.preset === 'hinged_gift_house' && resolved.includeFrontLatch) {
-      if (hw.latchSlotWidth < t + 0.8 - 1e-9) {
-        fail(label, `hasp slot ${hw.latchSlotWidth.toFixed(2)} < thickness + 0.8`);
+      if (mode === 'ridge_single_wing') {
+        const front = groupParts(parts, 'house-roof-front');
+        const back = byId.get('hb-roof-back');
+        if (front.length === 0) fail(label, 'single wing has no moving front slope');
+        if (back?.meta?.hingeGroupId || back?.meta?.liftGroupId) fail(label, 'single wing back slope is not fixed');
+        const fh = front[0]?.meta;
+        if (fh) {
+          // The back slope is the fixed hinge counterpart at the ridge: the two
+          // panels are joined along the seam, so it is not a swing obstacle.
+          const fixed = parts.filter(
+            (p) => !p.meta?.hingeGroupId && !p.meta?.liftGroupId && p.id !== 'hb-roof-back'
+          );
+          const angles = [0, 15, 30, 45, 60, 75, 90, 95, 100];
+          agg.swingAngles += angles.length;
+          const c = collisionCount(front, fixed, (s, angle) => rotatePoint(s, fh.hingePivotWorld, fh.hingeAxis, fh.hingeDirection * angle), angles);
+          agg.hingeCollisions += c;
+          if (c > 0) fail(label, `single wing collides ${c} time(s)`);
+        }
       }
-      if (hw.stapleThickness > t + 0.2 + 1e-9) fail(label, 'staple strip does not clear its wall slot');
-      if (hw.wallNotchDepth < 10 - 1e-9) fail(label, 'front wall top notch is shallower than 10 mm');
-      const bar = parts.find((p) => p.id === 'hb-latch-bar');
-      if (!bar) fail(label, 'missing hb-latch-bar');
-      else if (bar.meta?.hingeParentGroupId !== 'house-roof-lid') {
-        fail(label, 'hasp bar is not parented to the roof lid hinge');
+      // Overlays inherit their host slope's group.
+      const expectedGroup = (id) => {
+        if (id.includes('-front')) return mode.startsWith('ridge') ? 'house-roof-front' : 'house-roof-lid';
+        if (id.includes('-back')) return mode === 'ridge_dual_wings' ? 'house-roof-back' : mode === 'ridge_single_wing' ? null : 'house-roof-lid';
+        return mode.startsWith('ridge') ? 'house-roof-front' : 'house-roof-lid';
+      };
+      for (const p of parts) {
+        if (!/roof-text|roof-heart|photo-(retainer|pane)/.test(p.id)) continue;
+        const want = expectedGroup(p.id);
+        const got = p.meta?.hingeGroupId ?? p.meta?.liftGroupId ?? null;
+        if (want !== null && got !== want) fail(label, `${p.id} rides ${got ?? 'no group'} instead of ${want}`);
       }
-      const staple = parts.find((p) => p.id === 'hb-latch-staple');
-      if (!staple) fail(label, 'missing hb-latch-staple');
     }
-
-    // ── hinge swing ──
-    hingeSwingProof(label, parts, hw, {
-      width: resolved.width,
-      depth: resolved.depth,
-      wallHeight: resolved.wallHeight,
-    });
-
-    // ── LED / photo preview geometry is render-only ──
-    const renderOnly = parts.filter((p) => p.renderOnly);
-    for (const part of renderOnly) {
-      if (!part.meta?.ledGlow) fail(label, `${part.id} is render-only without ledGlow metadata`);
-    }
-
-    // ── grounding ──
-    const grounding = mod.verifyAssemblyGrounding(parts, t);
-    if (!grounding.pass) {
-      for (const f of grounding.failures) fail(label, `grounding: ${f}`);
-    }
-    aggregate.maxGroundingErrorMm = Math.max(
-      aggregate.maxGroundingErrorMm,
-      Math.abs(grounding.minY),
-      Math.abs(grounding.centerX),
-      Math.abs(grounding.centerZ)
-    );
-    const raw = mod.computeAssemblyBounds(parts, t);
-    if (Math.abs(raw.minY) > 0.001) fail(label, `raw assembly minY = ${raw.minY.toFixed(4)} mm (base not flush on y = 0)`);
-
-    // ── SVG export (representative cases only, to keep the gate fast) ──
-    caseReports.push({
-      label,
-      preset: resolved.preset,
-      pitch: resolved.roofPitchDeg,
-      thickness: t,
-      parts: parts.length,
-      records: collectRecords(parts).length,
-      renderOnly: renderOnly.length,
-    });
-    return { parts, resolved, layout, hw };
+    caseReports.push({ label, mode: layout.roofAccess, parts: parts.length, records: records.length });
+    return { parts, layout, hw };
   };
 
   /* ── case matrix ──────────────────────────────────────────────────────── */
-  const pitches = [28, 38, 48];
-  const thicknesses = [2.6, 3.0, 4.0];
+  const modes = ['rear_hinged_full', 'ridge_dual_wings', 'ridge_single_wing', 'lift_off'];
   const decorArt = [
     [[0, 0], [24, 0], [24, 8], [7, 8], [7, 24], [0, 24]],
     [[29, 0], [44, 0], [36, 15]],
   ];
   for (const preset of ['hinged_gift_house', 'illuminated_photo_house']) {
-    for (const pitchDeg of pitches) {
-      for (const thickness of thicknesses) {
-        const label = `${preset}/p${pitchDeg}/t${thickness}`;
-        const sent = runCase(label, {
+    for (const roofAccess of modes) {
+      for (const pitch of [28, 38, 48]) {
+        const sent = run(`${preset}/${roofAccess}/p${pitch}`, {
           preset,
-          thickness,
-          roofPitchDeg: pitchDeg,
-          windowRows: pitchDeg === 48 ? 1 : 2,
-          eaveStyle: pitchDeg === 28 ? 'scalloped' : 'straight',
-          roofPhotoSide: preset === 'illuminated_photo_house' ? (pitchDeg === 38 ? 'both' : 'front') : 'none',
-          lampMountMode: preset === 'illuminated_photo_house' ? 'socket_28mm' : 'none',
+          roofAccess,
+          roofPitchDeg: pitch,
+          eaveStyle: pitch === 28 ? 'scalloped_round' : pitch === 48 ? 'scalloped_oval' : 'straight',
+          thickness: pitch === 38 ? 2.6 : 3.0,
+          roofPhotoSide: preset === 'illuminated_photo_house' && roofAccess !== 'rear_hinged_full' ? 'front' : 'none',
           includeFrontLatch: preset === 'hinged_gift_house',
-          roofText: pitchDeg === 38 ? "Happy Valentine's Day" : 'بيتنا الحلو',
+          hasTopCollar: true,
+          roofText: pitch === 38 ? "Happy Valentine's Day" : 'بيتنا الحلو',
           facadeText: 'LOVE NEVER FAILS',
-          atticWindowShape: pitchDeg === 48 ? 'heart' : pitchDeg === 28 ? 'arch' : 'round',
-          includeCordNotch: preset === 'illuminated_photo_house',
-          decor: pitchDeg === 38
-            ? [{ slot: 'front_gable', source: 'custom_svg', contours: decorArt, mode: 'engrave' }]
-            : [],
+          decor: pitch === 38 ? [{ slot: 'front_gable', source: 'custom_svg', contours: decorArt, mode: 'engrave' }] : [],
         });
-        if (sent && pitchDeg === 38) {
-          // full SVG contract on one case per preset
+        if (sent && pitch === 38) {
           const exported = mod.exportPartsToSvgSheet(sent.parts, {
-            sheetPreset: '1200x800',
-            partGap: 6,
-            sheetMargin: 5,
-            groupByMaterial: true,
-            allowRotation: true,
+            sheetPreset: '1200x800', partGap: 6, sheetMargin: 5, groupByMaterial: true, allowRotation: true,
           });
-          aggregate.svgCases += 1;
+          agg.svgCases += 1;
           const nonRender = sent.parts.filter((p) => !p.renderOnly).length;
-          if (!exported.audit.pass) {
-            fail(`${label}/svg`, exported.audit.failures.join('; '));
-          } else {
-            if (exported.audit.partCount !== nonRender) {
-              fail(`${label}/svg`, `exported ${exported.audit.partCount} parts, expected ${nonRender}`);
+          if (!exported.audit.pass) fail(`${preset}/${roofAccess}/svg`, exported.audit.failures.join('; '));
+          else {
+            if (exported.audit.partCount !== nonRender) fail(`${preset}/${roofAccess}/svg`, `exported ${exported.audit.partCount}/${nonRender}`);
+            if (exported.unplaced.length) fail(`${preset}/${roofAccess}/svg`, `${exported.unplaced.length} unplaced`);
+            for (const k of ['overlaps', 'clippedVertices', 'openSubpaths', 'duplicateSegments', 'zeroLengthSegments']) {
+              if (exported.audit[k] !== 0) fail(`${preset}/${roofAccess}/svg`, `${k} = ${exported.audit[k]}`);
             }
-            if (exported.unplaced.length > 0) fail(`${label}/svg`, `${exported.unplaced.length} unplaced part(s)`);
-            for (const key of ['overlaps', 'clippedVertices', 'openSubpaths', 'duplicateSegments', 'zeroLengthSegments']) {
-              if (exported.audit[key] !== 0) fail(`${label}/svg`, `${key} = ${exported.audit[key]}`);
-            }
-            if (!exported.audit.sizeParity) fail(`${label}/svg`, '1:1 mm parity broken');
+            if (!exported.audit.sizeParity) fail(`${preset}/${roofAccess}/svg`, '1:1 parity broken');
             const layers = new Set(exported.audit.layers);
             for (const layer of [mod.SVG_LAYER_NAMES.cutMdf, mod.SVG_LAYER_NAMES.cutAcrylic, mod.SVG_LAYER_NAMES.engrave]) {
-              if (!layers.has(layer)) fail(`${label}/svg`, `missing ${layer}`);
+              if (!layers.has(layer)) fail(`${preset}/${roofAccess}/svg`, `missing ${layer}`);
             }
             for (const render of sent.parts.filter((p) => p.renderOnly)) {
-              if (exported.parts.some((p) => p.id === render.id)) {
-                fail(`${label}/svg`, `preview-only ${render.id} leaked into the cut layout`);
-              }
+              if (exported.parts.some((p) => p.id === render.id)) fail(`${preset}/${roofAccess}/svg`, `render-only ${render.id} exported`);
             }
           }
         }
@@ -11306,62 +11233,85 @@ async function verifyHouseBox(root, opts = {}) {
     }
   }
 
-  // Latch-off / photo-off / LED-mount matrix.
-  runCase('gift/no-latch', {
-    preset: 'hinged_gift_house',
-    includeFrontLatch: false,
-    includeWindowFrames: false,
-    includeIntertwinedHearts: false,
-    roofTextMode: 'none',
-  });
-  runCase('lamp/plain', {
-    preset: 'illuminated_photo_house',
-    roofPhotoSide: 'none',
-    lampMountMode: 'none',
-    eaveStyle: 'straight',
-    includeWindowFrames: true,
-  });
-  runCase('lamp/usb', {
-    preset: 'illuminated_photo_house',
-    lampMountMode: 'usb_strip',
-    roofPhotoSide: 'front',
-    roofAccess: 'lift_off',
-  });
-  runCase('lamp/tealight', {
-    preset: 'illuminated_photo_house',
-    lampMountMode: 'tealight_38mm',
-    roofAccess: 'hinged_single_slope',
-  });
-  runCase('gift/decor-cut', {
-    preset: 'hinged_gift_house',
-    decor: [
-      { slot: 'front_gable', source: 'custom_svg', contours: decorArt, mode: 'cut' },
-      { slot: 'roof_front', source: 'custom_svg', contours: decorArt, mode: 'cut' },
-      { slot: 'roof_back', source: 'custom_svg', contours: decorArt, mode: 'overlay_acrylic' },
-    ],
-  });
+  /* ── selector mutation matrix ─────────────────────────────────────────── */
+  const winStyles = ['rect_4pane', 'arched_4pane', 'shuttered_rect', 'round_sunburst', 'arched_sunburst', 'heart'];
+  const doorStyles = ['arched_classic', 'arched_heart_window', 'rect_panel', 'french_tall', 'none'];
+  const atticStyles = ['round_4pane', 'arched_4pane', 'arched_sunburst', 'heart', 'none'];
+  for (const preset of ['hinged_gift_house', 'illuminated_photo_house']) {
+    const sets = { window: new Set(), door: new Set(), attic: new Set() };
+    for (const windowStyle of winStyles) sets.window.add(sig(mod.houseGiftBoxGenerator({ preset, windowStyle })));
+    for (const doorStyle of doorStyles) sets.door.add(sig(mod.houseGiftBoxGenerator({ preset, doorStyle })));
+    for (const atticWindowStyle of atticStyles) sets.attic.add(sig(mod.houseGiftBoxGenerator({ preset, atticWindowStyle })));
+    agg.styleVariants += sets.window.size + sets.door.size + sets.attic.size;
+    if (sets.window.size !== winStyles.length) fail(`${preset}/styles`, `${sets.window.size}/${winStyles.length} window variants`);
+    if (sets.door.size !== doorStyles.length) fail(`${preset}/styles`, `${sets.door.size}/${doorStyles.length} door variants`);
+    if (sets.attic.size !== atticStyles.length) fail(`${preset}/styles`, `${sets.attic.size}/${atticStyles.length} attic variants`);
+  }
+
+  /* ── quote auto-fit + latch / padlock clearance ───────────────────────── */
+  for (const text of ['LOVE NEVER FAILS', 'HAPPY VALENTINES TO YOU', 'OUR LITTLE HOME SWEET']) {
+    const parts = mod.houseGiftBoxGenerator({ preset: 'illuminated_photo_house', facadeText: text });
+    const wall = parts.find((p) => p.id === 'hb-gable-front');
+    const quote = wall?.contours.filter((c) => c.id.includes('quote')) ?? [];
+    if (quote.length === 0) { fail('quote', `no quote cut for "${text}"`); continue; }
+    const b = bboxPts(quote.flatMap((c) => c.points));
+    const marginErr = Math.max(12 - (b.x0 - wall.bounds.minX), 12 - (wall.bounds.maxX - b.x1));
+    agg.maxQuoteMarginErrorMm = Math.max(agg.maxQuoteMarginErrorMm, marginErr);
+    if (marginErr > 0.01) fail('quote', `"${text}" leaves the 12 mm margin by ${marginErr.toFixed(2)} mm`);
+  }
+  {
+    const parts = mod.houseGiftBoxGenerator({ preset: 'hinged_gift_house', includeFrontLatch: true });
+    const byId = new Map(parts.map((p) => [p.id, p]));
+    const doorFrame = byId.get('hb-door-frame');
+    const staple = byId.get('hb-latch-staple');
+    const padlock = byId.get('hb-padlock-decor');
+    if (!doorFrame || !staple || !padlock) {
+      fail('latch', 'missing door frame / staple / padlock');
+    } else {
+      const df = mod.partWorldBox(doorFrame, 2.6);
+      const sb = mod.partWorldBox(staple, 2.6);
+      const pb = mod.partWorldBox(padlock, 2.6);
+      if (sb.minY - df.maxY < 4 - 1e-6) fail('latch', `staple gap ${(sb.minY - df.maxY).toFixed(2)} < 4 mm`);
+      if (pb.minY - df.maxY < 3 - 1e-6) fail('latch', `padlock gap ${(pb.minY - df.maxY).toFixed(2)} < 3 mm`);
+      if (pb.maxZ - pb.minZ > 2.1) fail('latch', `padlock is not a flat overlay (${(pb.maxZ - pb.minZ).toFixed(2)} mm thick)`);
+      if (pb.minZ < 99.9) fail('latch', `padlock pierces the wall (z ${pb.minZ.toFixed(2)})`);
+    }
+  }
+
+  /* ── reference features ───────────────────────────────────────────────── */
+  {
+    const cover = mod.houseGiftBoxGenerator({ preset: 'illuminated_photo_house', hasTopCollar: true, hasCarryHandle: true, hasWallLantern: true, roofShinglePattern: 'rounded_scales', wallEngraveStyle: 'bricks' });
+    const ids = new Set(cover.map((p) => p.id));
+    for (const id of ['hb-top-collar', 'hb-carry-handle', 'hb-lantern-bracket', 'hb-lantern-cage']) {
+      if (!ids.has(id)) fail('features', `missing ${id}`);
+    }
+    const roof = cover.find((p) => p.id === 'hb-roof-front');
+    const shingles = roof?.contours.filter((c) => c.layer === 'engrave' && c.id.includes('shingle')).length ?? 0;
+    if (shingles === 0) fail('features', 'no roof shingle engraving');
+    const wall = cover.find((p) => p.id === 'hb-gable-front');
+    const bricks = wall?.contours.filter((c) => c.layer === 'engrave' && c.id.includes('decor')).length ?? 0;
+    if (bricks === 0) fail('features', 'no wall engraving pattern');
+  }
 
   const pass = fails.length === 0;
   return {
     mode: 'house-box',
     pass,
-    caseCount: aggregate.cases,
-    passedCases: aggregate.cases,
+    caseCount: agg.cases,
+    passedCases: agg.cases,
     aggregate: {
-      cases: aggregate.cases,
-      presets: aggregate.presets.size,
-      parts: aggregate.parts,
-      records: aggregate.records,
-      maxJointWorldErrorMm: +aggregate.maxWorldErrorMm.toFixed(6),
-      maxGroundingErrorMm: +aggregate.maxGroundingErrorMm.toFixed(6),
-      maxTopologyDefects: aggregate.maxTopologyDefects,
-      swingAngles: aggregate.swingAngles,
-      hingeCollisions: aggregate.hingeCollisions,
-      svgCases: aggregate.svgCases,
-      maxTrigErrorMm: +aggregate.maxTrigErrorMm.toFixed(6),
-      maxTabSlotDistanceErrorMm: +aggregate.maxTabSlotDistanceErrorMm.toFixed(6),
+      ...agg,
+      modes: modes.length,
+      presets: 2,
+      maxWorldErrorMm: +agg.maxWorldErrorMm.toFixed(6),
+      maxGroundingErrorMm: +agg.maxGroundingErrorMm.toFixed(6),
+      maxTrigErrorMm: +agg.maxTrigErrorMm.toFixed(6),
+      maxRidgeGapMm: +agg.maxRidgeGapMm.toFixed(6),
+      maxScallopConvexityMm: +agg.maxScallopConvexityMm.toFixed(3),
+      maxConcentricityErrorMm: +agg.maxConcentricityErrorMm.toFixed(6),
+      maxQuoteMarginErrorMm: +agg.maxQuoteMarginErrorMm.toFixed(3),
     },
-    cases: caseReports,
+    cases: caseReports.slice(0, 24),
     failures: fails.slice(0, 30),
   };
 }

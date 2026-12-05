@@ -1,42 +1,20 @@
 /**
  * HouseGiftBox — native parametric «مولد بوكس وأباجورة البيت الخشبي» generator.
  *
- * A complete commercial cottage family built strictly on the studio's verified
- * engines:
- *
- *   • SmartJoineryEngine (`../joinery-engine`) — EVERY fixed wood-to-wood
- *     interface (wall bottom tabs through the flanged base, the four corner
- *     seams, gable tabs through the roof slopes, the sloped ridge comb and the
- *     front latch bracket) is a real tab ↔ mortise pair with the workshop's
- *     strict 1:1 zero-kerf / zero-clearance contract (thickness 2.6 mm default,
- *     parametric 2.0–6.0 mm). Every pair is registered in 3D world space with
- *     `buildWorldMatingPair` so the CLI gate proves 0 orphan records and
- *     ≤ 0.001 mm alignment error on all orthogonal seams.
- *   • `buildAngledAndSlopedJoints` — the two roof slopes meet at the ridge at
- *     the real dihedral angle, so the ridge comb slot depth is the exact
- *     oblique projection `t / cos θ` and the front latch bracket enters the
- *     sloped roof through the true `t / cos θ` slot.
- *   • multi-svg-decor + text-vectorizer — raised 3-D roof scripts, backlit
- *     stencil quotes with automatic stencil bridges (so counters such as the
- *     middle of O/A/R can never drop out), intertwined hearts and uploaded
- *     SVG ornaments.
- *   • SvgExportEngine — MDF cut pieces (`LAYER_CUT_MDF`), the contrasting
- *     white 3-D acrylic overlays (`LAYER_CUT_ACRYLIC`) and every engrave
- *     (`LAYER_ENGRAVE`) are separate, clean, exactly 1:1 mm layers.
- *
- * Two commercial presets live in this one file:
- *   1. `hinged_gift_house`      — «بوكس هدايا البيت بسقف مفصلي وقفل»
- *   2. `illuminated_photo_house`— «أباجورة البيت المضيئة بصورة على السقف»
- *
- * Motion metadata (consumed by `src/engine-3d/viewer-3d.tsx`):
- *   - `hingeGroupId: 'house-roof-lid'` rotates the whole assembled gable lid
- *     (both slopes, roof overlays, gable ends for preset 1, photo bezel and
- *     front latch bracket) about the exact rear eave axis.
- *   - `hingeGroupId: 'house-latch'` with `hingeParentGroupId: 'house-roof-lid'`
- *     is the swinging hasp bar: it opens 0 → 90° before the lid lifts.
- *   - `meta.ledGlow` marks the backlit walls / photo pane so the 3-D viewer can
- *     draw its warm amber diffuser panes. That geometry is preview-only and is
- *     NEVER part of the exported 2-D cut layout.
+ * Overhauled architecture (V2):
+ *   • FOUR accurate roof-opening modes with real 3-D hinge math:
+ *       rear_hinged_full  — one rigid gable lid on the rear eave line
+ *       ridge_dual_wings  — two independent gullwing slopes on flanking ridge axes
+ *       ridge_single_wing — fixed back slope, front slope on a ridge pin
+ *       lift_off          — rigid vertical lift with locator stops
+ *   • Every fixed interface is a SmartJoineryEngine tab ↔ through-mortise pair
+ *     (strict 1:1: thickness 2.6 mm, kerf 0, clearance 0). Moving hinges use
+ *     isolated swing clearances only.
+ *   • Convex scalloped eaves (`scalloped_oval` / `scalloped_round`), zero-gap
+ *     mitered ridge, full window/door/attic style libraries, stencil-safe
+ *     quotes, welded twin-heart rings, engraved shingles/siding, top collar,
+ *     carry handle and an optional miniature wall lantern.
+ *   • Overlays inherit the exact hinge/lift group of the slope they sit on.
  */
 
 import type { Contour2D, JointRecord, Part2D, Point2D } from '../types';
@@ -71,25 +49,41 @@ import { buildGlyphContours } from './collage-frame';
 import { vectorizeText } from '../text-vectorizer';
 import { difference, union, FillRule, type Path64 } from 'clipper2-ts';
 
-/* ────────────────────────────────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════════════════════════════════ */
 /*  Public contract                                                          */
-/* ────────────────────────────────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════════════════════════════════ */
 
 export type HouseGiftBoxPresetId = 'hinged_gift_house' | 'illuminated_photo_house';
 export type HouseRoofTextMode = 'both' | 'front' | 'none';
 export type HousePhotoRoofSide = 'front' | 'both' | 'none';
 export type HouseLampMountMode = 'tealight_38mm' | 'socket_28mm' | 'usb_strip' | 'none';
-export type HouseEaveStyle = 'scalloped' | 'straight';
-export type HouseRoofAccess = 'hinged_full' | 'hinged_single_slope' | 'lift_off';
-export type HouseAtticWindowShape = 'round' | 'arch' | 'heart' | 'none';
+export type HouseEaveStyle = 'straight' | 'scalloped_oval' | 'scalloped_round';
+export type HouseRoofAccess = 'rear_hinged_full' | 'ridge_dual_wings' | 'ridge_single_wing' | 'lift_off';
+export type HouseWindowStyle =
+  | 'rect_4pane'
+  | 'arched_4pane'
+  | 'shuttered_rect'
+  | 'round_sunburst'
+  | 'arched_sunburst'
+  | 'heart';
+export type HouseDoorStyle =
+  | 'arched_classic'
+  | 'arched_heart_window'
+  | 'rect_panel'
+  | 'french_tall'
+  | 'none';
+export type HouseAtticWindowStyle = 'round_4pane' | 'arched_4pane' | 'arched_sunburst' | 'heart' | 'none';
+/** @deprecated legacy alias kept for saved projects. */
+export type HouseAtticWindowShape = HouseAtticWindowStyle | 'round' | 'arch';
 export type HouseFinishScheme = 'rose_white' | 'black_white' | 'natural_walnut';
+export type HouseRoofShinglePattern = 'none' | 'rounded_scales' | 'hex_tiles';
+export type HouseWallEngraveStyle = 'none' | 'bricks' | 'vertical_siding' | 'timber_frame';
 export type HouseDecorSlot = 'front_gable' | 'roof_front' | 'roof_back' | 'door_panel';
 
 export interface HouseDecorEntry {
   slot: HouseDecorSlot;
   source: 'preset' | 'custom_svg';
   presetId?: string;
-  /** Parsed SVG / traced raster contours (source units, upright). */
   contours?: Point2D[][];
   mode: 'cut' | 'engrave' | 'overlay_acrylic';
   scale?: number;
@@ -102,19 +96,19 @@ export interface HouseDecorEntry {
 }
 
 export interface HouseGiftBoxOptions {
-  /** Commercial preset (default `hinged_gift_house`). */
   preset?: HouseGiftBoxPresetId;
-  /** Material thickness, mm (studio default 2.6, parametric 2.0–6.0). */
   thickness?: number;
   width?: number;
   depth?: number;
   wallHeight?: number;
-  /** Gable roof pitch in degrees (25–52). */
   roofPitchDeg?: number;
   baseOverhang?: number;
   eaveOverhang?: number;
-  /** Window storeys on the long walls (1 or 2). */
   windowRows?: 1 | 2;
+  windowStyle?: HouseWindowStyle;
+  doorStyle?: HouseDoorStyle;
+  atticWindowStyle?: HouseAtticWindowStyle;
+  /** Legacy field accepted from old saves. */
   atticWindowShape?: HouseAtticWindowShape;
   includeWindowFrames?: boolean;
   includeFrontLatch?: boolean;
@@ -128,9 +122,14 @@ export interface HouseGiftBoxOptions {
   roofAccess?: HouseRoofAccess;
   lampMountMode?: HouseLampMountMode;
   includeCordNotch?: boolean;
-  /** PREVIEW ONLY — never changes exported geometry. */
+  /** New commercial reference features. */
+  hasCarryHandle?: boolean;
+  roofShinglePattern?: HouseRoofShinglePattern;
+  wallEngraveStyle?: HouseWallEngraveStyle;
+  hasWallLantern?: boolean;
+  hasTopCollar?: boolean;
+  /** PREVIEW ONLY. */
   showLedPreview?: boolean;
-  /** PREVIEW ONLY — the 3-D finish preset. */
   finishScheme?: HouseFinishScheme;
   decor?: HouseDecorEntry[];
   joinery?: Partial<JoineryConfig>;
@@ -138,7 +137,6 @@ export interface HouseGiftBoxOptions {
 
 export type HouseGiftBoxUiState = Omit<HouseGiftBoxOptions, 'thickness' | 'joinery'>;
 
-/** One runway preset with its commercial bilingual label. */
 export interface HouseGiftBoxPreset {
   id: HouseGiftBoxPresetId;
   ar: string;
@@ -153,51 +151,35 @@ export const HOUSE_GIFT_BOX_PRESETS: readonly HouseGiftBoxPreset[] = Object.free
     ar: 'بوكس هدايا البيت بسقف مفصلي وقفل',
     en: 'Hinged-Roof Gift House',
     descAr:
-      'بيت خشبي بسقف جملوني مفصلي يفتح ٩٥°، قفل أمامي خشبي متأرجح، قاعدة مدرجة بألسنة عبرية، نوافذ رباعية أو اثنتي عشرة ضلفة وإطارات أكريليك بارزة.',
+      'بيت خشبي بسقف جملوني مفصلي من الخلف أو ضلفتين مستقلتين من القمة، قفل أمامي خشبي متأرجح، قاعدة مدرجة بألسنة عبرية، نوافذ وأبواب بأشكال متعددة وإطارات أكريليك بارزة.',
     descEn:
-      'Cottage gift box with a rear-hinged gable roof (0–95°), a swinging wooden hasp latch, a flanged through-mortise base, 4-pane windows and protruding acrylic frames.',
+      'Wooden cottage gift box with a rear-hinged or independent gullwing roof, a swinging wooden hasp latch, a flanged through-mortise base, selectable window/door styles and protruding acrylic frames.',
   },
   {
     id: 'illuminated_photo_house',
     ar: 'أباجورة البيت المضيئة بصورة',
     en: 'Illuminated Photo Cottage Lamp',
     descAr:
-      'أباجورة كوخ مضيئة: سقف مموّج بفتحة صورة على أحد الوجهين مع برواز تثبيت داخلي، شبابيك مفرّغة بإطارات أكريليك بيضاء وحلقة شمعة LED في القاعدة.',
+      'أباجورة كوخ مضيئة: سقف مموّج بفتحة صورة مع برواز تثبيت داخلي، أبواب ونوافذ مفرّغة بإطارات أكريليك، حلقة تقوية داخلية، مقبض حمل اختياري وقاعدة بشمعة LED.',
     descEn:
-      'Backlit cottage lamp: scalloped roof with a glazed photo window plus an inner retention bezel, stencil-safe facade quote, acrylic window frames and an interior LED mount.',
+      'Backlit cottage lamp: scalloped roof with a glazed photo window and inner retention bezel, stencil-safe facade quote, acrylic window frames, an internal stiffening collar, an optional carry handle and an LED base.',
   },
 ]);
 
-/** Canonical preset dimensions — reproduced by the UI when the model changes. */
-export const HOUSE_GIFT_BOX_PRESET_DEFAULTS: Record<
-  HouseGiftBoxPresetId,
-  Required<
-    Pick<
-      HouseGiftBoxOptions,
-      | 'width'
-      | 'depth'
-      | 'wallHeight'
-      | 'roofPitchDeg'
-      | 'baseOverhang'
-      | 'eaveOverhang'
-      | 'windowRows'
-      | 'atticWindowShape'
-      | 'includeWindowFrames'
-      | 'includeFrontLatch'
-      | 'includeIntertwinedHearts'
-      | 'roofTextMode'
-      | 'roofText'
-      | 'facadeText'
-      | 'roofPhotoSide'
-      | 'eaveStyle'
-      | 'roofAccess'
-      | 'lampMountMode'
-      | 'includeCordNotch'
-      | 'showLedPreview'
-      | 'finishScheme'
-    >
+type PresetDefaults = Required<
+  Pick<
+    HouseGiftBoxOptions,
+    | 'width' | 'depth' | 'wallHeight' | 'roofPitchDeg' | 'baseOverhang' | 'eaveOverhang'
+    | 'windowRows' | 'windowStyle' | 'doorStyle' | 'atticWindowStyle'
+    | 'includeWindowFrames' | 'includeFrontLatch' | 'includeIntertwinedHearts'
+    | 'roofTextMode' | 'roofText' | 'facadeText' | 'roofPhotoSide' | 'eaveStyle'
+    | 'roofAccess' | 'lampMountMode' | 'includeCordNotch' | 'hasCarryHandle'
+    | 'roofShinglePattern' | 'wallEngraveStyle' | 'hasWallLantern' | 'hasTopCollar'
+    | 'showLedPreview' | 'finishScheme'
   >
-> = {
+>;
+
+export const HOUSE_GIFT_BOX_PRESET_DEFAULTS: Record<HouseGiftBoxPresetId, PresetDefaults> = {
   hinged_gift_house: {
     width: 240,
     depth: 200,
@@ -206,7 +188,9 @@ export const HOUSE_GIFT_BOX_PRESET_DEFAULTS: Record<
     baseOverhang: 10,
     eaveOverhang: 10,
     windowRows: 2,
-    atticWindowShape: 'round',
+    windowStyle: 'arched_4pane',
+    doorStyle: 'arched_classic',
+    atticWindowStyle: 'round_4pane',
     includeWindowFrames: true,
     includeFrontLatch: true,
     includeIntertwinedHearts: true,
@@ -215,9 +199,14 @@ export const HOUSE_GIFT_BOX_PRESET_DEFAULTS: Record<
     facadeText: 'LOVE NEVER FAILS',
     roofPhotoSide: 'none',
     eaveStyle: 'straight',
-    roofAccess: 'hinged_full',
+    roofAccess: 'rear_hinged_full',
     lampMountMode: 'none',
     includeCordNotch: false,
+    hasCarryHandle: false,
+    roofShinglePattern: 'none',
+    wallEngraveStyle: 'none',
+    hasWallLantern: false,
+    hasTopCollar: false,
     showLedPreview: false,
     finishScheme: 'natural_walnut',
   },
@@ -229,7 +218,9 @@ export const HOUSE_GIFT_BOX_PRESET_DEFAULTS: Record<
     baseOverhang: 14,
     eaveOverhang: 16,
     windowRows: 2,
-    atticWindowShape: 'arch',
+    windowStyle: 'arched_4pane',
+    doorStyle: 'french_tall',
+    atticWindowStyle: 'arched_4pane',
     includeWindowFrames: true,
     includeFrontLatch: false,
     includeIntertwinedHearts: true,
@@ -237,10 +228,15 @@ export const HOUSE_GIFT_BOX_PRESET_DEFAULTS: Record<
     roofText: 'بيتنا الحلو',
     facadeText: 'LOVE NEVER FAILS',
     roofPhotoSide: 'front',
-    eaveStyle: 'scalloped',
-    roofAccess: 'hinged_full',
+    eaveStyle: 'scalloped_oval',
+    roofAccess: 'ridge_dual_wings',
     lampMountMode: 'tealight_38mm',
     includeCordNotch: true,
+    hasCarryHandle: false,
+    roofShinglePattern: 'none',
+    wallEngraveStyle: 'none',
+    hasWallLantern: false,
+    hasTopCollar: true,
     showLedPreview: true,
     finishScheme: 'rose_white',
   },
@@ -253,55 +249,85 @@ export const HOUSE_GIFT_BOX_DEFAULTS: HouseGiftBoxUiState = {
   decor: [],
 };
 
-/** Resolve every option against the preset defaults (pure, exported for tests). */
+const ATTIC_ALIASES: Record<string, HouseAtticWindowStyle> = {
+  round: 'round_4pane',
+  arch: 'arched_4pane',
+  round_4pane: 'round_4pane',
+  arched_4pane: 'arched_4pane',
+  arched_sunburst: 'arched_sunburst',
+  heart: 'heart',
+  none: 'none',
+};
+
+const WINDOW_STYLES: readonly HouseWindowStyle[] = [
+  'rect_4pane', 'arched_4pane', 'shuttered_rect', 'round_sunburst', 'arched_sunburst', 'heart',
+];
+const DOOR_STYLES: readonly HouseDoorStyle[] = [
+  'arched_classic', 'arched_heart_window', 'rect_panel', 'french_tall', 'none',
+];
+const EAVE_STYLES: readonly HouseEaveStyle[] = ['straight', 'scalloped_oval', 'scalloped_round'];
+const ROOF_MODES: readonly HouseRoofAccess[] = ['rear_hinged_full', 'ridge_dual_wings', 'ridge_single_wing', 'lift_off'];
+
+const pickEnum = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
+  typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+
+/** Resolve every option against the preset defaults. */
 export function resolveHouseGiftBoxOptions(options: HouseGiftBoxOptions = {}) {
   const preset: HouseGiftBoxPresetId =
     options.preset === 'illuminated_photo_house' ? 'illuminated_photo_house' : 'hinged_gift_house';
   const p = HOUSE_GIFT_BOX_PRESET_DEFAULTS[preset];
-  const num = (v: number | undefined, fallback: number, lo: number, hi: number) =>
+  const num = (v: unknown, fallback: number, lo: number, hi: number) =>
     clamp(Number.isFinite(v as number) ? (v as number) : fallback, lo, hi);
-  const thickness = num(options.thickness, 2.6, 2.0, 6.0);
-  const width = num(options.width, p.width, 120, 360);
-  const depth = num(options.depth, p.depth, 100, 320);
-  const wallHeight = num(options.wallHeight, p.wallHeight, 70, 240);
-  const roofPitchDeg = num(options.roofPitchDeg, p.roofPitchDeg, 25, 52);
-  const baseOverhang = num(options.baseOverhang, p.baseOverhang, 0, 30);
-  const eaveOverhang = num(options.eaveOverhang, p.eaveOverhang, 0, 35);
-  const resolved = {
+  const atticStyle = ATTIC_ALIASES[String(options.atticWindowStyle ?? options.atticWindowShape ?? p.atticWindowStyle)] ?? p.atticWindowStyle;
+  return {
     preset,
-    thickness,
-    width,
-    depth,
-    wallHeight,
-    roofPitchDeg,
-    baseOverhang,
-    eaveOverhang,
+    thickness: num(options.thickness, 2.6, 2.0, 6.0),
+    width: num(options.width, p.width, 120, 360),
+    depth: num(options.depth, p.depth, 100, 320),
+    wallHeight: num(options.wallHeight, p.wallHeight, 70, 240),
+    roofPitchDeg: num(options.roofPitchDeg, p.roofPitchDeg, 25, 52),
+    baseOverhang: num(options.baseOverhang, p.baseOverhang, 0, 30),
+    eaveOverhang: num(options.eaveOverhang, p.eaveOverhang, 0, 35),
     windowRows: (options.windowRows === 1 ? 1 : 2) as 1 | 2,
-    atticWindowShape: (options.atticWindowShape ?? p.atticWindowShape) as HouseAtticWindowShape,
+    windowStyle: pickEnum(options.windowStyle, WINDOW_STYLES, p.windowStyle),
+    doorStyle: pickEnum(options.doorStyle, DOOR_STYLES, p.doorStyle),
+    atticWindowStyle: atticStyle,
     includeWindowFrames: options.includeWindowFrames ?? p.includeWindowFrames,
     includeFrontLatch: options.includeFrontLatch ?? p.includeFrontLatch,
     includeIntertwinedHearts: options.includeIntertwinedHearts ?? p.includeIntertwinedHearts,
-    roofTextMode: (options.roofTextMode ?? p.roofTextMode) as HouseRoofTextMode,
-    roofText: (options.roofText ?? p.roofText ?? '').toString(),
-    facadeText: (options.facadeText ?? p.facadeText ?? '').toString(),
-    coupleNames: (options.coupleNames ?? '').toString(),
-    roofPhotoSide: (options.roofPhotoSide ?? p.roofPhotoSide) as HousePhotoRoofSide,
-    eaveStyle: (options.eaveStyle ?? p.eaveStyle) as HouseEaveStyle,
-    roofAccess: (options.roofAccess ?? p.roofAccess) as HouseRoofAccess,
-    lampMountMode: (options.lampMountMode ?? p.lampMountMode) as HouseLampMountMode,
+    roofTextMode: pickEnum(options.roofTextMode, ['both', 'front', 'none'] as const, p.roofTextMode),
+    roofText: String(options.roofText ?? p.roofText ?? ''),
+    facadeText: String(options.facadeText ?? p.facadeText ?? ''),
+    coupleNames: String(options.coupleNames ?? ''),
+    roofPhotoSide: pickEnum(options.roofPhotoSide, ['front', 'both', 'none'] as const, p.roofPhotoSide),
+    eaveStyle: pickEnum(options.eaveStyle, EAVE_STYLES, p.eaveStyle),
+    roofAccess: pickEnum(options.roofAccess, ROOF_MODES, p.roofAccess),
+    lampMountMode: pickEnum(options.lampMountMode, ['tealight_38mm', 'socket_28mm', 'usb_strip', 'none'] as const, p.lampMountMode),
     includeCordNotch: options.includeCordNotch ?? p.includeCordNotch,
+    hasCarryHandle: options.hasCarryHandle ?? p.hasCarryHandle,
+    roofShinglePattern: pickEnum(options.roofShinglePattern, ['none', 'rounded_scales', 'hex_tiles'] as const, p.roofShinglePattern),
+    wallEngraveStyle: pickEnum(options.wallEngraveStyle, ['none', 'bricks', 'vertical_siding', 'timber_frame'] as const, p.wallEngraveStyle),
+    hasWallLantern: options.hasWallLantern ?? p.hasWallLantern,
+    hasTopCollar: options.hasTopCollar ?? p.hasTopCollar,
     showLedPreview: options.showLedPreview ?? p.showLedPreview,
-    finishScheme: (options.finishScheme ?? p.finishScheme) as HouseFinishScheme,
+    finishScheme: pickEnum(options.finishScheme, ['rose_white', 'black_white', 'natural_walnut'] as const, p.finishScheme),
     decor: options.decor ?? [],
   };
-  return resolved;
 }
 
 export type HouseGiftBoxResolved = ReturnType<typeof resolveHouseGiftBoxOptions>;
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  Derived layout (shared by the builder, the 3-D viewer and the CLI gate)  */
+/*  Derived layout                                                           */
 /* ────────────────────────────────────────────────────────────────────────── */
+
+export interface HouseHingeSpec {
+  groupId: string;
+  pivot: [number, number, number];
+  axis: [number, number, number];
+  direction: 1 | -1;
+  maxAngleDeg: number;
+}
 
 export interface HouseGiftBoxLayout {
   preset: HouseGiftBoxPresetId;
@@ -313,52 +339,54 @@ export interface HouseGiftBoxLayout {
   pitchDeg: number;
   baseOverhang: number;
   eaveOverhang: number;
-  /** Base footprint (mm). */
+  roofAccess: HouseRoofAccess;
+  eaveStyle: HouseEaveStyle;
+  windowStyle: HouseWindowStyle;
+  doorStyle: HouseDoorStyle;
+  atticWindowStyle: HouseAtticWindowStyle;
   baseWidth: number;
   baseDepth: number;
-  /** World Y of the base top / wall body bottom. */
   baseTop: number;
-  /** World Y of the wall top. */
   wallTop: number;
-  /** Roof inner-surface apex above the wall top (mm). */
   peak: number;
-  /** Ridge (mid-surface) world Y. */
   ridgeY: number;
-  /** Slope run from ridge to the wall (mm) — half the gable base. */
   slopeRun: number;
-  /** Slope surface length ridge → wall (mm). */
   slopeLen: number;
-  /** Roof panel slope length including the eave overhang (mm). */
   roofSlopeLen: number;
-  /** Roof panel width along the ridge (mm). */
+  /** Extra convex lobe depth beyond the valley line (0 for straight). */
+  lobeDepth: number;
+  /** Full cut slope length: valleys + lobe depth. */
+  roofCutLen: number;
+  lobeCount: number;
   ridgeLen: number;
-  /** Ridge comb tooth length / notch depth (mm). */
-  ridgeToothLen: number;
-  ridgeNotchDepth: number;
-  /** Exact oblique ridge projection, `t / cos θ`. */
   ridgeProjection: number;
-  /** Gable half base at the wall top (mm) — preset 1. */
   gableHalfBase: number;
-  /** Gable apex height above the wall top (mm) — preset 1. */
   gableApex: number;
-  /** World X of the gable plane (centre of the gable plate) — preset 1. */
   gableX: number;
-  /** World hinge pivot + axis + max opening angle. */
+  /** Gable/pentagon plane positions. */
+  gablePlaneX: number;
+  gablePlaneZ: number;
   hingePivot: [number, number, number];
   hingeAxis: [number, number, number];
   hingeMaxAngleDeg: number;
-  /** Front latch pivot (world). */
+  /** Per-slope hinge specs for the ridge modes. */
+  frontHinge: HouseHingeSpec | null;
+  backHinge: HouseHingeSpec | null;
+  lidHinge: HouseHingeSpec | null;
+  liftGroupId: string | null;
+  liftDistance: number;
   latchPivot: [number, number, number];
-  /** Front staple centre (world). */
   stapleCenter: [number, number, number];
-  /** Acrylic overlay thickness (mm). */
+  collarY: number;
   overlayThickness: number;
+  /** True when the side walls are full-height pentagons (ridge modes). */
+  sidePentagons: boolean;
+  /** True when the roof is a single rigid lid that must be tabbed to its gables. */
+  rigidLid: boolean;
+  /** True when the back slope is fixed (single-wing mode). */
+  fixedBackSlope: boolean;
 }
 
-/**
- * Exact mathematical layout for both presets. Everything downstream (parts,
- * 3-D motion, SVG gate) reads these numbers so the trigonometry can never drift.
- */
 export function houseGiftBoxLayout(options: HouseGiftBoxOptions = {}): HouseGiftBoxLayout {
   const o = resolveHouseGiftBoxOptions(options);
   const t = o.thickness;
@@ -368,75 +396,69 @@ export function houseGiftBoxLayout(options: HouseGiftBoxOptions = {}): HouseGift
   const pitchRad = (o.roofPitchDeg * Math.PI) / 180;
   const baseWidth = W + 2 * o.baseOverhang;
   const baseDepth = D + 2 * o.baseOverhang;
-  const baseTop = t;
   const wallTop = t + H;
-  const overhangRun = o.eaveOverhang;
   const overlayThickness = Math.min(2.0, Math.max(1.6, t));
+  const isP1 = o.preset === 'hinged_gift_house';
+  const ridgeModes = o.roofAccess === 'ridge_dual_wings' || o.roofAccess === 'ridge_single_wing';
+  const sidePentagons = isP1 && ridgeModes;
 
-  if (o.preset === 'illuminated_photo_house') {
-    // Ridge runs front → back (the gable faces the viewer). Slopes at ±X.
-    const slopeRun = W / 2;
-    const peak = slopeRun * Math.tan(pitchRad);
-    const slopeLen = slopeRun / Math.cos(pitchRad);
-    const roofSlopeLen = slopeLen + overhangRun;
-    const ridgeLen = D + 2 * overhangRun;
-    const ridgeY = wallTop + peak + (t / 2) / Math.cos(pitchRad);
-    const angled = buildAngledAndSlopedJoints(roofSlopeLen, pitchRad, Math.PI / 2, {
-      thickness: t,
-    });
-    return {
-      preset: o.preset,
-      thickness: t,
-      width: W,
-      depth: D,
-      wallHeight: H,
-      pitchRad,
-      pitchDeg: o.roofPitchDeg,
-      baseOverhang: o.baseOverhang,
-      eaveOverhang: o.eaveOverhang,
-      baseWidth,
-      baseDepth,
-      baseTop,
-      wallTop,
-      peak,
-      ridgeY,
-      slopeRun,
-      slopeLen,
-      roofSlopeLen,
-      ridgeLen,
-      ridgeToothLen: Math.max(4, t * 1.6),
-      ridgeNotchDepth: Math.max(4, t * 1.6) + angled.projectedDepth * 0.5,
-      ridgeProjection: angled.projectedDepth,
-      gableHalfBase: 0,
-      gableApex: 0,
-      gableX: 0,
-      // The rear ridge point is the true rear hinge line of a front-to-back
-      // ridge roof: every other point of the lid sits forward of it, so the
-      // 0–95° swing can never drive the rear overhang through the back wall.
-      hingePivot: [0, ridgeY, -(D / 2 + overhangRun)],
-      hingeAxis: [1, 0, 0],
-      hingeMaxAngleDeg: 95,
-      latchPivot: [0, wallTop - 12, D / 2 + 2],
-      stapleCenter: [0, wallTop - 26, D / 2 + 6],
-      overlayThickness,
-    };
-  }
-
-  // Preset 1 — ridge runs left → right; the rear eave is the hinge line.
-  const slopeRun = D / 2;
+  const slopeRun = isP1 ? D / 2 : W / 2;
   const peak = slopeRun * Math.tan(pitchRad);
   const slopeLen = slopeRun / Math.cos(pitchRad);
-  const roofSlopeLen = slopeLen + overhangRun;
-  const ridgeLen = W + 2 * overhangRun;
-  const ridgeY = wallTop + peak + (t / 2) / Math.cos(pitchRad);
-  const angled = buildAngledAndSlopedJoints(roofSlopeLen, pitchRad, Math.PI / 2, {
-    thickness: t,
-  });
+  const roofSlopeLen = slopeLen + o.eaveOverhang;
+  const lobeDepth = o.eaveStyle === 'straight' ? 0 : clamp(o.eaveOverhang * 0.85, 6, 12);
+  const roofCutLen = roofSlopeLen + lobeDepth;
+  const lobeCount = o.eaveStyle === 'straight' ? 0 : Math.max(3, Math.round((isP1 ? W : D) / 22));
+  const ridgeLen = (isP1 ? W : D) + 2 * o.eaveOverhang;
+  const ridgeY = wallTop + peak + t / (2 * Math.cos(pitchRad));
+  const angled = buildAngledAndSlopedJoints(roofCutLen, pitchRad, Math.PI / 2, { thickness: t });
   const swingGap = 0.5;
-  const gableHalfBase = Math.max(20, D / 2 - swingGap / Math.tan(pitchRad));
+  const gableHalfBase = Math.max(20, slopeRun - swingGap / Math.tan(pitchRad));
   const gableApex = gableHalfBase * Math.tan(pitchRad);
+  const gableX = W / 2 - t - 0.6 - t / 2;
+  const gablePlaneX = W / 2 - t / 2;
+  const gablePlaneZ = D / 2 - t / 2;
+  const flipZ = isP1 ? 1 : -1;
+
+  const earOffset = t + 3;
+  const earRise = earOffset * Math.tan(pitchRad);
+  const frontGroup = ridgeModes ? 'house-roof-front' : 'house-roof-lid';
+  const backGroup = o.roofAccess === 'ridge_dual_wings' ? 'house-roof-back' : 'house-roof-lid';
+  const frontHinge: HouseHingeSpec | null =
+    o.roofAccess === 'ridge_dual_wings' || o.roofAccess === 'ridge_single_wing'
+      ? isP1
+        ? { groupId: frontGroup, pivot: [0, ridgeY + earRise, -earOffset], axis: [1, 0, 0], direction: -1, maxAngleDeg: o.roofAccess === 'ridge_single_wing' ? 100 : 95 }
+        : { groupId: frontGroup, pivot: [-earOffset, ridgeY + earRise, 0], axis: [0, 0, 1], direction: 1, maxAngleDeg: o.roofAccess === 'ridge_single_wing' ? 100 : 95 }
+      : null;
+  const backHinge: HouseHingeSpec | null =
+    o.roofAccess === 'ridge_dual_wings'
+      ? isP1
+        ? { groupId: backGroup, pivot: [0, ridgeY + earRise, earOffset], axis: [1, 0, 0], direction: 1, maxAngleDeg: 95 }
+        : { groupId: backGroup, pivot: [earOffset, ridgeY + earRise, 0], axis: [0, 0, 1], direction: -1, maxAngleDeg: 95 }
+      : null;
+
+  // Rear hinge: the rear eave line of the cut panel (lobe tips included).
+  const rearPivot = isP1
+    ? [
+        0,
+        ridgeY - roofCutLen * Math.sin(pitchRad),
+        -(roofCutLen * Math.cos(pitchRad)),
+      ] as [number, number, number]
+    : [0, ridgeY, -(D / 2 + o.eaveOverhang)] as [number, number, number];
+  const lidHinge: HouseHingeSpec | null =
+    o.roofAccess === 'rear_hinged_full'
+      ? { groupId: 'house-roof-lid', pivot: rearPivot, axis: [1, 0, 0], direction: -1, maxAngleDeg: 95 }
+      : null;
+  const liftGroupId = o.roofAccess === 'lift_off' ? 'house-roof-lid' : null;
+  const liftDistance = Math.max(60, peak + 45);
+
+  const latchPivot: [number, number, number] = [0, wallTop - 4, D / 2 + 2];
+  // Staple sits >= 4 mm above the door-frame top (computed in the wall builder);
+  // this default is replaced by the exact value there.
+  const stapleCenter: [number, number, number] = [0, wallTop - 26, D / 2 + 6];
+
   return {
-    preset: 'hinged_gift_house',
+    preset: o.preset,
     thickness: t,
     width: W,
     depth: D,
@@ -445,36 +467,50 @@ export function houseGiftBoxLayout(options: HouseGiftBoxOptions = {}): HouseGift
     pitchDeg: o.roofPitchDeg,
     baseOverhang: o.baseOverhang,
     eaveOverhang: o.eaveOverhang,
+    roofAccess: o.roofAccess,
+    eaveStyle: o.eaveStyle,
+    windowStyle: o.windowStyle,
+    doorStyle: o.doorStyle,
+    atticWindowStyle: o.atticWindowStyle,
     baseWidth,
     baseDepth,
-    baseTop,
+    baseTop: t,
     wallTop,
     peak,
     ridgeY,
     slopeRun,
     slopeLen,
     roofSlopeLen,
+    lobeDepth,
+    roofCutLen,
+    lobeCount,
     ridgeLen,
-    ridgeToothLen: Math.max(4, t * 1.6),
-    ridgeNotchDepth: Math.max(4, t * 1.6) + angled.projectedDepth * 0.5,
     ridgeProjection: angled.projectedDepth,
     gableHalfBase,
     gableApex,
-    gableX: W / 2 - t - 0.6 - t / 2,
-    hingePivot: [0, wallTop - overhangRun * Math.sin(pitchRad), -(D / 2 + overhangRun * Math.cos(pitchRad))],
-    hingeAxis: [1, 0, 0],
-    hingeMaxAngleDeg: 95,
-    latchPivot: [0, wallTop - 12, D / 2 + 2],
-    stapleCenter: [0, wallTop - 26, D / 2 + 6],
+    gableX,
+    gablePlaneX,
+    gablePlaneZ,
+    hingePivot: lidHinge?.pivot ?? frontHinge?.pivot ?? [0, ridgeY, 0],
+    hingeAxis: lidHinge?.axis ?? frontHinge?.axis ?? [1, 0, 0],
+    hingeMaxAngleDeg: lidHinge?.maxAngleDeg ?? frontHinge?.maxAngleDeg ?? 95,
+    frontHinge,
+    backHinge,
+    lidHinge,
+    liftGroupId,
+    liftDistance,
+    latchPivot,
+    stapleCenter,
+    collarY: wallTop - t - 2,
     overlayThickness,
+    sidePentagons,
+    rigidLid: o.roofAccess === 'rear_hinged_full' || o.roofAccess === 'lift_off',
+    fixedBackSlope: o.roofAccess === 'ridge_single_wing',
   };
+  void flipZ;
 }
 
-/**
- * Explicit hardware / clearance contract used by the CLI gate. Every value is
- * derived from the SAME layout the generator cuts, so a clearance regression
- * cannot hide in prose.
- */
+/** Explicit hardware contract (used by the CLI gate). */
 export function houseGiftBoxHardware(options: HouseGiftBoxOptions = {}) {
   const o = resolveHouseGiftBoxOptions(options);
   const L = houseGiftBoxLayout(options);
@@ -483,40 +519,38 @@ export function houseGiftBoxHardware(options: HouseGiftBoxOptions = {}) {
     thickness: t,
     preset: L.preset,
     pitchDeg: L.pitchDeg,
+    roofAccess: L.roofAccess,
+    eaveStyle: L.eaveStyle,
     slopeLength: L.roofSlopeLen,
+    cutSlopeLength: L.roofCutLen,
+    lobeDepth: L.lobeDepth,
     ridgeLength: L.ridgeLen,
     ridgeProjection: L.ridgeProjection,
-    ridgeToothLen: L.ridgeToothLen,
-    ridgeNotchDepth: L.ridgeNotchDepth,
-    /** Hasp bar U-slot width (thickness + 1.2 mm). */
     latchSlotWidth: t + 1.2,
-    latchSlotDepth: 16,
-    /** Vertical bracket tab through the sloped roof. */
+    latchSlotDepth: 20,
     bracketTabWidth: 18,
     bracketTabLength: L.ridgeProjection + 0.6,
-    /** Front wall top notch that clears the bracket when the lid closes. */
     wallNotchDepth: 10,
     wallNotchWidth: Math.min(46, L.width * 0.2),
-    /** Protruding staple strip through the front wall. */
     stapleThickness: t,
     stapleHeight: 12,
     stapleLength: 24,
-    /** Clearance of the rear hinge hole through the gable / side-wall lug. */
     hingeHoleDiameter: t + 1,
-    /** Lid swing gap above the wall top per side. */
     swingGap: 0.5,
-    /** Gable triangle (preset 1) — base and apex above the wall top. */
     gableBase: 2 * L.gableHalfBase,
     gableApex: L.gableApex,
-    /** Photo roof window (preset 2) as a fraction of the slope area. */
     photoWidthRatio: 0.62,
     photoHeightRatio: 0.42,
+    frontHinge: L.frontHinge,
+    backHinge: L.backHinge,
+    lidHinge: L.lidHinge,
+    liftDistance: L.liftDistance,
     expectedWindowRows: o.windowRows,
   };
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  Small math / geometry helpers                                            */
+/*  Math / geometry helpers                                                  */
 /* ────────────────────────────────────────────────────────────────────────── */
 
 type V3 = [number, number, number];
@@ -525,28 +559,20 @@ const DEG = Math.PI / 180;
 function cross(a: V3, b: V3): V3 {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
-
 function norm3(v: V3): V3 {
   const l = Math.hypot(v[0], v[1], v[2]) || 1;
   return [v[0] / l, v[1] / l, v[2] / l];
 }
-
-/** three.js-compatible Euler 'XYZ' angles for an orthonormal local frame. */
 function eulerFromFrame(xAxis: V3, yAxis: V3): V3 {
   const x = norm3(xAxis);
   const y = norm3(yAxis);
   const z = cross(x, y);
-  const R = [
-    [x[0], y[0], z[0]],
-    [x[1], y[1], z[1]],
-    [x[2], y[2], z[2]],
-  ];
+  const R = [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]];
   const ry = Math.asin(clamp(R[0][2], -1, 1));
   const rx = Math.atan2(-R[1][2], R[2][2]);
   const rz = Math.atan2(-R[0][1], R[0][0]);
   return [rx, ry, rz];
 }
-
 function planeArea(points: readonly Point2D[]): number {
   let a = 0;
   for (let i = 0; i < points.length; i++) {
@@ -556,31 +582,17 @@ function planeArea(points: readonly Point2D[]): number {
   }
   return a / 2;
 }
-
 function rectPts(x: number, y: number, w: number, h: number): Point2D[] {
-  return [
-    [x, y],
-    [x + w, y],
-    [x + w, y + h],
-    [x, y + h],
-  ];
+  return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 }
-
-/** Thick line segment as a CCW quad (used for hinge ears / necks). */
 function thickSegment(a: Point2D, b: Point2D, width: number): Point2D[] {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const len = Math.hypot(dx, dy) || 1;
   const nx = (-dy / len) * (width / 2);
   const ny = (dx / len) * (width / 2);
-  return [
-    [a[0] + nx, a[1] + ny],
-    [b[0] + nx, b[1] + ny],
-    [b[0] - nx, b[1] - ny],
-    [a[0] - nx, a[1] - ny],
-  ];
+  return [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
 }
-
 function clipPolygonToBand(poly: Point2D[], axis: 0 | 1, lo: number, hi: number): Point2D[] {
   let pts = cleanPolygon(poly);
   const clip = (keep: (v: number) => boolean, lerp: (a: Point2D, b: Point2D) => Point2D) => {
@@ -605,41 +617,28 @@ function clipPolygonToBand(poly: Point2D[], axis: 0 | 1, lo: number, hi: number)
   clip((v) => v <= hi + 1e-9, (a, b) => lerpAt(a, b, hi));
   return pts.length >= 3 ? pts : [];
 }
-
-/** Arched opening: straight sides + semicircular head. */
 function archOutline(cx: number, y0: number, w: number, h: number): Point2D[] {
   const r = w / 2;
   const straight = Math.max(0.001, h - r);
-  const pts: Point2D[] = [
+  return cleanPolygon([
     [cx - r, y0],
     [cx + r, y0],
     [cx + r, y0 + straight],
     ...arcPoints(cx, y0 + straight, r, 0, 180, 26).slice(1),
     [cx - r, y0 + straight],
-  ];
-  return cleanPolygon(pts);
+  ]);
 }
-
-/** 4-pane window: arched (or square) opening split by a crisp cross mullion. */
-function windowPanePolys(
-  cx: number,
-  cy: number,
-  w: number,
-  h: number,
-  archTop: boolean,
-  mullion: number
-): Point2D[][] {
+function windowPanePolys(cx: number, cy: number, w: number, h: number, archTop: boolean, mullion: number): Point2D[][] {
   const opening = archTop ? archOutline(cx, cy - h / 2, w, h) : rectPts(cx - w / 2, cy - h / 2, w, h);
   const mx = mullion / 2;
-  const my = mullion / 2;
-  const quadrants: { x0: number; x1: number; y0: number; y1: number }[] = [
-    { x0: cx - w / 2 - 1, x1: cx - mx, y0: cy + my, y1: cy + h / 2 + 1 },
-    { x0: cx + mx, x1: cx + w / 2 + 1, y0: cy + my, y1: cy + h / 2 + 1 },
-    { x0: cx - w / 2 - 1, x1: cx - mx, y0: cy - h / 2 - 1, y1: cy - my },
-    { x0: cx + mx, x1: cx + w / 2 + 1, y0: cy - h / 2 - 1, y1: cy - my },
+  const quads = [
+    { x0: cx - w / 2 - 1, x1: cx - mx, y0: cy + mx, y1: cy + h / 2 + 1 },
+    { x0: cx + mx, x1: cx + w / 2 + 1, y0: cy + mx, y1: cy + h / 2 + 1 },
+    { x0: cx - w / 2 - 1, x1: cx - mx, y0: cy - h / 2 - 1, y1: cy - mx },
+    { x0: cx + mx, x1: cx + w / 2 + 1, y0: cy - h / 2 - 1, y1: cy - mx },
   ];
   const out: Point2D[][] = [];
-  for (const q of quadrants) {
+  for (const q of quads) {
     let piece = clipPolygonToBand(opening, 0, q.x0, q.x1);
     if (piece.length < 3) continue;
     piece = clipPolygonToBand(piece, 1, q.y0, q.y1);
@@ -647,18 +646,16 @@ function windowPanePolys(
   }
   return out;
 }
-
-/** Circular window split by a cross mullion into four quadrant panes. */
 function circlePanePolys(cx: number, cy: number, r: number, mullion: number): Point2D[][] {
   const circle = circlePoints(cx, cy, r, 48);
   const mx = mullion / 2;
-  const out: Point2D[][] = [];
-  const bands: { x0: number; x1: number; y0: number; y1: number }[] = [
+  const bands = [
     { x0: cx - r - 1, x1: cx - mx, y0: cy + mx, y1: cy + r + 1 },
     { x0: cx + mx, x1: cx + r + 1, y0: cy + mx, y1: cy + r + 1 },
     { x0: cx - r - 1, x1: cx - mx, y0: cy - r - 1, y1: cy - mx },
     { x0: cx + mx, x1: cx + r + 1, y0: cy - r - 1, y1: cy - mx },
   ];
+  const out: Point2D[][] = [];
   for (const b of bands) {
     let piece = clipPolygonToBand(circle, 0, b.x0, b.x1);
     if (piece.length < 3) continue;
@@ -667,16 +664,12 @@ function circlePanePolys(cx: number, cy: number, r: number, mullion: number): Po
   }
   return out;
 }
-
-/** Two-pane window: opening split by one mullion. */
 function twoPanePolys(cx: number, cy: number, w: number, h: number, mullion: number): Point2D[][] {
   const opening = rectPts(cx - w / 2, cy - h / 2, w, h);
   const left = clipPolygonToBand(opening, 0, cx - w / 2 - 1, cx - mullion / 2);
   const right = clipPolygonToBand(opening, 0, cx + mullion / 2, cx + w / 2 + 1);
   return [left, right].filter((p) => p.length >= 3).map(cleanPolygon);
 }
-
-/** Heart outline centred at (cx, cy). */
 function heartPoints(cx: number, cy: number, w: number, h: number, segments = 64): Point2D[] {
   const pts: Point2D[] = [];
   for (let i = 0; i < segments; i++) {
@@ -687,8 +680,6 @@ function heartPoints(cx: number, cy: number, w: number, h: number, segments = 64
   }
   return cleanPolygon(pts);
 }
-
-/** Ornate 4-point attic trim ring (scalloped outer, circular bore). */
 function ornateRing(cx: number, cy: number, r: number, segments = 96): Point2D[] {
   const pts: Point2D[] = [];
   for (let i = 0; i < segments; i++) {
@@ -698,7 +689,6 @@ function ornateRing(cx: number, cy: number, r: number, segments = 96): Point2D[]
   }
   return cleanPolygon(pts);
 }
-
 function pointInPoly(pt: Point2D, poly: readonly Point2D[]): boolean {
   const [px, py] = pt;
   let inside = false;
@@ -709,26 +699,75 @@ function pointInPoly(pt: Point2D, poly: readonly Point2D[]): boolean {
   }
   return inside;
 }
+function heartRingShape(cx: number, cy: number, w: number, h: number): { outer: Point2D[]; inner: Point2D[] } {
+  const outer = heartPoints(cx, cy, w, h, 72);
+  const inner = heartPoints(cx, cy - h * 0.02, w * 0.62, h * 0.62, 64);
+  return { outer, inner };
+}
+
+/** Radial sunburst sectors (a solid hub + spokes stays as wall/acrylic material). */
+function sunburstHoles(cx: number, cy: number, r: number, spokes: number, spokeMm: number): Point2D[][] {
+  const out: Point2D[][] = [];
+  const hub = Math.max(2.4, r * 0.16);
+  const halfAngle = Math.max(0.02, spokeMm / (2 * Math.max(6, r)));
+  for (let i = 0; i < spokes; i++) {
+    const a0 = (i / spokes) * Math.PI * 2 + halfAngle;
+    const a1 = ((i + 1) / spokes) * Math.PI * 2 - halfAngle;
+    if (a1 <= a0) continue;
+    const pts: Point2D[] = [];
+    const steps = 8;
+    for (let k = 0; k <= steps; k++) {
+      const a = a0 + ((a1 - a0) * k) / steps;
+      pts.push([cx + hub * Math.cos(a), cy + hub * Math.sin(a)]);
+    }
+    for (let k = steps; k >= 0; k--) {
+      const a = a0 + ((a1 - a0) * k) / steps;
+      pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+    }
+    out.push(cleanPolygon(pts));
+  }
+  return out;
+}
+
+/** Arched fanlight sectors: the arch outline split by radial spokes. */
+function archSunburstHoles(cx: number, y0: number, w: number, h: number, spokes: number): Point2D[][] {
+  const r = w / 2;
+  const cy = y0 + h - r;
+  const halfAngle = Math.max(0.03, 1.6 / Math.max(8, r));
+  const out: Point2D[][] = [];
+  for (let i = 0; i < spokes; i++) {
+    const a0 = Math.PI * (i / spokes) + halfAngle;
+    const a1 = Math.PI * ((i + 1) / spokes) - halfAngle;
+    if (a1 <= a0) continue;
+    const pts: Point2D[] = [];
+    const hub = r * 0.2;
+    const steps = 6;
+    for (let k = 0; k <= steps; k++) {
+      const a = a0 + ((a1 - a0) * k) / steps;
+      pts.push([cx + hub * Math.cos(a), cy + hub * Math.sin(a)]);
+    }
+    const top = r;
+    for (let k = steps; k >= 0; k--) {
+      const a = a0 + ((a1 - a0) * k) / steps;
+      pts.push([cx + top * Math.cos(a), cy + top * Math.sin(a)]);
+    }
+    out.push(cleanPolygon(pts));
+  }
+  return out;
+}
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  Clipper helpers (text welding / stencil bridges / scalloped edges)       */
+/*  Clipper helpers                                                          */
 /* ────────────────────────────────────────────────────────────────────────── */
 
 const CLIP_GRID = 1_000_000;
-
 function toPath(points: readonly Point2D[]): Path64 {
   return points.map(([x, y]) => ({ x: Math.round(x * CLIP_GRID), y: Math.round(y * CLIP_GRID) }));
 }
-
 function fromPath(path: Path64): Point2D[] {
-  const pts = path.map((p) => [p.x / CLIP_GRID, p.y / CLIP_GRID] as Point2D);
-  return cleanPolygon(pts);
+  return cleanPolygon(path.map((p) => [p.x / CLIP_GRID, p.y / CLIP_GRID] as Point2D));
 }
-
 function unionShapes(polys: Point2D[][]): Point2D[][] {
-  if (polys.length === 0) return [];
-  // Every operand must be a solid CCW ring: a clockwise helper polygon would
-  // be read as a HOLE by NonZero and silently delete the panel body.
   const solid = polys
     .map((p) => cleanPolygon(p))
     .filter((p) => p.length >= 3)
@@ -736,36 +775,20 @@ function unionShapes(polys: Point2D[][]): Point2D[][] {
   if (solid.length === 0) return [];
   return union(solid.map(toPath), FillRule.NonZero).map(fromPath).filter((p) => p.length >= 3);
 }
-
 function differenceShapes(subject: Point2D[][], cuts: Point2D[][]): Point2D[][] {
   if (subject.length === 0) return [];
   if (cuts.length === 0) return subject.map(cleanPolygon);
-  const solidCuts = cuts
-    .map((p) => cleanPolygon(p))
-    .filter((p) => p.length >= 3)
-    .map((p) => canonicalOuter(p));
-  return difference(subject.map(toPath), solidCuts.map(toPath), FillRule.NonZero)
-    .map(fromPath)
-    .filter((p) => p.length >= 3);
+  const solidCuts = cuts.map((p) => cleanPolygon(p)).filter((p) => p.length >= 3).map((p) => canonicalOuter(p));
+  return difference(subject.map(toPath), solidCuts.map(toPath), FillRule.NonZero).map(fromPath).filter((p) => p.length >= 3);
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  Text engines — raised acronyms and stencil-safe cut letters               */
+/*  Text                                                                     */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-interface TextShape {
-  outers: Point2D[][];
-  holes: Point2D[][];
-}
+const TEXT_CACHE = new Map<string, { outers: Point2D[][]; holes: Point2D[][] }>();
 
-const TEXT_CACHE = new Map<string, TextShape>();
-
-/**
- * Solid, welded wordmark outlines (canvas vectoriser in the browser, the
- * deterministic block font in Node). Counters stay as real holes: this is for
- * RAISED acrylic pieces where a falling counter is part of the design.
- */
-function raisedTextShape(text: string, sizeMm: number): TextShape {
+function raisedTextShape(text: string, sizeMm: number): { outers: Point2D[][]; holes: Point2D[][] } {
   const clean = (text ?? '').trim();
   if (clean.length === 0) return { outers: [], holes: [] };
   const key = `raised|${clean}|${sizeMm.toFixed(2)}`;
@@ -790,14 +813,7 @@ function raisedTextShape(text: string, sizeMm: number): TextShape {
   return shape;
 }
 
-/**
- * STENCIL-SAFE cut letters.
- *
- * Every isolated counter (the middle of O/A/R, etc.) is bridged by a narrow
- * strip of plate material that crosses the letter stroke, so a laser-cut quote
- * can never leave a loose island behind. Returns closed, directly cuttable
- * polygons that are safe to add as hole contours to a wall.
- */
+/** Stencil-safe cut letters: every counter is opened by a bridge so nothing drops out. */
 function stencilTextPolys(text: string, sizeMm: number): Point2D[][] {
   const clean = (text ?? '').trim().toUpperCase();
   if (clean.length === 0) return [];
@@ -829,35 +845,45 @@ function stencilTextPolys(text: string, sizeMm: number): Point2D[][] {
       result.push(cleanPolygon(outer));
       continue;
     }
-    const bridges: Point2D[][] = owned.map((h) => {
+    const bridges = owned.map((h) => {
       const hb = boundsOf(h);
       const cy = (hb.minY + hb.maxY) / 2;
       return rectPts(hb.maxX - Math.max(1, bridgeW), cy - bridgeW / 2, b.maxX - hb.maxX + bridgeW + 4, bridgeW);
     });
-    const pieces = differenceShapes([cleanPolygon(outer), ...owned], bridges);
-    for (const piece of pieces) result.push(piece);
+    for (const piece of differenceShapes([cleanPolygon(outer), ...owned], bridges)) {
+      if (piece.length >= 3) result.push(piece);
+    }
   }
-  const shape = { outers: result.filter((p) => p.length >= 3), holes: [] };
+  const shape = { outers: result.filter((p) => p.length >= 3), holes: [] as Point2D[][] };
   if (TEXT_CACHE.size < 200) TEXT_CACHE.set(key, shape);
   return [...shape.outers];
 }
 
-function fitPolyList(polys: Point2D[][], cx: number, cy: number, maxW: number, maxH: number): Point2D[][] {
-  const all = polys.flat();
-  if (all.length === 0) return [];
+/** Fit a set of contours into a box with ONE shared transform (keeps holes aligned). */
+function fitShapes(
+  shapes: { outers: Point2D[][]; holes: Point2D[][] },
+  cx: number,
+  cy: number,
+  maxW: number,
+  maxH: number
+): { outers: Point2D[][]; holes: Point2D[][] } {
+  const all = [...shapes.outers, ...shapes.holes].flat();
+  if (all.length === 0) return { outers: [], holes: [] };
   const b = boundsOf(all);
-  const w = Math.max(1e-6, b.width);
-  const h = Math.max(1e-6, b.height);
-  const s = Math.min(maxW / w, maxH / h);
+  const s = Math.min(maxW / Math.max(1e-6, b.width), maxH / Math.max(1e-6, b.height));
   const mx = (b.minX + b.maxX) / 2;
   const my = (b.minY + b.maxY) / 2;
-  return polys.map((pts) =>
-    cleanPolygon(pts.map(([x, y]) => [cx + (x - mx) * s, cy + (y - my) * s] as Point2D))
-  );
+  const map = (pts: Point2D[]): Point2D[] =>
+    cleanPolygon(pts.map(([x, y]) => [cx + (x - mx) * s, cy + (y - my) * s] as Point2D));
+  return { outers: shapes.outers.map(map), holes: shapes.holes.map(map) };
+}
+
+function fitPolyList(polys: Point2D[][], cx: number, cy: number, maxW: number, maxH: number): Point2D[][] {
+  return fitShapes({ outers: polys, holes: [] }, cx, cy, maxW, maxH).outers;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  Part construction / placement                                            */
+/*  Parts / placement                                                        */
 /* ────────────────────────────────────────────────────────────────────────── */
 
 interface PartSpec {
@@ -874,11 +900,6 @@ interface PartSpec {
   meta?: Part2D['meta'];
 }
 
-/**
- * Weld vertices closer than 0.1 µm. Boolean output on the 1 µm Clipper grid can
- * leave sub-micron collinear stubs that a DXF LINE cannot represent (the export
- * gate rejects any line shorter than 10 nm). This is far below any real cut.
- */
 function weldRing(points: readonly Point2D[]): Point2D[] {
   const out: Point2D[] = [];
   for (const p of points) {
@@ -900,16 +921,7 @@ function buildPanelPart(spec: PartSpec): Part2D {
     ...h,
     points: weldRing(sanitizePolygon(h.points, { isHole: true }).points),
   }));
-  const part = makePart(
-    spec.id,
-    spec.name,
-    spec.nameAr,
-    spec.thickness,
-    [outer],
-    holes,
-    undefined,
-    spec.extrudeDepth
-  );
+  const part = makePart(spec.id, spec.name, spec.nameAr, spec.thickness, [outer], holes, undefined, spec.extrudeDepth);
   for (const engrave of spec.engravings ?? []) {
     const cleaned = weldRing(sanitizePolygon(engrave.points, { isHole: false }).points);
     if (cleaned.length >= 2) part.contours.push({ ...engrave, points: cleaned, layer: 'engrave' });
@@ -921,11 +933,6 @@ function buildPanelPart(spec: PartSpec): Part2D {
   return part;
 }
 
-/**
- * Place a part whose local (0, 0) must land exactly on `originWorld`.
- * The stored transform is the viewer's bounds-centred convention, so the
- * bounds centre is folded into the position here (never into the geometry).
- */
 function placeAtLocalOrigin(part: Part2D, originWorld: V3, rotation: V3, outwardOffset = 0): void {
   const b = part.bounds;
   const cx = (b.minX + b.maxX) / 2;
@@ -944,7 +951,7 @@ function placeAtLocalOrigin(part: Part2D, originWorld: V3, rotation: V3, outward
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  Shared wall / roof cutting plans                                         */
+/*  Edge plans / eave / engrave helpers                                      */
 /* ────────────────────────────────────────────────────────────────────────── */
 
 interface SpanPlan {
@@ -952,7 +959,6 @@ interface SpanPlan {
   width: number;
 }
 
-/** Bottom entry tabs — symmetric, kept clear of the corner seam bands. */
 function bottomTabPlan(length: number, config: JoineryConfig, thickness: number): SpanPlan {
   const corner = thickness * 2 + 2;
   const plan = planEdgeIntervals(
@@ -968,42 +974,247 @@ function bottomTabPlan(length: number, config: JoineryConfig, thickness: number)
   return { spans, width: plan.tabWidth };
 }
 
-/** Vertical corner-seam bands (one shared plan for all four corners). */
 function cornerSeamPlan(height: number, config: JoineryConfig): SpanPlan {
   const plan = planEdgeIntervals(height, config, [], { preserveMargin: true });
   const spans = plan.intervals.length > 0 ? plan.intervals : [{ start: height * 0.3, end: height * 0.55 }];
   return { spans, width: plan.tabWidth };
 }
 
-/** Ridge comb plan: alternating tooth / notch intervals along the ridge. */
-function ridgeCombPlan(ridgeLen: number, config: JoineryConfig): { spans: { start: number; end: number }[]; width: number } {
-  const margin = Math.max(config.cornerMargin * 1.5, 10);
-  const usable = Math.max(12, ridgeLen - 2 * margin);
-  const count = Math.max(2, Math.round(usable / Math.max(14, config.tabWidth * 1.6)));
-  const width = usable / (count * 2 - 1);
-  const spans: { start: number; end: number }[] = [];
+/**
+ * CONVEX scalloped eave (outward/downward lobes). The valley baseline sits at
+ * `baseY` and every lobe bulges to `baseY − lobeDepth`; there is no concave
+ * cut-out (no bat-wing spikes), only soft rounded shingle lobes.
+ */
+function convexEave(x0: number, x1: number, baseY: number, lobeDepth: number, style: HouseEaveStyle): Point2D[] {
+  if (style === 'straight' || lobeDepth <= 0) return [[x0, baseY], [x1, baseY]];
+  const width = x1 - x0;
+  const count = Math.max(3, Math.round(width / 22));
+  const pitch = width / count;
+  const samples = 16;
+  const pts: Point2D[] = [[x0, baseY]];
   for (let i = 0; i < count; i++) {
-    const start = ridgeLen / 2 - usable / 2 + i * 2 * width;
-    spans.push({ start, end: start + width });
+    for (let k = 1; k <= samples; k++) {
+      const u = k / samples;
+      const x = x0 + (i + u) * pitch;
+      const s = Math.sin(Math.PI * u);
+      const depth = style === 'scalloped_round'
+        ? lobeDepth * Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2))
+        : lobeDepth * s;
+      pts.push([x, baseY - depth]);
+    }
   }
-  return { spans, width };
+  return cleanPolygon(pts);
+}
+
+/** A closed engrave stroke of the given width along A→B. */
+function engraveStroke(a: Point2D, b: Point2D, width = 0.3): Point2D[] {
+  return canonicalOuter(thickSegment(a, b, width));
+}
+
+/** One closed thin outline for a whole polyline (no shared end caps). */
+function thickPolyline(points: readonly Point2D[], width = 0.3): Point2D[] {
+  const pts = cleanPolygon(points);
+  if (pts.length < 2) return [];
+  const left: Point2D[] = [];
+  const right: Point2D[] = [];
+  const half = width / 2;
+  for (let i = 0; i < pts.length; i++) {
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = next[0] - prev[0];
+    const dy = next[1] - prev[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    left.push([pts[i][0] + nx * half, pts[i][1] + ny * half]);
+    right.push([pts[i][0] - nx * half, pts[i][1] - ny * half]);
+  }
+  return canonicalOuter([...left, ...right.reverse()]);
+}
+
+interface Box2 {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+function bboxOf(points: readonly Point2D[]): Box2 {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+function boxesOverlap(a: Box2, b: Box2, pad = 0): boolean {
+  return !(a.x1 + pad < b.x0 || b.x1 + pad < a.x0 || a.y1 + pad < b.y0 || b.y1 + pad < a.y0);
+}
+function insideBox(p: Point2D, b: Box2, pad = 0): boolean {
+  return p[0] > b.x0 - pad && p[0] < b.x1 + pad && p[1] > b.y0 - pad && p[1] < b.y1 + pad;
+}
+
+/** Split a horizontal/vertical engrave line around rectangular keep-outs. */
+function clipLineToBoxes(
+  a: Point2D,
+  b: Point2D,
+  boxes: Box2[],
+  pad = 2
+): [Point2D, Point2D][] {
+  const horizontal = Math.abs(a[1] - b[1]) < 1e-9;
+  const lo = horizontal ? Math.min(a[0], b[0]) : Math.min(a[1], b[1]);
+  const hi = horizontal ? Math.max(a[0], b[0]) : Math.max(a[1], b[1]);
+  const at = horizontal ? a[1] : a[0];
+  const blockers = boxes
+    .filter((box) => at > (horizontal ? box.y0 : box.x0) - pad && at < (horizontal ? box.y1 : box.x1) + pad)
+    .map((box) => ({
+      start: (horizontal ? box.x0 : box.y0) - pad,
+      end: (horizontal ? box.x1 : box.y1) + pad,
+    }))
+    .sort((p, q) => p.start - q.start);
+  const out: [Point2D, Point2D][] = [];
+  let cursor = lo;
+  for (const blk of blockers) {
+    if (blk.end <= cursor || blk.start >= hi) continue;
+    if (blk.start > cursor + 1) {
+      out.push(horizontal ? [[cursor, at], [blk.start, at]] : [[at, cursor], [at, blk.start]]);
+    }
+    cursor = Math.max(cursor, blk.end);
+  }
+  if (hi > cursor + 1) out.push(horizontal ? [[cursor, at], [hi, at]] : [[at, cursor], [at, hi]]);
+  return out;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  The generator                                                            */
+/*  Window / door / attic shape libraries                                    */
 /* ────────────────────────────────────────────────────────────────────────── */
+
+interface OpeningShape {
+  holes: Point2D[][];
+  frameOuter: Point2D[];
+  frameHoles: Point2D[][];
+  /** Extra wall engravings (shutter louvers, sill guides). */
+  engraves: Point2D[][];
+  /** Optional separate acrylic sill overlay (window box). */
+  sill: Point2D[] | null;
+}
+
+const frameBorder = 3;
+
+function windowShape(style: HouseWindowStyle, cx: number, cy: number, w: number, h: number, mullion: number): OpeningShape {
+  const arch = style === 'arched_4pane' || style === 'arched_sunburst';
+  if (style === 'heart') {
+    const outer = heartPoints(cx, cy, w, h, 72);
+    const ring = heartRingShape(cx, cy, w + frameBorder * 2, h + frameBorder * 2);
+    return {
+      holes: [outer],
+      frameOuter: ring.outer,
+      frameHoles: [ring.inner],
+      engraves: [],
+      sill: null,
+    };
+  }
+  if (style === 'round_sunburst') {
+    const r = Math.min(w, h) / 2;
+    const holes = sunburstHoles(cx, cy, r, 8, Math.max(3, r * 0.16));
+    const ring = ornateRing(cx, cy, r);
+    return { holes, frameOuter: ring, frameHoles: holes, engraves: [], sill: null };
+  }
+  if (style === 'arched_sunburst') {
+    const holes = archSunburstHoles(cx, cy - h / 2, w, h, 5);
+    const outer = archOutline(cx, cy - h / 2 - frameBorder, w + frameBorder * 2, h + frameBorder * 2);
+    return { holes, frameOuter: outer, frameHoles: holes.map((p) => p), engraves: [], sill: null };
+  }
+  const holes = windowPanePolys(cx, cy, w, h, arch, mullion);
+  const frameOuter = arch
+    ? archOutline(cx, cy - h / 2 - frameBorder, w + frameBorder * 2, h + frameBorder * 2)
+    : roundedRectPoints(cx - w / 2 - frameBorder, cy - h / 2 - frameBorder, w + frameBorder * 2, h + frameBorder * 2, 3, 8);
+  // A uniform 4 mm protruding frame reads as the same cottage trim without
+  // introducing coincident corner-tab edges (0 duplicate SVG segments).
+  const outer = arch
+    ? archOutline(cx, cy - h / 2 - 4, w + 8, h + 8)
+    : roundedRectPoints(cx - w / 2 - 4, cy - h / 2 - 4, w + 8, h + 8, 3, 8);
+  const engraves: Point2D[][] = [];
+  let sill: Point2D[] | null = null;
+  if (style === 'shuttered_rect') {
+    const shutterW = Math.min(12, w * 0.32);
+    const y0 = cy - h / 2;
+    for (const sx of [-1, 1]) {
+      const x0 = sx < 0 ? cx - w / 2 - frameBorder - shutterW : cx + w / 2 + frameBorder;
+      engraves.push(roundedRectPoints(x0, y0, shutterW, h, 2, 6));
+      const louvres = Math.max(3, Math.floor((h - 6) / 5));
+      for (let i = 1; i < louvres; i++) {
+        const yy = y0 + 3 + (i * (h - 6)) / louvres;
+        engraves.push(engraveStroke([x0 + 1.5, yy], [x0 + shutterW - 1.5, yy], 0.32));
+      }
+    }
+    sill = roundedRectPoints(cx - w / 2 - 6, cy - h / 2 - 7, w + 12, 5, 1.5, 4);
+  }
+  return { holes, frameOuter: outer, frameHoles: holes, engraves, sill };
+}
+
+function atticShape(style: HouseAtticWindowStyle, cx: number, cy: number, w: number, h: number, mullion: number): OpeningShape {
+  if (style === 'none') return { holes: [], frameOuter: [], frameHoles: [], engraves: [], sill: null };
+  if (style === 'heart') {
+    const outer = heartPoints(cx, cy, w, h, 64);
+    const ring = heartRingShape(cx, cy, w + 6, h + 6);
+    return { holes: [outer], frameOuter: ring.outer, frameHoles: [ring.inner], engraves: [], sill: null };
+  }
+  if (style === 'round_4pane') {
+    const r = Math.min(w, h) / 2;
+    const holes = circlePanePolys(cx, cy, r, mullion);
+    return { holes, frameOuter: ornateRing(cx, cy, r), frameHoles: holes, engraves: [], sill: null };
+  }
+  if (style === 'arched_sunburst') {
+    const holes = archSunburstHoles(cx, cy - h / 2, w, h, 5);
+    const outer = archOutline(cx, cy - h / 2 - 3, w + 6, h + 6);
+    return { holes, frameOuter: outer, frameHoles: holes, engraves: [], sill: null };
+  }
+  const holes = windowPanePolys(cx, cy, w, h, true, mullion);
+  const outer = archOutline(cx, cy - h / 2 - 3, w + 6, h + 6);
+  return { holes, frameOuter: outer, frameHoles: holes, engraves: [], sill: null };
+}
+
+function doorOpening(style: HouseDoorStyle, cx: number, y0: number, w: number, h: number, mullion: number): Point2D[][] {
+  if (style === 'none') return [];
+  if (style === 'french_tall') {
+    const top = y0 + h;
+    const rows = 3;
+    const cols = 2;
+    const paneH = (h - (rows - 1) * mullion) / rows;
+    const paneW = (w - (cols - 1) * mullion) / cols;
+    const holes: Point2D[][] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        holes.push(rectPts(cx - w / 2 + c * (paneW + mullion), top - (r + 1) * paneH - r * mullion, paneW, paneH));
+      }
+    }
+    return holes;
+  }
+  return [style === 'rect_panel' ? rectPts(cx - w / 2, y0, w, h) : archOutline(cx, y0, w, h)];
+}
+
+function doorFrameShape(style: HouseDoorStyle, cx: number, y0: number, w: number, h: number, doorHoles: Point2D[][]): { outer: Point2D[]; holes: Point2D[][] } | null {
+  if (style === 'none') return null;
+  if (style === 'rect_panel') {
+    return { outer: roundedRectPoints(cx - w / 2 - 4, y0 - 4, w + 8, h + 8, 3, 8), holes: doorHoles };
+  }
+  return { outer: archOutline(cx, y0 - 4, w + 8, h + 8), holes: doorHoles };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════ */
+/*  Generator                                                                */
+/* ══════════════════════════════════════════════════════════════════════════ */
 
 export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D[] {
   const o = resolveHouseGiftBoxOptions(options);
   const L = houseGiftBoxLayout(options);
   const t = L.thickness;
+  const W = L.width;
+  const D = L.depth;
+  const H = L.wallHeight;
+  const isP1 = o.preset === 'hinged_gift_house';
   const config = normalizeJoineryConfig({ ...(options.joinery ?? {}), thickness: t });
   const records: JointRecord[] = [];
   const parts: Part2D[] = [];
-
-  const emit = (pair: TabMortisePair): void => {
-    records.push(pair.record);
-  };
+  const aT = L.overlayThickness;
+  const mullion = Math.max(3.2, t * 1.25);
 
   const register = (
     type: JointType,
@@ -1013,42 +1224,49 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
     width: number,
     maleDepth: number,
     femaleDepth: number,
-    label: string,
-    extra: { status?: JointRecord['status']; reason?: string } = {}
+    label: string
   ): void => {
-    const pair = buildWorldMatingPair({
-      id: label,
-      type,
-      malePart: male,
-      femalePart: female,
-      config,
-      worldMatingPoint: world,
-      nominalWidth: width,
-      maleDepth,
-      femaleDepth,
-      maleAxis: 'x',
-      femaleAxis: 'x',
-      ...(extra.status ? { status: extra.status } : {}),
-      ...(extra.reason ? { warningReason: extra.reason } : {}),
-    });
-    emit(pair);
+    records.push(
+      buildWorldMatingPair({
+        id: label,
+        type,
+        malePart: male,
+        femalePart: female,
+        config,
+        worldMatingPoint: world,
+        nominalWidth: width,
+        maleDepth,
+        femaleDepth,
+        maleAxis: 'x',
+        femaleAxis: 'x',
+      }).record
+    );
   };
 
-  /* ── 1. Flanged base plate ─────────────────────────────────────────────── */
+  /* ── 1. Flanged base ───────────────────────────────────────────────────── */
   const baseOrigin: V3 = [0, L.baseTop - t / 2, 0];
   const baseRotation: V3 = eulerFromFrame([1, 0, 0], [0, 0, -1]);
-  // Local frame of the base: x → +worldX, y → −worldZ, normal → +worldY.
   const baseLocalFromWorld = (wx: number, wz: number): Point2D => [wx, -wz];
+  const frontZ = D / 2 - t / 2;
+  const backZ = -(D / 2 - t / 2);
+  const leftX = -(W / 2 - t / 2);
+  const rightX = W / 2 - t / 2;
 
   const wallTabPlans: Record<'front' | 'back' | 'left' | 'right', SpanPlan> = {
-    front: bottomTabPlan(L.width, config, t),
-    back: bottomTabPlan(L.width, config, t),
-    left: bottomTabPlan(L.depth, config, t),
-    right: bottomTabPlan(L.depth, config, t),
+    front: bottomTabPlan(isP1 || L.sidePentagons ? W : W, config, t),
+    back: bottomTabPlan(W, config, t),
+    left: bottomTabPlan(D, config, t),
+    right: bottomTabPlan(D, config, t),
   };
+  // The pentagon facades span W (front/back) and the side pentagons span D.
+  const frontLength = W;
+  const backLength = W;
+  const leftLength = D;
+  const rightLength = D;
+  void frontLength;
+  void backLength;
 
   const baseHoles: Contour2D[] = [];
-
   const addBaseSlot = (id: string, cx: number, cy: number, w: number, h: number) => {
     baseHoles.push({
       id,
@@ -1058,84 +1276,45 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       layer: 'cut',
     });
   };
-
-  // Bottom-tab world points (wall → base records) — collected before the
-  // walls exist, paired after the parts have been built.
   const bottomTabWorlds: Record<string, V3[]> = {};
-  const planBottomTabs = (
-    wall: 'front' | 'back' | 'left' | 'right',
-    worldAtCentre: (c: number) => V3
-  ): void => {
-    const plan = wallTabPlans[wall];
-    bottomTabWorlds[wall] = plan.spans.map((s) => worldAtCentre((s.start + s.end) / 2));
+  const planBottomTabs = (wall: 'front' | 'back' | 'left' | 'right', worldAtCentre: (c: number) => V3) => {
+    bottomTabWorlds[wall] = wallTabPlans[wall].spans.map((s) => worldAtCentre((s.start + s.end) / 2));
   };
-
-  // Base slot geometry (wall centre planes). The base local frame is CENTRED on
-  // the plate centre: local x → world X, local y → −world Z, normal → +world Y.
-  const frontZ = L.depth / 2 - t / 2;
-  const backZ = -(L.depth / 2 - t / 2);
-  const leftX = -(L.width / 2 - t / 2);
-  const rightX = L.width / 2 - t / 2;
-
-  planBottomTabs('front', (c) => [c - L.width / 2, t / 2, frontZ]);
-  planBottomTabs('back', (c) => [L.width / 2 - c, t / 2, backZ]);
-  planBottomTabs('left', (c) => [leftX, t / 2, c - L.depth / 2]);
-  planBottomTabs('right', (c) => [rightX, t / 2, L.depth / 2 - c]);
+  planBottomTabs('front', (c) => [c - W / 2, t / 2, frontZ]);
+  planBottomTabs('back', (c) => [W / 2 - c, t / 2, backZ]);
+  planBottomTabs('left', (c) => [leftX, t / 2, c - D / 2]);
+  planBottomTabs('right', (c) => [rightX, t / 2, D / 2 - c]);
 
   wallTabPlans.front.spans.forEach((span, i) => {
-    const c = (span.start + span.end) / 2;
-    const local = baseLocalFromWorld(c - L.width / 2, frontZ);
+    const local = baseLocalFromWorld((span.start + span.end) / 2 - W / 2, frontZ);
     addBaseSlot(`hb-base-slot-front-${i}`, local[0], local[1], span.end - span.start, t);
   });
   wallTabPlans.back.spans.forEach((span, i) => {
-    const c = (span.start + span.end) / 2;
-    const local = baseLocalFromWorld(L.width / 2 - c, backZ);
+    const local = baseLocalFromWorld(W / 2 - (span.start + span.end) / 2, backZ);
     addBaseSlot(`hb-base-slot-back-${i}`, local[0], local[1], span.end - span.start, t);
   });
   wallTabPlans.left.spans.forEach((span, i) => {
-    const c = (span.start + span.end) / 2;
-    const local = baseLocalFromWorld(leftX, c - L.depth / 2);
+    const local = baseLocalFromWorld(leftX, (span.start + span.end) / 2 - D / 2);
     addBaseSlot(`hb-base-slot-left-${i}`, local[0], local[1], t, span.end - span.start);
   });
   wallTabPlans.right.spans.forEach((span, i) => {
-    const c = (span.start + span.end) / 2;
-    const local = baseLocalFromWorld(rightX, L.depth / 2 - c);
+    const local = baseLocalFromWorld(rightX, D / 2 - (span.start + span.end) / 2);
     addBaseSlot(`hb-base-slot-right-${i}`, local[0], local[1], t, span.end - span.start);
   });
 
-  // LED mount cutout (through the base) + rear power-cord notch.
   const ledCut: Point2D[] | null = (() => {
     switch (o.lampMountMode) {
-      case 'tealight_38mm':
-        return circlePoints(0, 0, 19, 48);
-      case 'socket_28mm':
-        return circlePoints(0, 0, 14, 40);
-      case 'usb_strip':
-        return roundedRectPoints(-22, -6, 44, 12, 4, 8);
-      default:
-        return null;
+      case 'tealight_38mm': return circlePoints(0, 0, 19, 48);
+      case 'socket_28mm': return circlePoints(0, 0, 14, 40);
+      case 'usb_strip': return roundedRectPoints(-22, -6, 44, 12, 4, 8);
+      default: return null;
     }
   })();
   if (ledCut) {
-    baseHoles.push({
-      id: 'hb-base-led-mount',
-      points: canonicalHoleWinding(ledCut),
-      isHole: true,
-      closed: true,
-      layer: 'cut',
-    });
+    baseHoles.push({ id: 'hb-base-led-mount', points: canonicalHoleWinding(ledCut), isHole: true, closed: true, layer: 'cut' });
   }
-
-  let baseOuter = roundedRectPoints(
-    -L.baseWidth / 2,
-    -L.baseDepth / 2,
-    L.baseWidth,
-    L.baseDepth,
-    Math.min(8, L.baseOverhang + 2),
-    12
-  );
+  let baseOuter = roundedRectPoints(-L.baseWidth / 2, -L.baseDepth / 2, L.baseWidth, L.baseDepth, Math.min(8, L.baseOverhang + 2), 12);
   if (o.includeCordNotch) {
-    // Rear edge notch: local y = +baseDepth/2 is world Z = −baseDepth/2.
     const notch: Point2D[] = [
       ...arcPoints(0, L.baseDepth / 2, 5, 0, 180, 20),
       [-5, L.baseDepth / 2 + 2],
@@ -1152,69 +1331,146 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
     outer: baseOuter,
     holes: baseHoles,
     engravings: [
-      {
-        id: 'hb-base-engrave-ring',
-        points: circlePoints(0, 0, 26, 60),
-        isHole: false,
-        closed: true,
-      },
-      {
-        id: 'hb-base-engrave-inner',
-        points: circlePoints(0, 0, 24, 60),
-        isHole: false,
-        closed: true,
-      },
+      { id: 'hb-base-engrave-ring', points: circlePoints(0, 0, 26, 60), isHole: false, closed: true },
+      { id: 'hb-base-engrave-inner', points: circlePoints(0, 0, 24, 60), isHole: false, closed: true },
     ],
-    meta: { ledGlow: false },
   });
   placeAtLocalOrigin(basePart, baseOrigin, baseRotation);
   parts.push(basePart);
 
   /* ── 2. Walls ──────────────────────────────────────────────────────────── */
-  const seamPlan = cornerSeamPlan(L.wallHeight, config);
-  const mullion = Math.max(3.2, t * 1.25);
-
+  interface WindowSpec {
+    id: string;
+    cx: number;
+    cy: number;
+    w: number;
+    h: number;
+    style: HouseWindowStyle;
+  }
   interface WallBuild {
     id: string;
     name: string;
     nameAr: string;
     length: number;
-    /** Local x direction is +world axis when true, negative when false. */
     role: 'A' | 'B';
     origin: V3;
     rotation: V3;
-    windows: { cx: number; cy: number; w: number; h: number; arch: boolean; panes: 'quad' | 'two' | 'circ' }[];
-    attic?: { cx: number; cy: number; w: number; h: number; shape: HouseAtticWindowShape };
+    outward: V3;
+    windows: WindowSpec[];
+    attic?: { cx: number; cy: number; w: number; h: number };
     door?: { cx: number; y0: number; w: number; h: number };
     notch?: { cx: number; w: number; depth: number };
+    /** Shallow shoulder notch at a top corner (rear-hinge ear recess). */
+    cornerNotch?: { x0: number; x1: number; depth: number };
     stapleSlot?: { cx: number; y: number; w: number; h: number };
-    hingeLug?: { local: Point2D };
-    rearEdge: 'start' | 'end';
+    lanternSlot?: { cx: number; y: number; w: number; h: number };
     extraOutline?: Point2D[][];
     extraHoles?: Contour2D[];
     engravings?: Contour2D[];
     overlayFrames: boolean;
-    outward: V3;
+    wallEngrave: HouseWallEngraveStyle;
+    /** Local x positions of the top-collar slots. */
+    collarSlots?: number[];
+  }
+  interface FrameJob {
+    wall: WallBuild;
+    shape: OpeningShape;
+    cx: number;
+    cy: number;
+    w: number;
+    h: number;
+    kind: 'window' | 'attic';
+    label: string;
   }
 
   const wallParts: Record<string, Part2D> = {};
   const wallSpecs: Record<string, WallBuild> = {};
-  const overlayFramesFor: { part: Part2D; wall: WallBuild }[] = [];
+  const frameJobs: FrameJob[] = [];
+  const seamPlan = cornerSeamPlan(H, config);
+
+  const wallEngrave = (
+    style: HouseWallEngraveStyle,
+    length: number,
+    height: number,
+    keepOuts: Box2[]
+  ): Point2D[][] => {
+    if (style === 'none') return [];
+    const out: Point2D[][] = [];
+    const pushSeg = (a: Point2D, b: Point2D) => {
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1) out.push(engraveStroke(a, b, 0.32));
+    };
+    const noHoles = keepOuts.length === 0;
+    if (style === 'bricks') {
+      for (let y = 16; y < height - 10; y += 16) {
+        const runs: [Point2D, Point2D][] = noHoles ? [[[4, y], [length - 4, y]]] : clipLineToBoxes([4, y], [length - 4, y], keepOuts, 2);
+        for (const [a, b] of runs) pushSeg(a, b);
+        const row = Math.round(y / 16);
+        const offset = row % 2 ? 18 : 0;
+        for (let x = 8 + offset; x < length - 8; x += 34) {
+          const runsV: [Point2D, Point2D][] = noHoles ? [[[x, y + 1], [x, y + 15]]] : clipLineToBoxes([x, y + 1], [x, y + 15], keepOuts, 2);
+          for (const [a, b] of runsV) pushSeg(a, b);
+        }
+      }
+      for (const [a, b] of clipLineToBoxes([4, 4], [length - 4, 4], keepOuts, 2)) pushSeg(a, b);
+    } else if (style === 'vertical_siding') {
+      for (let x = 10; x < length - 8; x += 20) {
+        const runs: [Point2D, Point2D][] = noHoles ? [[[x, 4], [x, height - 6]]] : clipLineToBoxes([x, 4], [x, height - 6], keepOuts, 2);
+        for (const [a, b] of runs) pushSeg(a, b);
+      }
+      // One continuous scalloped band (a single thin outline: no shared caps).
+      const bandY = height - 12;
+      const wave: Point2D[] = [];
+      for (let x = 8; x <= length - 8; x += 4) {
+        wave.push([x, bandY + Math.sin(((x - 8) / 18) * Math.PI) * 1.8]);
+      }
+      const blocked = keepOuts.some((b) => wave.some((p) => insideBox(p, b, 1)));
+      if (!blocked) {
+        const outline = thickPolyline(wave, 0.3);
+        if (outline.length >= 3) out.push(outline);
+      }
+    } else {
+      const beam = (y: number) => {
+        for (const [a, b] of clipLineToBoxes([4, y], [length - 4, y], keepOuts, 2)) pushSeg(a, b);
+      };
+      beam(height * 0.42);
+      beam(height * 0.72);
+      for (const [a, b] of clipLineToBoxes([6, 4], [6, height - 6], keepOuts, 2)) pushSeg(a, b);
+      for (const [a, b] of clipLineToBoxes([length - 6, 4], [length - 6, height - 6], keepOuts, 2)) pushSeg(a, b);
+      const diag = (x0: number, y0: number, x1: number, y1: number) => {
+        const n = 20;
+        let run: Point2D[] = [];
+        const flush = () => {
+          if (run.length >= 2) {
+            const outline = thickPolyline(run, 0.32);
+            if (outline.length >= 3) out.push(outline);
+          }
+          run = [];
+        };
+        for (let i = 0; i <= n; i++) {
+          const p: Point2D = [x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n];
+          if (keepOuts.some((b) => insideBox(p, b, 1))) flush();
+          else run.push(p);
+        }
+        flush();
+      };
+      diag(8, height * 0.42, length * 0.3, 6);
+      diag(length - 8, height * 0.42, length * 0.7, 6);
+    }
+    return out;
+  };
 
   const buildWall = (w: WallBuild): void => {
-    const tabPlan = bottomTabPlan(w.length, config, t);
-    const pieces: Point2D[][] = [rectPts(0, 0, w.length, L.wallHeight)];
-    // Tabs overlap 1 mm into the body so the union can never be a zero-area
-    // edge contact (Clipper2 would report a disconnected part).
+    const tabPlan = wallTabPlans[tabKeyOf(w)];
+    const pieces: Point2D[][] = [rectPts(0, 0, w.length, H)];
     for (const span of tabPlan.spans) pieces.push(rectPts(span.start, -t, span.end - span.start, t + 1));
     for (const extra of w.extraOutline ?? []) pieces.push(extra);
-    let outer = unionShapes(pieces)[0] ?? rectPts(0, 0, w.length, L.wallHeight);
-    // Corner seams (role A keeps the solid fingers, role B the matching slots).
+    let outer = unionShapes(pieces)[0] ?? rectPts(0, 0, w.length, H);
+
     const cuts: Point2D[][] = [];
     for (const edge of ['start', 'end'] as const) {
       for (const rc of seamCuts(w.role, seamPlan.spans, {
         panelLength: w.length,
-        height: L.wallHeight,
+        height: H,
         thickness: t,
         clearance: config.clearance,
         edge,
@@ -1222,126 +1478,71 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         cuts.push(rectPts(rc.x, rc.y, rc.w, rc.h));
       }
     }
-    if (w.notch) {
-      cuts.push(
-        rectPts(w.notch.cx - w.notch.w / 2, L.wallHeight - w.notch.depth, w.notch.w, w.notch.depth + 2)
-      );
+    if (w.notch) cuts.push(rectPts(w.notch.cx - w.notch.w / 2, H - w.notch.depth, w.notch.w, w.notch.depth + 2));
+    if (w.cornerNotch) {
+      cuts.push(rectPts(w.cornerNotch.x0, H - w.cornerNotch.depth, w.cornerNotch.x1 - w.cornerNotch.x0, w.cornerNotch.depth + 2));
     }
     if (cuts.length > 0) {
-      const pieces2 = differenceShapes([outer], cuts);
-      outer = pieces2[0] ?? outer;
+      const cut = differenceShapes([outer], cuts);
+      outer = cut[0] ?? outer;
     }
 
     const holes: Contour2D[] = [];
     let idx = 0;
+    const addHole = (pts: Point2D[], label: string) => {
+      holes.push({ id: `${w.id}-${label}-${idx++}`, points: canonicalHoleWinding(pts), isHole: true, closed: true, layer: 'cut' });
+    };
     for (const win of w.windows) {
-      const panes =
-        win.panes === 'circ'
-          ? circlePanePolys(win.cx, win.cy, Math.min(win.w, win.h) / 2, mullion)
-          : win.panes === 'two'
-            ? twoPanePolys(win.cx, win.cy, win.w, win.h, mullion)
-            : windowPanePolys(win.cx, win.cy, win.w, win.h, win.arch, mullion);
-      for (const pane of panes) {
-        holes.push({
-          id: `${w.id}-pane-${idx++}`,
-          points: canonicalHoleWinding(pane),
-          isHole: true,
-          closed: true,
-          layer: 'cut',
-        });
-      }
+      const shape = windowShape(win.style, win.cx, win.cy, win.w, win.h, mullion);
+      shape.holes.forEach((hole) => addHole(hole, `win-${win.id}`));
+      frameJobs.push({ wall: w, shape, cx: win.cx, cy: win.cy, w: win.w, h: win.h, kind: 'window', label: win.id });
     }
-    if (w.attic && w.attic.shape !== 'none') {
-      const a = w.attic;
-      if (a.shape === 'round') {
-        for (const pane of circlePanePolys(a.cx, a.cy, Math.min(a.w, a.h) / 2, mullion)) {
-          holes.push({
-            id: `${w.id}-attic-pane-${idx++}`,
-            points: canonicalHoleWinding(pane),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          });
-        }
-      } else if (a.shape === 'heart') {
-        holes.push({
-          id: `${w.id}-attic-heart`,
-          points: canonicalHoleWinding(heartPoints(a.cx, a.cy, a.w, a.h, 64)),
-          isHole: true,
-          closed: true,
-          layer: 'cut',
-        });
-      } else {
-        for (const pane of windowPanePolys(a.cx, a.cy, a.w, a.h, true, mullion)) {
-          holes.push({
-            id: `${w.id}-attic-pane-${idx++}`,
-            points: canonicalHoleWinding(pane),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          });
-        }
-      }
+    if (w.attic && o.atticWindowStyle !== 'none') {
+      const shape = atticShape(o.atticWindowStyle, w.attic.cx, w.attic.cy, w.attic.w, w.attic.h, mullion);
+      shape.holes.forEach((hole) => addHole(hole, 'attic'));
+      frameJobs.push({ wall: w, shape, cx: w.attic.cx, cy: w.attic.cy, w: w.attic.w, h: w.attic.h, kind: 'attic', label: 'attic' });
     }
-    if (w.door) {
-      holes.push({
-        id: `${w.id}-door-opening`,
-        points: canonicalHoleWinding(archOutline(w.door.cx, w.door.y0, w.door.w, w.door.h)),
-        isHole: true,
-        closed: true,
-        layer: 'cut',
-      });
+    let doorHoles: Point2D[][] = [];
+    if (w.door && o.doorStyle !== 'none') {
+      doorHoles = doorOpening(o.doorStyle, w.door.cx, w.door.y0, w.door.w, w.door.h, mullion);
+      doorHoles.forEach((hole) => addHole(hole, 'door'));
     }
     if (w.stapleSlot) {
-      holes.push({
-        id: `${w.id}-staple-slot`,
-        points: canonicalHoleWinding(
-          rectPts(
-            w.stapleSlot.cx - w.stapleSlot.w / 2,
-            w.stapleSlot.y - w.stapleSlot.h / 2,
-            w.stapleSlot.w,
-            w.stapleSlot.h
-          )
-        ),
-        isHole: true,
-        closed: true,
-        layer: 'cut',
-      });
+      const s = w.stapleSlot;
+      addHole(rectPts(s.cx - s.w / 2, s.y - s.h / 2, s.w, s.h), 'staple-slot');
+    }
+    if (w.lanternSlot) {
+      const s = w.lanternSlot;
+      addHole(rectPts(s.cx - s.w / 2, s.y - s.h / 2, s.w, s.h), 'lantern-slot');
+    }
+    for (const cx of w.collarSlots ?? []) {
+      addHole(rectPts(cx - 9, L.collarY - t / 2, 18, t), 'collar-slot');
     }
     for (const extra of w.extraHoles ?? []) holes.push(extra);
-    if (w.hingeLug) {
-      holes.push({
-        id: `${w.id}-hinge-hole`,
-        points: canonicalHoleWinding(circlePoints(w.hingeLug.local[0], w.hingeLug.local[1], (t + 1) / 2, 32)),
-        isHole: true,
-        closed: true,
-        layer: 'cut',
-      });
-    }
 
-    // Glue-alignment engrave outlines around every overlay frame.
+    const keepOuts = holes.map((h) => bboxOf(h.points));
     const engravings: Contour2D[] = [...(w.engravings ?? [])];
-    w.windows.forEach((win, i) => {
-      engravings.push({
-        id: `${w.id}-glue-guide-${i}`,
-        points: roundedRectPoints(win.cx - win.w / 2 - 6, win.cy - win.h / 2 - 6, win.w + 12, win.h + 12, 3, 8),
-        isHole: false,
-        closed: true,
+    // Close glue guides: trace the ACTUAL frame outline (never a generic box).
+    frameJobs
+      .filter((f) => f.wall.id === w.id)
+      .forEach((f, i) => {
+        if (f.shape.frameOuter.length >= 3) {
+          engravings.push({
+            id: `${w.id}-glue-${i}`,
+            points: sanitizePolygon(f.shape.frameOuter, { isHole: false }).points,
+            isHole: false,
+            closed: true,
+          });
+        }
       });
-    });
-    if (w.door) {
-      engravings.push({
-        id: `${w.id}-door-engrave-outer`,
-        points: archOutline(w.door.cx, w.door.y0 + 8, w.door.w - 12, w.door.h - 12),
-        isHole: false,
-        closed: true,
-      });
-      engravings.push({
-        id: `${w.id}-door-engrave-inner`,
-        points: archOutline(w.door.cx, w.door.y0 + 15, w.door.w - 26, w.door.h - 26),
-        isHole: false,
-        closed: true,
-      });
+    if (w.door && doorHoles.length > 0) {
+      const fr = doorFrameShape(o.doorStyle, w.door.cx, w.door.y0, w.door.w, w.door.h, doorHoles);
+      if (fr) {
+        engravings.push({ id: `${w.id}-door-glue`, points: sanitizePolygon(fr.outer, { isHole: false }).points, isHole: false, closed: true });
+      }
+    }
+    for (const stroke of wallEngrave(w.wallEngrave, w.length, H, keepOuts)) {
+      engravings.push({ id: `${w.id}-decor-${engravings.length}`, points: stroke, isHole: false, closed: true });
     }
 
     const part = buildPanelPart({
@@ -1358,393 +1559,528 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
     parts.push(part);
     wallParts[w.id] = part;
     wallSpecs[w.id] = w;
-    if (w.overlayFrames) overlayFramesFor.push({ part, wall: w });
+
+    // Door panel (solid styles only) sits in the opening with a 0.4 mm gap.
+    if (w.door && doorHoles.length > 0 && (o.doorStyle === 'arched_classic' || o.doorStyle === 'arched_heart_window' || o.doorStyle === 'rect_panel')) {
+      const d = w.door;
+      const panelOuter = o.doorStyle === 'rect_panel'
+        ? roundedRectPoints(d.cx - d.w / 2 + 0.4, d.y0 + 0.4, d.w - 0.8, d.h - 0.8, 1.5, 6)
+        : archOutline(d.cx, d.y0 + 0.4, d.w - 0.8, d.h - 0.8);
+      const panelEngravings: Contour2D[] = [];
+      const plankGap = Math.max(10, d.w / 6);
+      for (let x = d.cx - d.w / 2 + plankGap; x < d.cx + d.w / 2 - 4; x += plankGap) {
+        panelEngravings.push({
+          id: `${w.id}-door-plank-${x.toFixed(1)}`,
+          points: engraveStroke([x, d.y0 + 6], [x, d.y0 + d.h - 8], 0.4),
+          isHole: false,
+          closed: true,
+        });
+      }
+      panelEngravings.push({
+        id: `${w.id}-door-handle`,
+        points: circlePoints(d.cx + d.w * 0.28, d.y0 + d.h * 0.42, 2.4, 20),
+        isHole: false,
+        closed: true,
+      });
+      for (const sy of [0.22, 0.78]) {
+        panelEngravings.push({
+          id: `${w.id}-door-hinge-${sy}`,
+          points: roundedRectPoints(d.cx - d.w / 2 + 3, d.y0 + d.h * sy - 4, 8, 8, 1.5, 4),
+          isHole: false,
+          closed: true,
+        });
+      }
+      const panelHoles: Contour2D[] = [];
+      if (o.doorStyle === 'arched_heart_window') {
+        panelHoles.push({
+          id: `${w.id}-door-heart`,
+          points: canonicalHoleWinding(heartPoints(d.cx, d.y0 + d.h * 0.62, d.w * 0.4, d.w * 0.36, 64)),
+          isHole: true,
+          closed: true,
+          layer: 'cut',
+        });
+      }
+      const panel = buildPanelPart({
+        id: 'hb-door-panel',
+        name: 'Cottage Door Panel',
+        nameAr: 'ضلفة الباب الخشبية',
+        thickness: t,
+        outer: panelOuter,
+        holes: panelHoles,
+        engravings: panelEngravings,
+      });
+      placeAtLocalOrigin(panel, w.origin, w.rotation);
+      parts.push(panel);
+    }
+  };
+  const tabKeyOf = (w: WallBuild): 'front' | 'back' | 'left' | 'right' => {
+    if (w.id.includes('front')) return 'front';
+    if (w.id.includes('back')) return 'back';
+    if (w.id.includes('left')) return 'left';
+    return 'right';
   };
 
-  /* ── 2a. Preset 1 walls ────────────────────────────────────────────────── */
-  if (o.preset === 'hinged_gift_house') {
-    const W = L.width;
-    const D = L.depth;
-    const H = L.wallHeight;
-    const frontWindows: WallBuild['windows'] = [];
-    const winW = Math.min(44, W * 0.19);
-    const winH = Math.min(42, H * 0.3);
-    const cols = [W / 2 - W * 0.28, W / 2 + W * 0.28];
-    const rows = o.windowRows === 2
-      ? [Math.max(20, 26 + winH / 2), Math.max(20, 26 + winH / 2 + winH + 14)]
-      : [Math.max(20, H * 0.42)];
-    for (const cx of cols) for (const cy of rows) frontWindows.push({ cx, cy, w: winW, h: winH, arch: true, panes: 'quad' });
-    const doorW = Math.min(58, W * 0.26);
-    const doorH = Math.min(96, H * 0.68);
-    const notchW = Math.min(46, W * 0.2);
+  /* ── 3. Preset-specific walls ──────────────────────────────────────────── */
+  const winW = Math.min(44, W * 0.19);
+  const winH = Math.min(42, H * 0.3);
+  const winCols = [W / 2 - W * 0.28, W / 2 + W * 0.28];
+  const winRows = o.windowRows === 2
+    ? [Math.max(20, 26 + winH / 2), Math.max(20, 26 + winH / 2 + winH + 14)]
+    : [Math.max(20, H * 0.42)];
 
-    buildWall({
-      id: 'hb-wall-front',
-      name: 'Front Wall (door + 4 windows)',
-      nameAr: 'الجدار الأمامي (باب ونوافذ)',
-      length: W,
-      role: 'A',
-      origin: [-W / 2, t, frontZ],
-      rotation: [0, 0, 0],
-      windows: frontWindows,
-      door: { cx: W / 2, y0: 10, w: doorW, h: doorH },
-      notch: { cx: W / 2, w: notchW, depth: 10 },
-      stapleSlot: { cx: W / 2, y: H - 26, w: t + 0.2, h: 12.2 },
-      rearEdge: 'start',
-      overlayFrames: o.includeWindowFrames,
-      outward: [0, 0, 1],
-    });
-
-    const backWindows: WallBuild['windows'] = [];
-    for (const cx of cols) for (const cy of rows) backWindows.push({ cx, cy, w: winW, h: winH, arch: true, panes: 'quad' });
-    const atticW = Math.min(30, W * 0.14);
-    buildWall({
-      id: 'hb-wall-back',
-      name: 'Back Wall (4 windows + attic)',
-      nameAr: 'الجدار الخلفي (نوافذ ونافذة علوية)',
-      length: W,
-      role: 'A',
-      origin: [W / 2, t, backZ],
-      rotation: [0, Math.PI, 0],
-      windows: backWindows,
-      attic: { cx: W / 2, cy: H - 24, w: atticW, h: atticW * 0.9, shape: o.atticWindowShape },
-      rearEdge: 'start',
-      overlayFrames: o.includeWindowFrames,
-      outward: [0, 0, -1],
-    });
-
-    const sideWindows = (): WallBuild['windows'] => {
-      const w = Math.min(46, D * 0.24);
-      const h = Math.min(38, H * 0.26);
-      const rowsSide = o.windowRows === 2 ? [Math.max(22, 24 + h / 2), Math.max(22, 24 + h / 2 + h + 16)] : [Math.max(22, H * 0.45)];
-      return rowsSide.map((cy) => ({ cx: D / 2, cy, w, h, arch: true, panes: 'quad' as const }));
-    };
-
-    // Integral rear hinge lugs: the side wall grows a rounded ear out past the
-    // rear eave so the lid pivot hole is anchored in real wall material.
-    const pivotLocalY = H - o.eaveOverhang * Math.sin(L.pitchRad);
-    const lugLeft: Point2D = [-o.eaveOverhang * Math.cos(L.pitchRad), pivotLocalY];
-    const lugRight: Point2D = [D + o.eaveOverhang * Math.cos(L.pitchRad), pivotLocalY];
-    buildWall({
-      id: 'hb-wall-left',
-      name: 'Left Wall (windows + hinge lug)',
-      nameAr: 'الجدار الأيسر (نوافذ ومفصل)',
-      length: D,
-      role: 'B',
-      origin: [-(W / 2 - t / 2), t, -D / 2],
-      rotation: [0, -Math.PI / 2, 0],
-      windows: sideWindows(),
-      extraOutline: [circlePoints(lugLeft[0], lugLeft[1], 6, 32), thickSegment([0, H], lugLeft, 9)],
-      hingeLug: { local: lugLeft },
-      rearEdge: 'start',
-      overlayFrames: o.includeWindowFrames,
-      outward: [-1, 0, 0],
-    });
-    buildWall({
-      id: 'hb-wall-right',
-      name: 'Right Wall (windows + hinge lug)',
-      nameAr: 'الجدار الأيمن (نوافذ ومفصل)',
-      length: D,
-      role: 'B',
-      origin: [W / 2 - t / 2, t, D / 2],
-      rotation: [0, Math.PI / 2, 0],
-      windows: sideWindows(),
-      extraOutline: [circlePoints(lugRight[0], lugRight[1], 6, 32), thickSegment([D, H], lugRight, 9)],
-      hingeLug: { local: lugRight },
-      rearEdge: 'end',
-      overlayFrames: o.includeWindowFrames,
-      outward: [1, 0, 0],
-    });
-  } else {
-    /* ── 2b. Preset 2 walls: front/back pentagons + side walls ───────────── */
-    const W = L.width;
-    const D = L.depth;
-    const H = L.wallHeight;
-    const apexH = Math.max(20, (W / 2 - 0.5 / Math.tan(L.pitchRad)) * Math.tan(L.pitchRad));
-
-    const pentagonOutline = (): Point2D[] => {
-      const half = W / 2 - 0.5 / Math.tan(L.pitchRad);
-      return cleanPolygon([
-        [0, 0],
-        [W, 0],
-        [W, H],
-        [W / 2, H + Math.max(12, half * Math.tan(L.pitchRad))],
-        [0, H],
-      ]);
-    };
-
-    // Attic window shape helper (also used for the overlay ring).
-    const attic = (cx: number, cy: number, w: number, h: number): WallBuild['attic'] => ({
-      cx,
-      cy,
-      w,
-      h,
-      shape: o.atticWindowShape,
-    });
-
-    const quoteSize = Math.max(9, Math.min(18, W * 0.1));
-    const frontEngravings: Contour2D[] = [];
-    const quote = stencilTextPolys(o.facadeText, quoteSize * 1.5);
-    // Mid-height band, safely ABOVE the French window and BELOW the attic pane.
-    const fittedQuote = fitPolyList(quote, W / 2, H * 0.7, W * 0.72, Math.max(9, H * 0.1));
-    fittedQuote.forEach((poly, i) =>
-      frontEngravings.push({
-        id: `hb-gable-front-quote-cut-${i}`,
-        points: canonicalHoleWinding(poly),
+  const pentagonOutline = (): Point2D[] => {
+    const half = W / 2 - 0.5 / Math.tan(L.pitchRad);
+    return cleanPolygon([
+      [0, 0], [W, 0], [W, H], [W / 2, H + Math.max(12, half * Math.tan(L.pitchRad))], [0, H],
+    ]);
+  };
+  const sidePentagonOutline = (length: number): Point2D[] => {
+    const half = length / 2 - 0.5 / Math.tan(L.pitchRad);
+    return cleanPolygon([
+      [0, 0], [length, 0], [length, H], [length / 2, H + Math.max(12, half * Math.tan(L.pitchRad))], [0, H],
+    ]);
+  };
+  const apexEarOutline = (center: number, apexH: number, pivots: Point2D[]): { extra: Point2D[][]; holes: Contour2D[] } => {
+    const extra: Point2D[][] = [];
+    const holes: Contour2D[] = [];
+    for (const p of pivots) {
+      extra.push(circlePoints(p[0], p[1], 7, 32));
+      extra.push(thickSegment([center, apexH - 1], p, 9));
+      holes.push({
+        id: `apex-pivot-${p[0].toFixed(1)}-${p[1].toFixed(1)}`,
+        points: canonicalHoleWinding(circlePoints(p[0], p[1], (t + 1) / 2, 32)),
         isHole: true,
         closed: true,
         layer: 'cut',
-      })
-    );
+      });
+    }
+    return { extra, holes };
+  };
+  /**
+   * Fixed-back-slope locking tabs on a pentagon's REAR sloped edge. The tabs
+   * protrude along the back roof normal (in the pentagon plane) and enter the
+   * exact through-slots cut into the back roof panel.
+   */
+  const backEdgeTabs = (center: number, apexRise: number, halfBase: number, rightEdge: boolean): Point2D[][] => {
+    const edgeLen = Math.hypot(halfBase, apexRise);
+    const cos = halfBase / edgeLen;
+    const sin = apexRise / edgeLen;
+    const dir: Point2D = rightEdge ? [cos, -sin] : [-cos, -sin];
+    const nrm: Point2D = rightEdge ? [sin, cos] : [-sin, cos];
+    const tabLen = 0.5 + t + 0.4;
+    const hw = Math.max(4, t * 1.3);
+    const polys: Point2D[][] = [];
+    const apex: Point2D = [center, H + apexRise];
+    for (const d of [edgeLen * 0.34, edgeLen * 0.62, edgeLen * 0.86]) {
+      if (d > edgeLen - 10) continue;
+      const p: Point2D = [apex[0] + dir[0] * d, apex[1] + dir[1] * d];
+      const base: Point2D = [p[0] - nrm[0] * 1.5, p[1] - nrm[1] * 1.5];
+      const tip: Point2D = [p[0] + nrm[0] * (tabLen - 1.5), p[1] + nrm[1] * (tabLen - 1.5)];
+      polys.push(cleanPolygon([
+        [base[0] - dir[0] * hw, base[1] - dir[1] * hw],
+        [base[0] + dir[0] * hw, base[1] + dir[1] * hw],
+        [tip[0] + dir[0] * hw, tip[1] + dir[1] * hw],
+        [tip[0] - dir[0] * hw, tip[1] - dir[1] * hw],
+      ]));
+    }
+    return polys;
+  };
 
-    const frenchCx = W * 0.3;
-    const frenchW = Math.min(44, W * 0.25);
-    const frenchH = Math.min(54, H * 0.46);
-    const heartW = Math.min(34, W * 0.19);
-    const heartH = heartW * 0.92;
+  /**
+   * Pentagon apex pivot lobes. The pentagon local frame starts at world y = t,
+   * so the hinge world height (ridge + ear rise) maps to `ridgeY + earRise - t`.
+   */
+  const apexPivotLocal = (center: number): Point2D[] => {
+    const yLocal = L.ridgeY + (t + 3) * Math.tan(L.pitchRad) - t;
+    return [[center - (t + 3), yLocal], [center + (t + 3), yLocal]];
+  };
 
-    const frontWall: WallBuild = {
-      id: 'hb-gable-front',
-      name: 'Front Gable Facade',
-      nameAr: 'واجهة البيت (مثلث أمامي)',
-      length: W,
-      role: 'A',
-      origin: [-W / 2, t, frontZ],
-      rotation: [0, 0, 0],
-      windows: [{ cx: frenchCx, cy: 10 + frenchH / 2, w: frenchW, h: frenchH, arch: true, panes: 'quad' }],
-      attic: attic(W / 2, H + Math.min(30, apexH * 0.45), Math.min(36, W * 0.22), Math.min(34, apexH * 0.55)),
-      extraOutline: [pentagonOutline()],
-      extraHoles: frontEngravings,
-      engravings: [],
-      rearEdge: 'start',
-      overlayFrames: o.includeWindowFrames,
-      outward: [0, 0, 1],
-    };
-    // Twin intertwined hearts (lower right) are real cut-outs. The two hearts
-    // overlap by design, so they are WELDED into one closed cut contour — two
-    // overlapping loops would be an invalid double-cut.
-    if (o.includeIntertwinedHearts) {
-      const hx = W * 0.74;
-      const hy = Math.max(22, 8 + heartH / 2);
-      const heartA = heartPoints(hx - heartW * 0.3, hy, heartW * 0.82, heartH * 0.82, 64);
-      const heartB = heartPoints(hx + heartW * 0.3, hy + 3, heartW * 0.82, heartH * 0.82, 64);
-      const welded = unionShapes([heartA, heartB]);
-      welded.forEach((poly, i) =>
-        frontWall.extraHoles!.push({
+  const buildAll = () => {
+    if (isP1 && L.sidePentagons) {
+      const sideApexH = H + Math.max(12, (D / 2 - 0.5 / Math.tan(L.pitchRad)) * Math.tan(L.pitchRad));
+      const sidePivots = apexPivotLocal(D / 2);
+      // Front/back rectangular walls.
+      const frontWindows: WindowSpec[] = [];
+      for (const cx of winCols) for (const cy of winRows) frontWindows.push({ id: `f${cx.toFixed(0)}-${cy.toFixed(0)}`, cx, cy, w: winW, h: winH, style: o.windowStyle });
+      buildWall({
+        id: 'hb-wall-front', name: 'Front Wall', nameAr: 'الجدار الأمامي', length: W, role: 'A',
+        origin: [-W / 2, t, frontZ], rotation: [0, 0, 0], outward: [0, 0, 1],
+        windows: frontWindows,
+        door: o.doorStyle !== 'none' ? { cx: W / 2, y0: 10, w: Math.min(58, W * 0.26), h: Math.min(96, H * 0.68) } : undefined,
+        notch: { cx: W / 2, w: Math.min(46, W * 0.2), depth: 10 },
+        stapleSlot: o.includeFrontLatch ? { cx: W / 2, y: H - 22, w: t + 0.2, h: 10.4 } : undefined,
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
+      });
+      const backWindows: WindowSpec[] = [];
+      for (const cx of winCols) for (const cy of winRows) backWindows.push({ id: `b${cx.toFixed(0)}-${cy.toFixed(0)}`, cx, cy, w: winW, h: winH, style: o.windowStyle });
+      buildWall({
+        id: 'hb-wall-back', name: 'Back Wall', nameAr: 'الجدار الخلفي', length: W, role: 'A',
+        origin: [W / 2, t, backZ], rotation: [0, Math.PI, 0], outward: [0, 0, -1],
+        windows: backWindows,
+        attic: o.atticWindowStyle !== 'none' ? { cx: W / 2, cy: H - 24, w: Math.min(30, W * 0.14), h: Math.min(27, W * 0.126) } : undefined,
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
+      });
+      // Full-height pentagon gables replace the side walls.
+      const sideWin = (len: number): WindowSpec[] => {
+        const ww = Math.min(46, len * 0.24);
+        const hh = Math.min(38, H * 0.26);
+        const rows = o.windowRows === 2 ? [Math.max(22, 24 + hh / 2), Math.max(22, 24 + hh / 2 + hh + 16)] : [Math.max(22, H * 0.45)];
+        return rows.map((cy) => ({ id: `s${cy.toFixed(0)}`, cx: len / 2, cy, w: ww, h: hh, style: o.windowStyle }));
+      };
+      const ear = apexEarOutline(D / 2, sideApexH, sidePivots);
+      const sideRise = Math.max(12, (D / 2 - 0.5 / Math.tan(L.pitchRad)) * Math.tan(L.pitchRad));
+      const sideHalf = D / 2 - 0.5 / Math.tan(L.pitchRad);
+      buildWall({
+        id: 'hb-gable-left', name: 'Left Gable Wall', nameAr: 'الجدار الجملوني الأيسر', length: D, role: 'B',
+        origin: [leftX, t, -D / 2], rotation: [0, -Math.PI / 2, 0], outward: [-1, 0, 0],
+        windows: sideWin(D),
+        attic: o.atticWindowStyle !== 'none' ? { cx: D / 2, cy: H + Math.min(28, L.gableApex * 0.42), w: Math.min(34, W * 0.16), h: Math.min(34, L.gableApex * 0.5) } : undefined,
+        extraOutline: [sidePentagonOutline(D), ...ear.extra, ...(L.fixedBackSlope ? backEdgeTabs(D / 2, sideRise, sideHalf, false) : [])],
+        extraHoles: ear.holes,
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
+      });
+      const earR = apexEarOutline(D / 2, sideApexH, sidePivots);
+      buildWall({
+        id: 'hb-gable-right', name: 'Right Gable Wall', nameAr: 'الجدار الجملوني الأيمن', length: D, role: 'B',
+        origin: [rightX, t, D / 2], rotation: [0, Math.PI / 2, 0], outward: [1, 0, 0],
+        windows: sideWin(D),
+        attic: o.atticWindowStyle !== 'none' ? { cx: D / 2, cy: H + Math.min(28, L.gableApex * 0.42), w: Math.min(34, W * 0.16), h: Math.min(34, L.gableApex * 0.5) } : undefined,
+        extraOutline: [sidePentagonOutline(D), ...earR.extra, ...(L.fixedBackSlope ? backEdgeTabs(D / 2, sideRise, sideHalf, true) : [])],
+        extraHoles: earR.holes,
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
+      });
+    } else if (isP1) {
+      // Rear-hinged / lift-off: four rectangular walls (lid gables built later).
+      const frontWindows: WindowSpec[] = [];
+      for (const cx of winCols) for (const cy of winRows) frontWindows.push({ id: `f${cx.toFixed(0)}-${cy.toFixed(0)}`, cx, cy, w: winW, h: winH, style: o.windowStyle });
+      buildWall({
+        id: 'hb-wall-front', name: 'Front Wall', nameAr: 'الجدار الأمامي', length: W, role: 'A',
+        origin: [-W / 2, t, frontZ], rotation: [0, 0, 0], outward: [0, 0, 1],
+        windows: frontWindows,
+        door: o.doorStyle !== 'none' ? { cx: W / 2, y0: 10, w: Math.min(58, W * 0.26), h: Math.min(96, H * 0.68) } : undefined,
+        notch: { cx: W / 2, w: Math.min(46, W * 0.2), depth: 10 },
+        stapleSlot: o.includeFrontLatch ? { cx: W / 2, y: H - 22, w: t + 0.2, h: 10.4 } : undefined,
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
+      });
+      const backWindows: WindowSpec[] = [];
+      for (const cx of winCols) for (const cy of winRows) backWindows.push({ id: `b${cx.toFixed(0)}-${cy.toFixed(0)}`, cx, cy, w: winW, h: winH, style: o.windowStyle });
+      buildWall({
+        id: 'hb-wall-back', name: 'Back Wall', nameAr: 'الجدار الخلفي', length: W, role: 'A',
+        origin: [W / 2, t, backZ], rotation: [0, Math.PI, 0], outward: [0, 0, -1],
+        windows: backWindows,
+        attic: o.atticWindowStyle !== 'none' ? { cx: W / 2, cy: H - 24, w: Math.min(30, W * 0.14), h: Math.min(27, W * 0.126) } : undefined,
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
+      });
+      const sideWin = (): WindowSpec[] => {
+        const ww = Math.min(46, D * 0.24);
+        const hh = Math.min(38, H * 0.26);
+        const rows = o.windowRows === 2 ? [Math.max(22, 24 + hh / 2), Math.max(22, 24 + hh / 2 + hh + 16)] : [Math.max(22, H * 0.45)];
+        return rows.map((cy) => ({ id: `s${cy.toFixed(0)}`, cx: D / 2, cy, w: ww, h: hh, style: o.windowStyle }));
+      };
+      const rearPivot = L.lidHinge?.pivot ?? [0, L.ridgeY, -D / 2];
+      const lugLocalLeft: Point2D = [rearPivot[2] + D / 2, rearPivot[1] - t];
+      const lugLocalRight: Point2D = [D / 2 - rearPivot[2], rearPivot[1] - t];
+      const lugFor = (p: Point2D, corner: Point2D): Point2D[][] => [
+        circlePoints(p[0], p[1], 6, 32),
+        thickSegment(corner, p, 9),
+      ];
+      buildWall({
+        id: 'hb-wall-left', name: 'Left Wall (hinge lug)', nameAr: 'الجدار الأيسر (مفصل)', length: D, role: 'B',
+        origin: [leftX, t, -D / 2], rotation: [0, -Math.PI / 2, 0], outward: [-1, 0, 0],
+        windows: sideWin(),
+        extraOutline: o.roofAccess === 'rear_hinged_full' ? lugFor(lugLocalLeft, [0, H]) : undefined,
+        extraHoles: o.roofAccess === 'rear_hinged_full'
+          ? [{ id: 'hb-wall-left-hinge', points: canonicalHoleWinding(circlePoints(lugLocalLeft[0], lugLocalLeft[1], (t + 1) / 2, 32)), isHole: true, closed: true, layer: 'cut' }]
+          : undefined,
+        cornerNotch: o.roofAccess === 'rear_hinged_full' ? { x0: 0, x1: 18, depth: 7 } : undefined,
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
+      });
+      buildWall({
+        id: 'hb-wall-right', name: 'Right Wall (hinge lug)', nameAr: 'الجدار الأيمن (مفصل)', length: D, role: 'B',
+        origin: [rightX, t, D / 2], rotation: [0, Math.PI / 2, 0], outward: [1, 0, 0],
+        windows: sideWin(),
+        extraOutline: o.roofAccess === 'rear_hinged_full' ? lugFor(lugLocalRight, [D, H]) : undefined,
+        extraHoles: o.roofAccess === 'rear_hinged_full'
+          ? [{ id: 'hb-wall-right-hinge', points: canonicalHoleWinding(circlePoints(lugLocalRight[0], lugLocalRight[1], (t + 1) / 2, 32)), isHole: true, closed: true, layer: 'cut' }]
+          : undefined,
+        cornerNotch: o.roofAccess === 'rear_hinged_full' ? { x0: D - 18, x1: D, depth: 7 } : undefined,
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
+      });
+    } else {
+      // Preset 2: fixed pentagon facades + side walls.
+      const apexH = Math.max(20, (W / 2 - 0.5 / Math.tan(L.pitchRad)) * Math.tan(L.pitchRad));
+      const faceApexH = H + Math.max(12, (W / 2 - 0.5 / Math.tan(L.pitchRad)) * Math.tan(L.pitchRad));
+      const facePivots = apexPivotLocal(W / 2);
+      const ear = apexEarOutline(W / 2, faceApexH, facePivots);
+      const frontWindows: WindowSpec[] = [];
+      const atticCy = H + Math.min(30, apexH * 0.45);
+      const frenchCx = W * 0.3;
+      const frenchW = Math.min(44, W * 0.25);
+      const frenchH = Math.min(54, H * 0.46);
+      const heartsHoles: Contour2D[] = [];
+      if (o.includeIntertwinedHearts) {
+        const hx = W * 0.76;
+        const hy = Math.max(24, H * 0.24);
+        const hw = Math.min(36, W * 0.2);
+        const hh = hw * 0.94;
+        const outerA = heartPoints(hx - hw * 0.28, hy, hw * 0.82, hh * 0.82, 64);
+        const outerB = heartPoints(hx + hw * 0.28, hy + 3, hw * 0.82, hh * 0.82, 64);
+        const innerA = heartPoints(hx - hw * 0.28, hy, hw * 0.42, hh * 0.42, 48);
+        const innerB = heartPoints(hx + hw * 0.28, hy + 3, hw * 0.42, hh * 0.42, 48);
+        const outer = unionShapes([outerA, outerB]);
+        const inner = unionShapes([innerA, innerB]);
+        // A stencil bridge through the top of the merged ring keeps the twin
+        // heart centres attached to the wall (one C-shaped, valid cut loop).
+        const bridge = [rectPts(hx - 3, hy - hh * 0.05, 6, hh * 0.95)];
+        const rings = differenceShapes(outer, [...inner, ...bridge]);
+        rings.forEach((ring, i) => heartsHoles.push({
           id: `hb-gable-front-hearts-${i}`,
+          points: canonicalHoleWinding(ring),
+          isHole: true,
+          closed: true,
+          layer: 'cut',
+        }));
+      }
+      // Auto-fit stencil quote inside the wall with 14 mm side margins.
+      const quoteHoles: Contour2D[] = [];
+      const rawQuote = stencilTextPolys(o.facadeText, Math.max(9, Math.min(18, W * 0.1)) * 1.6);
+      if (rawQuote.length > 0) {
+        const fitted = fitPolyList(rawQuote, W / 2, H * 0.76, W - 28, Math.max(9, H * 0.11));
+        fitted.forEach((poly, i) => quoteHoles.push({
+          id: `hb-gable-front-quote-${i}`,
           points: canonicalHoleWinding(poly),
           isHole: true,
           closed: true,
           layer: 'cut',
-        })
-      );
+        }));
+      }
+      buildWall({
+        id: 'hb-gable-front', name: 'Front Gable Facade', nameAr: 'واجهة البيت الأمامية', length: W, role: 'A',
+        origin: [-W / 2, t, frontZ], rotation: [0, 0, 0], outward: [0, 0, 1],
+        windows: o.doorStyle === 'french_tall' ? [] : [],
+        attic: o.atticWindowStyle !== 'none' ? { cx: W / 2, cy: atticCy, w: Math.min(36, W * 0.22), h: Math.min(34, apexH * 0.55) } : undefined,
+        door: o.doorStyle !== 'none' ? { cx: frenchCx, y0: 8, w: frenchW, h: frenchH } : undefined,
+        extraOutline: [pentagonOutline(), ...ear.extra, ...(L.fixedBackSlope ? backEdgeTabs(W / 2, Math.max(12, apexH), W / 2 - 0.5 / Math.tan(L.pitchRad), false) : [])],
+        extraHoles: [...ear.holes, ...heartsHoles, ...quoteHoles],
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
+      });
+      const earB = apexEarOutline(W / 2, faceApexH, facePivots);
+      buildWall({
+        id: 'hb-gable-back', name: 'Back Gable Facade', nameAr: 'الواجهة الخلفية', length: W, role: 'A',
+        origin: [W / 2, t, backZ], rotation: [0, Math.PI, 0], outward: [0, 0, -1],
+        windows: [{ id: 'b0', cx: W / 2, cy: Math.max(24, H * 0.34), w: Math.min(52, W * 0.3), h: Math.min(44, H * 0.34), style: o.windowStyle }],
+        attic: o.atticWindowStyle !== 'none' ? { cx: W / 2, cy: atticCy, w: Math.min(34, W * 0.2), h: Math.min(30, apexH * 0.5) } : undefined,
+        extraOutline: [pentagonOutline(), ...earB.extra, ...(L.fixedBackSlope ? backEdgeTabs(W / 2, Math.max(12, apexH), W / 2 - 0.5 / Math.tan(L.pitchRad), true) : [])],
+        extraHoles: earB.holes,
+        overlayFrames: o.includeWindowFrames,
+        wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, W - 16] : undefined,
+      });
+      const sideW = Math.min(44, D * 0.3);
+      const sideH = Math.min(36, H * 0.3);
+      const sideRows = o.windowRows === 2 ? [Math.max(22, 22 + sideH / 2), Math.max(22, 22 + sideH / 2 + sideH + 16)] : [Math.max(22, H * 0.4)];
+      const sideWin = (): WindowSpec[] =>
+        sideRows.map((cy) => ({ id: `s${cy.toFixed(0)}`, cx: D / 2, cy, w: sideW, h: sideH, style: o.windowStyle }));
+      buildWall({
+        id: 'hb-wall-left', name: 'Left Illuminated Wall', nameAr: 'الجدار الأيسر المضيء', length: D, role: 'B',
+        origin: [leftX, t, -D / 2], rotation: [0, -Math.PI / 2, 0], outward: [-1, 0, 0],
+        windows: sideWin(), overlayFrames: o.includeWindowFrames, wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
+      });
+      buildWall({
+        id: 'hb-wall-right', name: 'Right Illuminated Wall', nameAr: 'الجدار الأيمن المضيء', length: D, role: 'B',
+        origin: [rightX, t, D / 2], rotation: [0, Math.PI / 2, 0], outward: [1, 0, 0],
+        windows: sideWin(), overlayFrames: o.includeWindowFrames, wallEngrave: o.wallEngraveStyle,
+        collarSlots: o.hasTopCollar ? [16, D - 16] : undefined,
+      });
     }
-    buildWall(frontWall);
+  };
+  buildAll();
 
-    const backWall: WallBuild = {
-      id: 'hb-gable-back',
-      name: 'Back Gable Facade',
-      nameAr: 'الواجهة الخلفية (مثلث خلفي)',
-      length: W,
-      role: 'A',
-      origin: [W / 2, t, backZ],
-      rotation: [0, Math.PI, 0],
-      windows: [{ cx: W / 2, cy: Math.max(24, H * 0.34), w: Math.min(52, W * 0.3), h: Math.min(44, H * 0.34), arch: true, panes: 'quad' }],
-      attic: attic(W / 2, H + Math.min(30, apexH * 0.45), Math.min(34, W * 0.2), Math.min(30, apexH * 0.5)),
-      extraOutline: [pentagonOutline()],
-      rearEdge: 'start',
-      overlayFrames: o.includeWindowFrames,
-      outward: [0, 0, -1],
-    };
-    buildWall(backWall);
-
-    const sideW = Math.min(44, D * 0.3);
-    const sideH = Math.min(36, H * 0.3);
-    const sideRows = o.windowRows === 2 ? [Math.max(22, 22 + sideH / 2), Math.max(22, 22 + sideH / 2 + sideH + 16)] : [Math.max(22, H * 0.4)];
-    const sideWin = (): WallBuild['windows'] =>
-      sideRows.map((cy) => ({ cx: D / 2, cy, w: sideW, h: sideH, arch: true, panes: 'quad' as const }));
-    buildWall({
-      id: 'hb-wall-left',
-      name: 'Left Illuminated Wall',
-      nameAr: 'الجدار الأيسر المضيء',
-      length: D,
-      role: 'B',
-      origin: [-(W / 2 - t / 2), t, -D / 2],
-      rotation: [0, -Math.PI / 2, 0],
-      windows: sideWin(),
-      rearEdge: 'start',
-      overlayFrames: o.includeWindowFrames,
-      outward: [-1, 0, 0],
-    });
-    buildWall({
-      id: 'hb-wall-right',
-      name: 'Right Illuminated Wall',
-      nameAr: 'الجدار الأيمن المضيء',
-      length: D,
-      role: 'B',
-      origin: [W / 2 - t / 2, t, D / 2],
-      rotation: [0, Math.PI / 2, 0],
-      windows: sideWin(),
-      rearEdge: 'end',
-      overlayFrames: o.includeWindowFrames,
-      outward: [1, 0, 0],
-    });
-  }
-
-  /* ── 3. Bottom-tab ↔ base records ──────────────────────────────────────── */
-  const registerBottomTabs = (wallId: string, wallKey: 'front' | 'back' | 'left' | 'right') => {
+  /* ── 4. Bottom-tab and corner-seam records ─────────────────────────────── */
+  const registerBottomTabs = (wallId: string, key: 'front' | 'back' | 'left' | 'right') => {
     const wallPart = wallParts[wallId];
     if (!wallPart) return;
-    const plan = wallTabPlans[wallKey];
-    const worlds = bottomTabWorlds[wallKey] ?? [];
-    plan.spans.forEach((span, i) => {
-      const world = worlds[i];
+    wallTabPlans[key].spans.forEach((span, i) => {
+      const world = bottomTabWorlds[key]?.[i];
       if (!world) return;
-      register('mortise', wallPart, basePart, world, span.end - span.start, t, t, `hb-j-base-${wallKey}-${i}`);
+      register('mortise', wallPart, basePart, world, span.end - span.start, t, t, `hb-j-base-${key}-${i}`);
     });
   };
   registerBottomTabs('hb-wall-front', 'front');
-  registerBottomTabs('hb-wall-back', 'back');
-  registerBottomTabs('hb-wall-left', 'left');
-  registerBottomTabs('hb-wall-right', 'right');
   registerBottomTabs('hb-gable-front', 'front');
+  registerBottomTabs('hb-wall-back', 'back');
   registerBottomTabs('hb-gable-back', 'back');
+  registerBottomTabs('hb-wall-left', 'left');
+  registerBottomTabs('hb-gable-left', 'left');
+  registerBottomTabs('hb-wall-right', 'right');
+  registerBottomTabs('hb-gable-right', 'right');
 
-  /* ── 4. Corner-seam records ────────────────────────────────────────────── */
-  const seamWorld = (
-    x: number,
-    z: number,
-    spanCentreY: number
-  ): V3 => [x, t + spanCentreY, z];
+  const seamWorld = (x: number, z: number, y: number): V3 => [x, t + y, z];
   const registerSeam = (maleId: string, femaleId: string, world: V3, span: { start: number; end: number }, label: string) => {
     const male = wallParts[maleId];
     const female = wallParts[femaleId];
     if (!male || !female) return;
     register('finger', male, female, world, span.end - span.start, t, t, label);
   };
-  const xl = -(L.width / 2 - t / 2);
-  const xr = L.width / 2 - t / 2;
-  const zf = L.depth / 2 - t / 2;
-  const zb = -(L.depth / 2 - t / 2);
-  const wallFrontId = o.preset === 'hinged_gift_house' ? 'hb-wall-front' : 'hb-gable-front';
-  const wallBackId = o.preset === 'hinged_gift_house' ? 'hb-wall-back' : 'hb-gable-back';
+  const frontWallId = isP1 ? 'hb-wall-front' : 'hb-gable-front';
+  const backWallId = isP1 ? 'hb-wall-back' : 'hb-gable-back';
+  const leftWallId = isP1 && L.sidePentagons ? 'hb-gable-left' : 'hb-wall-left';
+  const rightWallId = isP1 && L.sidePentagons ? 'hb-gable-right' : 'hb-wall-right';
+  const seamX = W / 2 - t / 2;
+  const seamZ = D / 2 - t / 2;
   seamPlan.spans.forEach((span, i) => {
     const cy = (span.start + span.end) / 2;
-    registerSeam(wallFrontId, 'hb-wall-left', seamWorld(xl, zf, cy), span, `hb-j-seam-fl-${i}`);
-    registerSeam(wallFrontId, 'hb-wall-right', seamWorld(xr, zf, cy), span, `hb-j-seam-fr-${i}`);
-    registerSeam(wallBackId, 'hb-wall-right', seamWorld(xr, zb, cy), span, `hb-j-seam-br-${i}`);
-    registerSeam(wallBackId, 'hb-wall-left', seamWorld(xl, zb, cy), span, `hb-j-seam-bl-${i}`);
+    registerSeam(frontWallId, leftWallId, seamWorld(-seamX, seamZ, cy), span, `hb-j-seam-fl-${i}`);
+    registerSeam(frontWallId, rightWallId, seamWorld(seamX, seamZ, cy), span, `hb-j-seam-fr-${i}`);
+    registerSeam(backWallId, rightWallId, seamWorld(seamX, -seamZ, cy), span, `hb-j-seam-br-${i}`);
+    registerSeam(backWallId, leftWallId, seamWorld(-seamX, -seamZ, cy), span, `hb-j-seam-bl-${i}`);
   });
 
-  /* ── 5. Roof slopes (hinged gable lid) ─────────────────────────────────── */
+  /* ── 5. Top collar ─────────────────────────────────────────────────────── */
+  let collarPart: Part2D | null = null;
+  if (o.hasTopCollar) {
+    const ox = W / 2 - t;
+    const oz = D / 2 - t;
+    const body = roundedRectPoints(-ox, -oz, ox * 2, oz * 2, 4, 8);
+    const tabs: Point2D[][] = [];
+    for (const sx of [-1, 1]) {
+      tabs.push(rectPts(sx * (W / 2 - 16), -9, 18, 18));
+      tabs.push(rectPts(sx * (W / 2 - 16), -oz, 18, t));
+    }
+    for (const sx of [-1, 1]) {
+      tabs.push(rectPts(-9, sx * (D / 2 - 16), 18, 18));
+      tabs.push(rectPts(-ox, sx * (D / 2 - 16) + (sx > 0 ? 0 : -t), t, 18));
+    }
+    // Rebuild tabs cleanly: front/back tabs extend through the wall thickness.
+    const tabRects: Point2D[][] = [];
+    for (const sx of [-1, 1]) {
+      tabRects.push(rectPts(sx * (W / 2 - 16) - 9, oz - 1, 18, t + 1));
+      tabRects.push(rectPts(sx * (W / 2 - 16) - 9, -oz - t, 18, t + 1));
+      tabRects.push(rectPts(ox - 1, sx * (D / 2 - 16) - 9, t + 1, 18));
+      tabRects.push(rectPts(-ox - t, sx * (D / 2 - 16) - 9, t + 1, 18));
+    }
+    void tabs;
+    const outer = unionShapes([body, ...tabRects])[0] ?? body;
+    const inner = roundedRectPoints(-ox + 12, -oz + 12, (ox - 12) * 2, (oz - 12) * 2, 3, 6);
+    const collar = buildPanelPart({
+      id: 'hb-top-collar',
+      name: 'Internal Top Stiffening Collar',
+      nameAr: 'حلقة التقوية العلوية الداخلية',
+      thickness: t,
+      outer,
+      holes: [{ id: 'hb-top-collar-opening', points: canonicalHoleWinding(inner), isHole: true, closed: true, layer: 'cut' }],
+    });
+    placeAtLocalOrigin(collar, [0, L.collarY, 0], baseRotation);
+    parts.push(collar);
+    collarPart = collar;
+    const slots: { wallId: string; x: number; z: number }[] = [
+      { wallId: frontWallId, x: W / 2 - 16, z: frontZ },
+      { wallId: frontWallId, x: -(W / 2 - 16), z: frontZ },
+      { wallId: backWallId, x: W / 2 - 16, z: backZ },
+      { wallId: backWallId, x: -(W / 2 - 16), z: backZ },
+      { wallId: leftWallId, x: leftX, z: D / 2 - 16 },
+      { wallId: leftWallId, x: leftX, z: -(D / 2 - 16) },
+      { wallId: rightWallId, x: rightX, z: D / 2 - 16 },
+      { wallId: rightWallId, x: rightX, z: -(D / 2 - 16) },
+    ];
+    for (const [i, slot] of slots.entries()) {
+      const wall = wallParts[slot.wallId];
+      if (wall) register('mortise', collar, wall, [slot.x, L.collarY, slot.z], 18, t, t, `hb-j-collar-${i}`);
+    }
+  }
+
+  /* ── 6. Roof slopes ────────────────────────────────────────────────────── */
   const roofFrames: Record<'front' | 'back', { origin: V3; rotation: V3 }> = {} as never;
-  const roofHolePlan: Record<'front' | 'back', { cx: number; cy: number; w: number; h: number } | null> = {
+  const roofParts: Record<'front' | 'back', Part2D> = {} as never;
+  const roofHoles: Record<'front' | 'back', { cx: number; cy: number; w: number; h: number } | null> = {
     front: null,
     back: null,
   };
+  const lidTabDistances = (): number[] => {
+    const edgeLen = Math.hypot(L.gableHalfBase, L.gableApex);
+    return [edgeLen * 0.34, edgeLen * 0.62, edgeLen * 0.86];
+  };
+  const tabWidth = Math.max(8, t * 2.6);
+  const gableSlotX = (side: 'front' | 'back'): number => {
+    if (isP1) return L.gableX;
+    return side === 'front' ? L.gablePlaneZ : L.gablePlaneZ;
+  };
 
-  const buildRoof = (side: 'front' | 'back'): Part2D => {
-    const isP1 = o.preset === 'hinged_gift_house';
+  const sideFrames = (side: 'front' | 'back'): { xAxis: V3; yAxis: V3; rotation: V3 } => {
     const s = Math.sin(L.pitchRad);
     const c = Math.cos(L.pitchRad);
     const xAxis: V3 = isP1
-      ? side === 'front'
-        ? [1, 0, 0]
-        : [-1, 0, 0]
-      : side === 'front'
-        ? [0, 0, -1]
-        : [0, 0, 1];
+      ? side === 'front' ? [1, 0, 0] : [-1, 0, 0]
+      : side === 'front' ? [0, 0, -1] : [0, 0, 1];
     const yAxis: V3 = isP1
-      ? side === 'front'
-        ? [0, s, -c]
-        : [0, s, c]
-      : side === 'front'
-        ? [-c, s, 0]
-        : [c, s, 0];
-    const rotation = eulerFromFrame(xAxis, yAxis);
+      ? side === 'front' ? [0, s, -c] : [0, s, c]
+      : side === 'front' ? [-c, s, 0] : [c, s, 0];
+    return { xAxis, yAxis, rotation: eulerFromFrame(xAxis, yAxis) };
+  };
+
+  const buildRoof = (side: 'front' | 'back'): Part2D => {
+    const { rotation } = sideFrames(side);
     roofFrames[side] = { origin: [0, L.ridgeY, 0], rotation };
-
     const halfW = L.ridgeLen / 2;
-    const SL = L.roofSlopeLen;
-    // Local: x ∈ [-halfW, halfW] (ridge direction), y ∈ [-SL, 0] (eave → ridge).
-    const pts: Point2D[] = [];
-    const eaveY = -SL;
-    // Start at the left eave corner and walk the eave edge. Scallops are CUT
-    // INTO the overhang (never added beyond it, so the lid swing is clean).
-    pts.push([-halfW, eaveY], [halfW, eaveY]);
-    pts.push([halfW, 0]);
-    // Ridge comb: teeth (up) on the even spans, notches (down) in between.
-    const comb = ridgeCombPlan(L.ridgeLen, config);
-    const tooth = L.ridgeToothLen;
-    const notch = L.ridgeNotchDepth;
-    const ownIsEven = side === 'front';
-    const combStart = -L.ridgeLen / 2;
-    // Rebuild the ridge profile explicitly: walk from +halfW back to −halfW.
-    type Seg = { a: number; b: number; kind: 'tooth' | 'notch' | 'flat' };
-    const segs: Seg[] = [];
-    let cursor = combStart;
-    comb.spans.forEach((s, i) => {
-      const a = combStart + s.start;
-      const b = combStart + s.end;
-      if (a > cursor + 1e-9) segs.push({ a: cursor, b: a, kind: 'flat' });
-      const isOwn = (i % 2 === 0) === ownIsEven;
-      segs.push({ a, b, kind: isOwn ? 'tooth' : 'notch' });
-      cursor = b;
-    });
-    if (cursor < halfW - 1e-9) segs.push({ a: cursor, b: halfW, kind: 'flat' });
-    // The profile is generated left→right then appended in reverse at the ridge.
-    const ridgeProfile: Point2D[] = [];
-    for (let i = segs.length - 1; i >= 0; i--) {
-      const s = segs[i];
-      const yAt = s.kind === 'tooth' ? tooth : s.kind === 'notch' ? -notch : 0;
-      ridgeProfile.push([s.b, yAt], [s.a, yAt]);
-    }
-    pts.push(...ridgeProfile);
-    pts.push([-halfW, eaveY]);
-
+    const valleyY = -L.roofSlopeLen;
+    const eavePts = convexEave(-halfW, halfW, valleyY, L.lobeDepth, o.eaveStyle);
+    const pts: Point2D[] = [...eavePts, [halfW, 0], [-halfW, 0]];
     let outer = cleanPolygon(pts);
-    if (o.eaveStyle === 'scalloped') {
-      const count = Math.max(3, Math.round(L.ridgeLen / 44));
-      const r = L.ridgeLen / (2 * count);
-      const scallops = Array.from({ length: count }, (_, i) =>
-        circlePoints(-halfW + r * (2 * i + 1), eaveY, r, 30)
-      );
-      const cut = differenceShapes([outer], scallops);
-      outer = cut[0] ?? outer;
-    }
+    void outer;
 
-    // Gable slots (preset 1 only — the gables are part of the rotating lid).
     const holes: Contour2D[] = [];
-    if (o.preset === 'hinged_gift_house') {
-      for (const gx of [-L.gableX, L.gableX]) {
-        const slots = gableSlotPositions();
-        for (const [i, slot] of slots.entries()) {
+    // Seam slots for a fixed back slope / rigid lid (gable/pentagon tabs).
+    const needSlots = (L.rigidLid && isP1) || (L.fixedBackSlope && side === 'back');
+    if (needSlots) {
+      const slotX = isP1
+        ? L.fixedBackSlope
+          ? [L.gablePlaneX, -L.gablePlaneX]
+          : [L.gableX, -L.gableX]
+        : [L.gablePlaneZ, -L.gablePlaneZ];
+      for (const gx of slotX) {
+        lidTabDistances().forEach((d, i) => {
           holes.push({
-            id: `hb-roof-${side}-gable-slot-${gx < 0 ? 'l' : 'r'}-${i}`,
-            points: canonicalHoleWinding(
-              rectPts(gx - t / 2, -(slot.distance + slot.width / 2), t, slot.width)
-            ),
+            id: `hb-roof-${side}-tab-slot-${gx.toFixed(1)}-${i}`,
+            points: canonicalHoleWinding(rectPts(gx - t / 2, -d - tabWidth / 2, t, tabWidth)),
             isHole: true,
             closed: true,
             layer: 'cut',
           });
-        }
+        });
       }
+      void gableSlotX;
     }
 
-    // Photo roof window (preset 2) + retention bezel tabs.
+    // Photo roof window.
     const photoWanted =
       (side === 'front' && o.roofPhotoSide !== 'none') ||
       (side === 'back' && o.roofPhotoSide === 'both');
     if (photoWanted) {
-      // The opening is kept clear of the wall top: its eave-side edge stays at
-      // least one wall thickness inboard of the side wall's outer face.
       const w = L.ridgeLen * 0.62;
       const maxEaveY = (L.width / 2 - t - 2) / Math.cos(L.pitchRad);
-      const h = Math.min(L.roofSlopeLen * 0.42, Math.max(20, maxEaveY - L.roofSlopeLen * 0.28));
+      const h = Math.min(L.roofSlopeLen * 0.42, Math.max(18, maxEaveY - L.roofSlopeLen * 0.3));
       const cx = 0;
-      const cy = -(L.roofSlopeLen * 0.28 + h / 2);
-      roofHolePlan[side] = { cx, cy, w, h };
+      const cy = -(L.roofSlopeLen * 0.3 + h / 2);
+      roofHoles[side] = { cx, cy, w, h };
       holes.push({
         id: `hb-roof-${side}-photo-opening`,
         points: canonicalHoleWinding(roundedRectPoints(cx - w / 2, cy - h / 2, w, h, Math.min(10, w * 0.12), 12)),
@@ -1754,8 +2090,8 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       });
     }
 
-    // Front latch bracket slot through the sloped roof (preset 1).
-    if (side === 'front' && o.preset === 'hinged_gift_house' && o.includeFrontLatch) {
+    // Latch bracket slot through the front roof.
+    if (side === 'front' && o.includeFrontLatch) {
       const ly = -L.latchPivot[2] / Math.cos(L.pitchRad);
       const slotLen = L.ridgeProjection + 1.2;
       holes.push({
@@ -1767,6 +2103,26 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       });
     }
 
+    const engravings: Contour2D[] = [];
+    const hinge = side === 'front' ? L.frontHinge : L.backHinge;
+    const groupId = hinge?.groupId ?? (L.liftGroupId ?? 'house-roof-lid');
+    const activeHinge = hinge ?? L.lidHinge;
+    const meta: Part2D['meta'] = {
+      ledGlow: photoWanted,
+      ...(activeHinge
+        ? {
+            hingeGroupId: activeHinge.groupId,
+            hingePivotWorld: activeHinge.pivot,
+            hingeAxis: activeHinge.axis,
+            maxOpenAngleDeg: activeHinge.maxAngleDeg,
+            hingeDirection: activeHinge.direction,
+          }
+        : L.liftGroupId
+          ? { liftGroupId: L.liftGroupId, liftDistanceMm: L.liftDistance }
+          : {}),
+    };
+    void groupId;
+
     const part = buildPanelPart({
       id: `hb-roof-${side}`,
       name: side === 'front' ? 'Sloped Roof — Front' : 'Sloped Roof — Back',
@@ -1774,143 +2130,192 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       thickness: t,
       outer,
       holes,
-      meta: {
-        ledGlow: photoWanted,
-        hingeGroupId: 'house-roof-lid',
-        hingePivotWorld: L.hingePivot,
-        hingeAxis: L.hingeAxis,
-        maxOpenAngleDeg: L.hingeMaxAngleDeg,
-        hingeDirection: -1,
-      },
+      engravings,
+      meta,
     });
     placeAtLocalOrigin(part, roofFrames[side].origin, rotation);
     parts.push(part);
+    roofParts[side] = part;
+
+    // Shingle engraving (kept clear of the photo opening and the latch slot).
+    if (o.roofShinglePattern !== 'none') {
+      const keep: Box2[] = holes.map((h) => bboxOf(h.points));
+      const strokes: Contour2D[] = [];
+      const addStroke = (pts: Point2D[], id: string) => {
+        const box = bboxOf(pts);
+        if (keep.some((k) => boxesOverlap(box, k, 3))) return;
+        strokes.push({ id: `hb-roof-${side}-shingle-${id}`, points: canonicalWinding(pts), isHole: false, closed: true, layer: 'engrave' });
+      };
+      const rows = Math.max(2, Math.floor(L.roofSlopeLen / 20));
+      if (o.roofShinglePattern === 'rounded_scales') {
+        for (let r = 0; r < rows; r++) {
+          const y = -14 - r * 18;
+          if (y < valleyY + 6) break;
+          const offset = (r % 2) * 11;
+          for (let x = -halfW + 12 + offset; x < halfW - 8; x += 22) {
+            const arc: Point2D[] = [];
+            for (let k = 0; k <= 10; k++) {
+              const a = Math.PI * (k / 10);
+              arc.push([x + Math.cos(a) * 10, y + Math.sin(a) * 5]);
+            }
+            arc.push([x - 10, y], [x + 10, y]);
+            addStroke(cleanPolygon(arc), `s${r}-${x.toFixed(0)}`);
+          }
+        }
+      } else {
+        for (let r = 0; r < rows; r++) {
+          const y = -16 - r * 18;
+          if (y < valleyY + 8) break;
+          const offset = (r % 2) * 12;
+          for (let x = -halfW + 12 + offset; x < halfW - 8; x += 24) {
+            const hex = [...arcPoints(x, y, 10, 0, 360, 6)];
+            addStroke(cleanPolygon(hex), `h${r}-${x.toFixed(0)}`);
+          }
+        }
+      }
+      part.contours.push(...strokes);
+      part.bounds = boundsOf(part.contours.flatMap((c) => c.points));
+    }
     return part;
   };
-
-  /** Tab positions along the gable's sloped edge (distance from apex). */
-  const gableSlotPositions = (): { distance: number; width: number }[] => {
-    const edgeLen = Math.hypot(L.gableHalfBase, L.gableApex);
-    const width = Math.max(8, t * 2.6);
-    const count = Math.max(2, Math.round(edgeLen / (width * 3.2)));
-    const first = Math.max(width * 1.4, edgeLen * 0.3);
-    const last = Math.max(first + width * 2, edgeLen * 0.78);
-    const out: { distance: number; width: number }[] = [];
-    for (let i = 0; i < count; i++) {
-      const d = first + ((last - first) * i) / Math.max(1, count - 1);
-      out.push({ distance: d, width });
-    }
-    return out;
-  };
+  const canonicalWinding = (pts: Point2D[]): Point2D[] => canonicalOuter(cleanPolygon(pts));
 
   const roofFront = buildRoof('front');
   const roofBack = buildRoof('back');
 
-  // Ridge comb records (angled projection t / cos θ).
-  {
-    const comb = ridgeCombPlan(L.ridgeLen, config);
-    comb.spans.forEach((s, i) => {
-      const cx = -L.ridgeLen / 2 + (s.start + s.end) / 2;
-      // The ridge line itself is the intersection of BOTH roof mid-planes.
-      const world: V3 =
-        o.preset === 'hinged_gift_house' ? [cx, L.ridgeY, 0] : [0, L.ridgeY, cx];
-      register(
-        'angled',
-        roofFront,
-        roofBack,
-        world,
-        s.end - s.start,
-        L.ridgeNotchDepth,
-        L.ridgeNotchDepth,
-        `hb-j-ridge-${i}`
-      );
+  /* ── 7. Ridge ears, keepers and lid gables ─────────────────────────────── */
+  // Ear slabs sit strictly OUTBOARD of the gable plate (0.4 mm clearance).
+  const earX = (sign: number): number => sign * (L.gablePlaneX + t + 0.4);
+  const earZ = (sign: number): number => sign * (L.gablePlaneZ + t + 0.4);
+  const ridgeModes = o.roofAccess === 'ridge_dual_wings' || o.roofAccess === 'ridge_single_wing';
+  const pivotRise = L.ridgeY + (t + 3) * Math.tan(L.pitchRad) - L.wallTop;
+  const slopeEar = (side: 'front' | 'back', sign: number): void => {
+    const hinge = side === 'front' ? L.frontHinge : L.backHinge;
+    if (!hinge) return;
+    const pz = side === 'front' ? -(t + 3) : t + 3;
+    const rotation: V3 = isP1 ? eulerFromFrame([0, 0, 1], [0, 1, 0]) : [0, 0, 0];
+    const origin: V3 = isP1 ? [earX(sign), L.wallTop, 0] : [0, L.wallTop, earZ(sign)];
+    const pivotLocal: Point2D = isP1 ? [pz, pivotRise] : [pz, pivotRise];
+    // Short foot toward the host slope only. A long foot would sweep through
+    // the opposite slope when the wing opens.
+    const footLocal: Point2D = [pz + (side === 'front' ? 9 : -9), pivotRise - 7.5];
+    const shape = unionShapes([circlePoints(pivotLocal[0], pivotLocal[1], 7, 32), thickSegment(pivotLocal, footLocal, 7)])[0]
+      ?? circlePoints(pivotLocal[0], pivotLocal[1], 7, 32);
+    const ear = buildPanelPart({
+      id: `hb-roof-ear-${side}-${sign < 0 ? 'a' : 'b'}`,
+      name: 'Roof Pivot Ear',
+      nameAr: 'أذن مفصل السقف',
+      thickness: t,
+      outer: shape,
+      holes: [
+        {
+          id: `hb-roof-ear-${side}-${sign < 0 ? 'a' : 'b'}-hole`,
+          points: canonicalHoleWinding(circlePoints(pivotLocal[0], pivotLocal[1], (t + 1) / 2, 32)),
+          isHole: true,
+          closed: true,
+          layer: 'cut',
+        },
+      ],
+      meta: {
+        hingeGroupId: hinge.groupId,
+        hingePivotWorld: hinge.pivot,
+        hingeAxis: hinge.axis,
+        maxOpenAngleDeg: hinge.maxAngleDeg,
+        hingeDirection: hinge.direction,
+      },
     });
+    placeAtLocalOrigin(ear, origin, rotation);
+    parts.push(ear);
+    // Fixed keeper ring on the gable face (registered to the gable).
+    const gableId = isP1 ? (sign < 0 ? 'hb-gable-left' : 'hb-gable-right') : side === 'front' ? 'hb-gable-front' : 'hb-gable-back';
+    const gable = wallParts[gableId];
+    if (gable) {
+      const ringT = Math.max(1.6, Math.min(t, 2.2));
+      const ringOrigin: V3 = isP1
+        ? [sign * (L.gablePlaneX - t / 2 - ringT / 2 - 0.2), L.wallTop, 0]
+        : [0, L.wallTop, sign * (L.gablePlaneZ - t / 2 - ringT / 2 - 0.2)];
+      const ring = buildPanelPart({
+        id: `hb-ridge-pin-${side}-${sign < 0 ? 'a' : 'b'}`,
+        name: 'Wooden Ridge Keeper Pin',
+        nameAr: 'حلقة تثبيت محور السقف',
+        thickness: Math.max(1.6, Math.min(t, 2.2)),
+        outer: circlePoints(pivotLocal[0], pivotLocal[1], 6.5, 32),
+        holes: [
+          {
+            id: `hb-ridge-pin-${side}-${sign < 0 ? 'a' : 'b'}-bore`,
+            points: canonicalHoleWinding(circlePoints(pivotLocal[0], pivotLocal[1], (t + 1) / 2, 32)),
+            isHole: true,
+            closed: true,
+            layer: 'cut',
+          },
+        ],
+        material: 'acrylic',
+      });
+      placeAtLocalOrigin(ring, ringOrigin, rotation);
+      parts.push(ring);
+      void gable;
+    }
+  };
+  if (ridgeModes) {
+    for (const sign of [-1, 1]) {
+      slopeEar('front', sign);
+      if (o.roofAccess === 'ridge_dual_wings') slopeEar('back', sign);
+    }
   }
 
-  /* ── 6. Gable ends (preset 1) or pentagon facades (preset 2) ───────────── */
-  if (o.preset === 'hinged_gift_house') {
-    const gableTabLen = 0.5 + t + 0.4;
-    /** Tab prisms on the gable's sloped edges (the same geometry the roof slots use). */
-    const gableTabs = (): { edge: -1 | 1; poly: Point2D[]; centre: Point2D; width: number }[] => {
+  // Rigid lid gable triangles (preset 1 rear/lift modes).
+  if (isP1 && L.rigidLid) {
+    const buildLidGable = (side: 'left' | 'right'): Part2D => {
+      const origin: V3 = [side === 'left' ? -L.gableX : L.gableX, L.wallTop, 0];
+      const rotation: V3 = eulerFromFrame([0, 0, 1], [0, 1, 0]);
+      const rearPivot: Point2D = [(L.lidHinge?.pivot[2] ?? -D / 2), (L.lidHinge?.pivot[1] ?? L.ridgeY) - L.wallTop];
+      const rearX = L.lidHinge?.pivot[2] ?? -(D / 2 + o.eaveOverhang * Math.cos(L.pitchRad));
+      const rearY = (L.lidHinge?.pivot[1] ?? (L.ridgeY - L.roofCutLen * Math.sin(L.pitchRad))) - L.wallTop;
+      const triangle = [[-L.gableHalfBase, 0], [L.gableHalfBase, 0], [0, L.gableApex]] as Point2D[];
+      const neck = thickSegment([0, 0], [rearX, rearY], 9);
+      const ear = circlePoints(rearX, rearY, 6, 32);
+      // Tabs on both sloped edges (through-slots in both roofs).
       const edgeLen = Math.hypot(L.gableHalfBase, L.gableApex);
-      const sinP = Math.sin(L.pitchRad);
-      const cosP = Math.cos(L.pitchRad);
-      const out: { edge: -1 | 1; poly: Point2D[]; centre: Point2D; width: number }[] = [];
+      const tabs: Point2D[][] = [];
       for (const edge of [-1, 1] as const) {
-        for (const slot of gableSlotPositions()) {
-          const along = slot.distance;
-          const px = edge * L.gableHalfBase * (along / edgeLen);
-          const py = L.gableApex * (1 - along / edgeLen);
-          const nx = edge * sinP;
-          const ny = cosP;
-          const ux = -edge * cosP;
-          const uy = sinP;
+        for (const d of lidTabDistances()) {
+          const px = edge * L.gableHalfBase * (d / edgeLen);
+          const py = L.gableApex * (1 - d / edgeLen);
+          const nx = edge * Math.sin(L.pitchRad);
+          const ny = Math.cos(L.pitchRad);
+          const ux = -edge * Math.cos(L.pitchRad);
+          const uy = Math.sin(L.pitchRad);
+          const tabLen = 0.5 + t + 0.4;
           const baseX = px - nx * 1.5;
           const baseY = py - ny * 1.5;
-          const tipX = px + nx * (gableTabLen - 1.5);
-          const tipY = py + ny * (gableTabLen - 1.5);
-          const hw = slot.width / 2;
-          const poly = cleanPolygon([
+          const tipX = px + nx * (tabLen - 1.5);
+          const tipY = py + ny * (tabLen - 1.5);
+          const hw = tabWidth / 2;
+          tabs.push(cleanPolygon([
             [baseX - ux * hw, baseY - uy * hw],
             [baseX + ux * hw, baseY + uy * hw],
             [tipX + ux * hw, tipY + uy * hw],
             [tipX - ux * hw, tipY - uy * hw],
-          ]);
-          out.push({
-            edge,
-            poly,
-            centre: [(baseX + tipX) / 2, (baseY + tipY) / 2],
-            width: slot.width,
-          });
+          ]));
         }
       }
-      return out;
-    };
-
-    const buildGable = (side: 'left' | 'right'): Part2D => {
-      const origin: V3 = [side === 'left' ? -L.gableX : L.gableX, L.wallTop, 0];
-      const rotation: V3 = eulerFromFrame([0, 0, 1], [0, 1, 0]);
-      const gb = L.gableHalfBase;
-      const apex = L.gableApex;
-      const rearX = -(L.depth / 2 + o.eaveOverhang * Math.cos(L.pitchRad));
-      const rearY = -o.eaveOverhang * Math.sin(L.pitchRad);
-      const triangle: Point2D[] = [
-        [-gb, 0],
-        [gb, 0],
-        [0, apex],
-      ];
-      const pivotLocal: Point2D = [rearX, rearY];
-      const neck = thickSegment([0, 0], pivotLocal, 9);
-      const ear = circlePoints(pivotLocal[0], pivotLocal[1], 6, 32);
-      const tabs = gableTabs();
-      const outer = unionShapes([triangle, neck, ear, ...tabs.map((tab) => tab.poly)])[0] ?? triangle;
-
+      void rearPivot;
+      const outer = unionShapes([triangle, neck, ear, ...tabs])[0] ?? triangle;
       const holes: Contour2D[] = [];
-      // Circular 4-pane attic window.
-      const atticR = Math.min(17, apex * 0.34);
-      const atticCy = Math.max(atticR + 4, apex * 0.42);
-      if (o.atticWindowShape !== 'none') {
-        const panes =
-          o.atticWindowShape === 'round'
-            ? circlePanePolys(0, atticCy, atticR, mullion)
-            : windowPanePolys(0, atticCy, atticR * 2, atticR * 2, true, mullion);
-        panes.forEach((pane, i) =>
-          holes.push({
-            id: `hb-gable-${side}-attic-${i}`,
-            points: canonicalHoleWinding(pane),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          })
-        );
+      if (o.atticWindowStyle !== 'none') {
+        const atticR = Math.min(17, L.gableApex * 0.34);
+        const atticCy = Math.max(atticR + 4, L.gableApex * 0.42);
+        const shape = atticShape(o.atticWindowStyle, 0, atticCy, atticR * 2, atticR * 2, mullion);
+        shape.holes.forEach((h, i) => holes.push({
+          id: `hb-gable-${side}-attic-${i}`, points: canonicalHoleWinding(h), isHole: true, closed: true, layer: 'cut',
+        }));
+        // The lid-gable attic overlay is attached directly to the gable below
+        // (it must inherit the lid hinge group, so it cannot ride the wall
+        // overlay pass).
       }
-      holes.push({
-        id: `hb-gable-${side}-hinge-hole`,
-        points: canonicalHoleWinding(circlePoints(pivotLocal[0], pivotLocal[1], (t + 1) / 2, 32)),
-        isHole: true,
-        closed: true,
-        layer: 'cut',
-      });
+      if (o.roofAccess === 'rear_hinged_full') {
+        holes.push({ id: `hb-gable-${side}-hinge`, points: canonicalHoleWinding(circlePoints(rearX, rearY, (t + 1) / 2, 32)), isHole: true, closed: true, layer: 'cut' });
+      }
       const part = buildPanelPart({
         id: `hb-gable-${side}`,
         name: `Gable End — ${side}`,
@@ -1918,150 +2323,150 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
         thickness: t,
         outer,
         holes,
-        engravings: [
-          {
-            id: `hb-gable-${side}-attic-guide`,
-            points: circlePoints(0, atticCy, atticR + 3.5, 48),
-            isHole: false,
-            closed: true,
-          },
-        ],
-        meta: {
-          hingeGroupId: 'house-roof-lid',
-          hingePivotWorld: L.hingePivot,
-          hingeAxis: L.hingeAxis,
-          maxOpenAngleDeg: L.hingeMaxAngleDeg,
-          hingeDirection: -1,
-        },
+        meta: L.lidHinge
+          ? {
+              hingeGroupId: L.lidHinge.groupId,
+              hingePivotWorld: L.lidHinge.pivot,
+              hingeAxis: L.lidHinge.axis,
+              maxOpenAngleDeg: L.lidHinge.maxAngleDeg,
+              hingeDirection: L.lidHinge.direction,
+            }
+          : L.liftGroupId
+            ? { liftGroupId: L.liftGroupId, liftDistanceMm: L.liftDistance }
+            : {},
       });
       placeAtLocalOrigin(part, origin, rotation);
       parts.push(part);
+      // Register the gable tabs to the roofs for the rigid lid.
+      for (const roofSide of ['front', 'back'] as const) {
+        const roofPart = roofSide === 'front' ? roofFront : roofBack;
+        for (const d of lidTabDistances()) {
+          const world = partLocalToWorld(roofPart, partWorldToLocal(roofPart, partLocalToWorld(part, [0, L.gableApex * (1 - d / Math.hypot(L.gableHalfBase, L.gableApex))])));
+          register('angled', part, roofPart, world, tabWidth, 0.5 + t + 0.4, t, `hb-j-gable-${side}-${roofSide}-${d.toFixed(1)}`);
+        }
+      }
       return part;
     };
-    const gableLeft = buildGable('left');
-    const gableRight = buildGable('right');
-
-    // Gable tabs → roof slot records (angled through-joints).
-    const tabs = gableTabs();
-    for (const gablePart of [gableLeft, gableRight]) {
-      for (const tab of tabs) {
-        const roofPart = tab.edge > 0 ? roofFront : roofBack;
-        const raw = partLocalToWorld(gablePart, tab.centre);
-        // The gable mid-plane and the roof mid-plane intersect in a line; the
-        // pair centre must lie exactly on that line or the world audit sees a
-        // half-thickness projection error.
-        const world = partLocalToWorld(roofPart, partWorldToLocal(roofPart, raw));
-        register(
-          'angled',
-          gablePart,
-          roofPart,
-          world,
-          tab.width,
-          gableTabLen,
-          t,
-          `hb-j-gable-${gablePart.id}-${tab.edge > 0 ? 'f' : 'b'}-${Math.round(tab.centre[0] * 10)}`
-        );
+    const lidLeft = buildLidGable('left');
+    const lidRight = buildLidGable('right');
+    if (o.atticWindowStyle !== 'none' && o.includeWindowFrames) {
+      for (const [side, gable] of [['left', lidLeft], ['right', lidRight]] as const) {
+        const atticR = Math.min(17, L.gableApex * 0.34);
+        const atticCy = Math.max(atticR + 4, L.gableApex * 0.42);
+        const shape = atticShape(o.atticWindowStyle, 0, atticCy, atticR * 2, atticR * 2, mullion);
+        if (shape.frameOuter.length < 3) continue;
+        const overlay = buildPanelPart({
+          id: `hb-attic-frame-${side}`,
+          name: 'Attic Window Overlay Frame',
+          nameAr: side === 'left' ? 'إطار النافذة العلوية — يسار' : 'إطار النافذة العلوية — يمين',
+          thickness: aT,
+          outer: shape.frameOuter,
+          holes: shape.frameHoles.map((h, i) => ({ id: `attic-bore-${i}`, points: canonicalHoleWinding(h), isHole: true, closed: true, layer: 'cut' })),
+          extrudeDepth: aT,
+          material: 'acrylic',
+          meta: L.lidHinge
+            ? {
+                hingeGroupId: L.lidHinge.groupId,
+                hingePivotWorld: L.lidHinge.pivot,
+                hingeAxis: L.lidHinge.axis,
+                maxOpenAngleDeg: L.lidHinge.maxAngleDeg,
+                hingeDirection: L.lidHinge.direction,
+              }
+            : L.liftGroupId
+              ? { liftGroupId: L.liftGroupId, liftDistanceMm: L.liftDistance }
+              : {},
+        });
+        const rotation: V3 = eulerFromFrame([0, 0, 1], [0, 1, 0]);
+        const origin: V3 = [side === 'left' ? -L.gableX : L.gableX, L.wallTop, 0];
+        placeAtLocalOrigin(overlay, origin, rotation, (side === 'left' ? 1 : -1) * (t / 2 + aT / 2 + 0.15));
+        parts.push(overlay);
+        void gable;
       }
     }
   }
 
-  /* ── 7. Front swinging hasp latch (preset 1) ───────────────────────────── */
-  if (o.preset === 'hinged_gift_house' && o.includeFrontLatch) {
+  /* ── 8. Front hasp latch ───────────────────────────────────────────────── */
+  let stapleCenterWorld: V3 = [0, t + H - 22, D / 2 + 8];
+  if (o.includeFrontLatch) {
+    const frontWall = wallParts['hb-wall-front'];
+    const doorFrameTop = frontWall
+      ? t + 10 + Math.min(96, H * 0.68) + 4
+      : t + H - 40;
+    const stapleWorldY = Math.max(doorFrameTop + 8, t + H - 22);
+    const slotLocalY = stapleWorldY - t;
+    stapleCenterWorld = [0, stapleWorldY, D / 2 + 8];
+    if (frontWall) {
+      // The wall already carries the staple slot at H-22; move it if the door
+      // frame is taller. Both are generated here for exact clearance.
+      const slot = frontWall.contours.find((c) => c.id?.includes('staple-slot'));
+      if (slot) {
+        const localY = slotLocalY;
+        const b = bboxOf(slot.points);
+        const dy = localY - (b.y0 + b.y1) / 2;
+        if (Math.abs(dy) > 0.01) {
+          slot.points = canonicalHoleWinding(slot.points.map(([x, y]) => [x, y + dy] as Point2D));
+          frontWall.bounds = boundsOf(frontWall.contours.flatMap((c) => c.points));
+        }
+      }
+    }
     const pivot = L.latchPivot;
     const bracketRotation: V3 = eulerFromFrame([1, 0, 0], [0, 1, 0]);
-    // Bracket local origin = pivot; plate 20 wide, from y=-6 to y=+8,
-    // with a vertical tab 18 wide rising through the sloped roof.
-    const bracketOuter: Point2D[] = [
-      [-10, -6],
-      [10, -6],
-      [10, 8],
-      [-10, 8],
-    ];
-    const tabLen = (L.ridgeProjection + 0.6);
-    const bracketTab = rectPts(-9, 8, 18, tabLen + 6);
+    const bracketOuter = [[-10, -4], [10, -4], [10, 8], [-10, 8]] as Point2D[];
+    const tabLen = L.ridgeProjection + 0.6;
     const bracketPart = buildPanelPart({
       id: 'hb-latch-bracket',
       name: 'Hasp Latch Bracket',
       nameAr: 'حاملة القفل الأمامي',
       thickness: t,
-      outer: unionShapes([bracketOuter, bracketTab])[0] ?? bracketOuter,
-      holes: [
-        {
-          id: 'hb-latch-bracket-pivot',
-          points: canonicalHoleWinding(circlePoints(0, 0, (t + 1.2) / 2, 32)),
-          isHole: true,
-          closed: true,
-          layer: 'cut',
-        },
-      ],
-      meta: {
-        hingeGroupId: 'house-roof-lid',
-        hingePivotWorld: L.hingePivot,
-        hingeAxis: L.hingeAxis,
-        maxOpenAngleDeg: L.hingeMaxAngleDeg,
-        hingeDirection: -1,
-      },
+      // The plate itself crosses the sloped roof through its slot: no extra tab.
+      outer: cleanPolygon(bracketOuter),
+      holes: [{ id: 'hb-latch-bracket-pivot', points: canonicalHoleWinding(circlePoints(0, 0, (t + 1.2) / 2, 32)), isHole: true, closed: true, layer: 'cut' }],
+      meta: (() => {
+        const host = L.frontHinge ?? L.lidHinge;
+        if (host) {
+          return {
+            hingeGroupId: host.groupId,
+            hingePivotWorld: host.pivot,
+            hingeAxis: host.axis,
+            maxOpenAngleDeg: host.maxAngleDeg,
+            hingeDirection: host.direction,
+          };
+        }
+        return L.liftGroupId ? { liftGroupId: L.liftGroupId, liftDistanceMm: L.liftDistance } : {};
+      })(),
     });
-    // The bracket hangs from the roof's front eave, in front of the wall.
     placeAtLocalOrigin(bracketPart, [pivot[0], pivot[1], pivot[2]], bracketRotation);
     parts.push(bracketPart);
-
-    // Register the bracket tab through the sloped roof. The mating point is the
-    // exact intersection of the bracket's z-plane and the roof's mid-plane.
     const roofSlotLy = -pivot[2] / Math.cos(L.pitchRad);
-    register(
-      'angled',
-      bracketPart,
-      roofFront,
-      partLocalToWorld(roofFront, [0, roofSlotLy]),
-      18,
-      tabLen,
-      L.ridgeProjection,
-      'hb-j-latch-bracket-roof'
-    );
+    register('angled', bracketPart, roofFront, partLocalToWorld(roofFront, [0, roofSlotLy]), 18, tabLen, L.ridgeProjection, 'hb-j-latch-bracket-roof');
 
-    const barRotation: V3 = eulerFromFrame([1, 0, 0], [0, 1, 0]);
     const barLength = 26;
     const barSlotW = t + 1.2;
-    // Deep enough that the full staple strip (y 115.6–127.6) clears the bar.
-    const barSlotDepth = 20;
-    const barOuter: Point2D[] = [
-      [-5, 0],
-      [5, 0],
-      [5, -barLength],
-      [-5, -barLength],
-    ];
-    const slotPts = rectPts(-barSlotW / 2, -barLength - 1, barSlotW, barSlotDepth + 1);
-    const barPieces = differenceShapes([barOuter], [slotPts]);
+    const barOuter = [[-5, 0], [5, 0], [5, -barLength], [-5, -barLength]] as Point2D[];
+    const barSlot = rectPts(-barSlotW / 2, -barLength - 1, barSlotW, 24);
     const barPart = buildPanelPart({
       id: 'hb-latch-bar',
       name: 'Swinging Hasp Bar',
       nameAr: 'قضيب القفل المتأرجح',
       thickness: t,
-      outer: barPieces[0] ?? barOuter,
-      holes: [
-        {
-          id: 'hb-latch-bar-pivot',
-          points: canonicalHoleWinding(circlePoints(0, 0, (t + 1.2) / 2, 32)),
-          isHole: true,
-          closed: true,
-          layer: 'cut',
-        },
-      ],
-      meta: {
-        hingeGroupId: 'house-latch',
-        hingeParentGroupId: 'house-roof-lid',
-        hingePivotWorld: [pivot[0], pivot[1], pivot[2] + 6],
-        hingeAxis: [0, 0, 1],
-        maxOpenAngleDeg: 90,
-        hingeDirection: 1,
-      },
+      outer: differenceShapes([barOuter], [barSlot])[0] ?? barOuter,
+      holes: [{ id: 'hb-latch-bar-pivot', points: canonicalHoleWinding(circlePoints(0, 0, (t + 1.2) / 2, 32)), isHole: true, closed: true, layer: 'cut' }],
+      meta: (() => {
+        const host = L.frontHinge ?? L.lidHinge;
+        if (!host) return { liftGroupId: L.liftGroupId ?? 'house-roof-lid', liftDistanceMm: L.liftDistance };
+        return {
+          hingeGroupId: 'house-latch',
+          hingeParentGroupId: host.groupId,
+          hingePivotWorld: [pivot[0], pivot[1], pivot[2] + 6],
+          hingeAxis: [0, 0, 1],
+          maxOpenAngleDeg: 90,
+          hingeDirection: 1,
+        };
+      })(),
     });
-    placeAtLocalOrigin(barPart, [pivot[0], pivot[1], pivot[2] + 6], barRotation);
+    placeAtLocalOrigin(barPart, [pivot[0], pivot[1], pivot[2] + 6], bracketRotation);
     parts.push(barPart);
 
-    // Wooden pin through bracket + bar (a flat key so it can be laser cut).
-    // Cross-section t·0.75 × t fits through the Ø(t + 1.2) holes.
     const pinCenterZ = pivot[2] + 5;
     const pinRotation: V3 = eulerFromFrame([0, 0, 1], [1, 0, 0]);
     const pinPart = buildPanelPart({
@@ -2070,325 +2475,252 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
       nameAr: 'مسمار القفل الخشبي',
       thickness: t,
       outer: roundedRectPoints(-5, -(t * 0.36), 10, t * 0.72, t * 0.28, 8),
-      meta: {
-        hingeGroupId: 'house-latch',
-        hingeParentGroupId: 'house-roof-lid',
-        hingePivotWorld: [pivot[0], pivot[1], pinCenterZ],
-        hingeAxis: [0, 0, 1],
-        maxOpenAngleDeg: 90,
-        hingeDirection: 1,
-      },
+      meta: (() => {
+        const host = L.frontHinge ?? L.lidHinge;
+        if (!host) return { liftGroupId: L.liftGroupId ?? 'house-roof-lid', liftDistanceMm: L.liftDistance };
+        return {
+          hingeGroupId: 'house-latch',
+          hingeParentGroupId: host.groupId,
+          hingePivotWorld: [pivot[0], pivot[1], pinCenterZ],
+          hingeAxis: [0, 0, 1],
+          maxOpenAngleDeg: 90,
+          hingeDirection: 1,
+        };
+      })(),
     });
     placeAtLocalOrigin(pinPart, [pivot[0], pivot[1], pinCenterZ], pinRotation);
     parts.push(pinPart);
 
-    // Protruding wooden staple through the front wall + wall joint record.
-    const stapleWorld = L.stapleCenter;
+    // Protruding staple strip through the front wall.
     const stapleRotation: V3 = eulerFromFrame([0, 0, 1], [0, 1, 0]);
-    const stapleLength = 24;
     const staplePart = buildPanelPart({
       id: 'hb-latch-staple',
       name: 'Protruding Wooden Staple',
       nameAr: 'عرشور القفل الخشبي',
       thickness: t,
-      outer: roundedRectPoints(-stapleLength / 2, -6, stapleLength, 12, 3, 8),
-      holes: [
-        {
-          id: 'hb-latch-staple-hole',
-          points: canonicalHoleWinding(circlePoints(7, 0, 2.4, 24)),
-          isHole: true,
-          closed: true,
-          layer: 'cut',
-        },
-      ],
+      outer: roundedRectPoints(-12, -5, 24, 10, 3, 8),
+      holes: [{ id: 'hb-latch-staple-hole', points: canonicalHoleWinding(circlePoints(7, 0, 2.4, 24)), isHole: true, closed: true, layer: 'cut' }],
     });
-    placeAtLocalOrigin(staplePart, [stapleWorld[0], stapleWorld[1], stapleWorld[2] + 2], stapleRotation);
+    placeAtLocalOrigin(staplePart, [0, stapleCenterWorld[1], D / 2 + 8], stapleRotation);
     parts.push(staplePart);
-    const frontWall = wallParts['hb-wall-front'];
-    if (frontWall) {
-      register('mortise', staplePart, frontWall, [0, stapleWorld[1], frontZ], t, t, t, 'hb-j-staple-wall');
-    }
-  }
+    if (frontWall) register('mortise', staplePart, frontWall, [0, stapleCenterWorld[1], frontZ], t, t, t, 'hb-j-staple-wall');
 
-  /* ── 8. Hinge keeper rings + side-wall lugs (preset 1) ─────────────────── */
-  if (o.preset === 'hinged_gift_house') {
-    for (const side of ['left', 'right'] as const) {
-      const x = side === 'left' ? -(L.width / 2 - t / 2) : L.width / 2 - t / 2;
-      const ring = buildPanelPart({
-        id: `hb-hinge-ring-${side}`,
-        name: `Hinge Keeper Ring — ${side}`,
-        nameAr: side === 'left' ? 'حلقة مفصل — يسار' : 'حلقة مفصل — يمين',
-        thickness: t,
-        outer: circlePoints(0, 0, 6, 32),
-        holes: [
-          {
-            id: `hb-hinge-ring-${side}-bore`,
-            points: canonicalHoleWinding(circlePoints(0, 0, (t + 1) / 2, 32)),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          },
-        ],
-      });
-      const rotation: V3 = eulerFromFrame([0, 0, 1], [0, 1, 0]);
-      placeAtLocalOrigin(ring, [x + (side === 'left' ? -t / 2 - 0.4 : t / 2 + 0.4), L.hingePivot[1], L.hingePivot[2]], rotation);
-      parts.push(ring);
-    }
-  }
-
-  /* ── 9. Raised acrylic overlays ────────────────────────────────────────── */
-  const aT = L.overlayThickness;
-  const overlayOffset = t / 2 + aT / 2 + 0.15;
-
-
-  const addWindowOverlay = (
-    wall: WallBuild,
-    win: { cx: number; cy: number; w: number; h: number; arch: boolean },
-    idx: number
-  ) => {
-    const wallPart = wallParts[wall.id];
-    if (!wallPart) return;
-    const frameOuter = win.arch
-      ? archOutline(win.cx, win.cy - win.h / 2 - 3, win.w + 6, win.h + 6)
-      : roundedRectPoints(win.cx - win.w / 2 - 3, win.cy - win.h / 2 - 3, win.w + 6, win.h + 6, 3, 8);
-    const panes = windowPanePolys(win.cx, win.cy, win.w, win.h, win.arch, mullion);
-    const part = buildPanelPart({
-      id: `hb-win-frame-${wall.id.replace('hb-wall-', '').replace('hb-gable-', '')}-${idx}`,
-      name: 'Protruding Acrylic Window Frame',
-      nameAr: 'إطار نافذة أكريليك بارز',
+    // Flat white padlock silhouette, strictly coplanar with the front wall.
+    // 20 mm body seated between the door frame top and the wall notch.
+    const padlockCy = t + H - 23;
+    const padlockOuter = roundedRectPoints(W / 2 - 14, padlockCy - 10, 28, 20, 4, 8);
+    const padlock = buildPanelPart({
+      id: 'hb-padlock-decor',
+      name: 'White Padlock Silhouette',
+      nameAr: 'زخرفة القفل الأبيض',
       thickness: aT,
-      outer: frameOuter,
-      holes: panes.map((pane, i) => ({
-        id: `pane-${i}`,
-        points: canonicalHoleWinding(pane),
-        isHole: true,
-        closed: true,
-        layer: 'cut',
-      })),
+      outer: padlockOuter,
+      holes: [{ id: 'hb-padlock-bore', points: canonicalHoleWinding(roundedRectPoints(W / 2 - 9, padlockCy - 7, 18, 14, 4, 8)), isHole: true, closed: true, layer: 'cut' }],
       extrudeDepth: aT,
       material: 'acrylic',
     });
-    repositionOverlayOnWall(part, wall);
-    parts.push(part);
-  };
-
-  if (o.includeWindowFrames) {
-    for (const { wall } of overlayFramesFor) {
-      wall.windows.forEach((win, i) => addWindowOverlay(wall, win, i));
-    }
+    const spec = wallSpecs['hb-wall-front'];
+    if (spec) placeOverlay(parts, padlock, spec, 0);
   }
 
-  // Arched door overlay frame (preset 1).
-  if (o.preset === 'hinged_gift_house') {
-    const frontWallPart = wallParts['hb-wall-front'];
-    if (frontWallPart) {
-      const W = L.width;
-      const doorW = Math.min(58, W * 0.26);
-      const doorH = Math.min(96, L.wallHeight * 0.68);
-      const frame = archOutline(W / 2, 10 - 4, doorW + 8, doorH + 8);
-      const hole = archOutline(W / 2, 10, doorW, doorH);
-      const part = buildPanelPart({
-        id: 'hb-door-frame',
-        name: 'Arched Door Overlay Frame',
-        nameAr: 'إطار الباب المقوّس البارز',
-        thickness: aT,
-        outer: frame,
-        holes: [{ id: 'hb-door-frame-bore', points: canonicalHoleWinding(hole), isHole: true, closed: true, layer: 'cut' }],
-        extrudeDepth: aT,
-        material: 'acrylic',
-      });
-      const wall = wallSpecs['hb-wall-front'];
-      if (wall) repositionOverlayOnWall(part, wall);
-      parts.push(part);
-    }
+  /* ── 9. Carry handle ───────────────────────────────────────────────────── */
+  if (o.hasCarryHandle) {
+    const handleHeight = 52;
+    const baseY = L.ridgeY + t / (2 * Math.cos(L.pitchRad)) + 2;
+    const span = (isP1 ? W : D) - 2 * t - 16;
+    const outer = cleanPolygon([
+      [-span / 2, 0], [span / 2, 0], [span / 2, 14], [10, handleHeight], [-10, handleHeight], [-span / 2, 14],
+    ]);
+    const rotation: V3 = isP1 ? eulerFromFrame([1, 0, 0], [0, 1, 0]) : eulerFromFrame([0, 0, 1], [0, 1, 0]);
+    const origin: V3 = isP1 ? [0, baseY, 0] : [0, baseY, 0];
+    const handle = buildPanelPart({
+      id: 'hb-carry-handle',
+      name: 'Cottage Carry Handle',
+      nameAr: 'مقبض حمل البيت',
+      thickness: t,
+      outer,
+      holes: [{
+        id: 'hb-carry-handle-grip',
+        points: canonicalHoleWinding(roundedRectPoints(-span * 0.18, handleHeight * 0.55, span * 0.36, 9, 4.5, 8)),
+        isHole: true,
+        closed: true,
+        layer: 'cut',
+      }],
+      meta: L.lidHinge
+        ? { hingeGroupId: L.lidHinge.groupId, hingePivotWorld: L.lidHinge.pivot, hingeAxis: L.lidHinge.axis, maxOpenAngleDeg: L.lidHinge.maxAngleDeg, hingeDirection: L.lidHinge.direction }
+        : L.liftGroupId
+          ? { liftGroupId: L.liftGroupId, liftDistanceMm: L.liftDistance }
+          : {},
+    });
+    placeAtLocalOrigin(handle, origin, rotation);
+    parts.push(handle);
+  }
 
-    // Decorative white padlock silhouette around the staple.
-    if (o.includeFrontLatch) {
-      const frontWallPart = wallParts['hb-wall-front'];
-      if (frontWallPart) {
-        const cx = L.width / 2;
-        const cy = L.wallHeight - 26;
-        const body = roundedRectPoints(cx - 14, cy - 16, 28, 26, 6, 10);
-        const shackle = [
-          ...arcPoints(cx, cy + 10, 9, 0, 180, 24).map(([x, y]) => [x, y + 0] as Point2D),
-        ];
-        const outer = unionShapes([body, ...shackle.map((_, i) => thickSegment(shackle[i], shackle[(i + 1) % shackle.length], 4))])[0] ?? body;
-        // Bore tall enough that the protruding staple passes cleanly through.
-        const bore = roundedRectPoints(cx - 9, cy - 11, 18, 22, 4, 8);
-        const part = buildPanelPart({
-          id: 'hb-padlock-decor',
-          name: 'White Padlock Silhouette',
-          nameAr: 'زخرفة القفل الأبيض',
-          thickness: aT,
-          outer,
-          holes: [
-            {
-              id: 'hb-padlock-bore',
-              points: canonicalHoleWinding(bore),
-              isHole: true,
-              closed: true,
-              layer: 'cut',
-            },
-          ],
-          extrudeDepth: aT,
-          material: 'acrylic',
+  /* ── 10b. Lift-off corner locator stops ────────────────────────────────── */
+  if (L.liftGroupId) {
+    const locRot: V3 = eulerFromFrame([1, 0, 0], [0, 0, -1]);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const stop = buildPanelPart({
+          id: `hb-lift-locator-${sx < 0 ? 'l' : 'r'}-${sz < 0 ? 'b' : 'f'}`,
+          name: 'Lift-Off Locator Stop',
+          nameAr: 'مصد التوجيه لرفع السقف',
+          thickness: t,
+          outer: roundedRectPoints(-6, -6, 12, 12, 2, 4),
+          meta: { liftGroupId: L.liftGroupId, liftDistanceMm: L.liftDistance },
         });
-        const wall = wallSpecs['hb-wall-front'];
-        if (wall) repositionOverlayOnWall(part, wall);
-        parts.push(part);
+        placeAtLocalOrigin(
+          stop,
+          [sx * (W / 2 - t - 8), L.wallTop - 3, sz * (D / 2 - t - 8)],
+          locRot
+        );
+        parts.push(stop);
       }
     }
   }
 
-  function repositionOverlayOnWall(part: Part2D, wall: WallBuild): void {
+  /* ── 10. Acrylic overlays (windows, attic, door) ──────────────────────── */
+  function repositionOverlay(part: Part2D, wall: WallBuild): void {
     const b = part.bounds;
     const cx = (b.minX + b.maxX) / 2;
     const cy = (b.minY + b.maxY) / 2;
     const off = rotateLocalToWorld([cx, cy, 0], wall.rotation);
+    const offset = t / 2 + aT / 2 + 0.15;
     part.assemblyTransform = {
       position: [
-        wall.origin[0] + off[0] + wall.outward[0] * overlayOffset,
-        wall.origin[1] + off[1] + wall.outward[1] * overlayOffset,
-        wall.origin[2] + off[2] + wall.outward[2] * overlayOffset,
+        wall.origin[0] + off[0] + wall.outward[0] * offset,
+        wall.origin[1] + off[1] + wall.outward[1] * offset,
+        wall.origin[2] + off[2] + wall.outward[2] * offset,
       ],
       rotation: wall.rotation,
       normal: wall.outward,
     };
   }
-
-  // Ornate attic rings on preset 1 gables.
-  if (o.preset === 'hinged_gift_house' && o.atticWindowShape !== 'none' && o.includeWindowFrames) {
-    for (const side of ['left', 'right'] as const) {
-      const gable = wallParts[`hb-gable-${side}`];
-      if (!gable) continue;
-      const gableT = gable.assemblyTransform;
-      if (!gableT) continue;
-      const atticR = Math.min(17, L.gableApex * 0.34);
-      const atticCy = Math.max(atticR + 4, L.gableApex * 0.42);
-      const rotation: V3 = eulerFromFrame([0, 0, 1], [0, 1, 0]);
-      const origin: V3 = [side === 'left' ? -L.gableX : L.gableX, L.wallTop, 0];
-      const part = buildPanelPart({
-        id: `hb-attic-ring-${side}`,
-        name: 'Ornate Attic Window Ring',
-        nameAr: 'حلقة نافذة علوية مزخرفة',
-        thickness: aT,
-        outer: ornateRing(0, atticCy, atticR),
-        holes: [
-          {
-            id: `hb-attic-ring-${side}-bore`,
-            points: canonicalHoleWinding(circlePoints(0, atticCy, atticR, 48)),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          },
-        ],
-        extrudeDepth: aT,
-        material: 'acrylic',
-      });
-      placeAtLocalOrigin(
-        part,
-        origin,
-        rotation,
-        (side === 'left' ? 1 : -1) * (t / 2 + aT / 2 + 0.15)
-      );
-      parts.push(part);
-    }
+  function placeOverlay(_parts: Part2D[], part: Part2D, wall: WallBuild, _extra: number): void {
+    repositionOverlay(part, wall);
+    _parts.push(part);
   }
-
-  // Preset 2 attic window overlays (arched white acrylic frames).
-  if (o.preset === 'illuminated_photo_house' && o.includeWindowFrames && o.atticWindowShape !== 'none') {
-    const W = L.width;
-    const apexH = Math.max(20, (W / 2 - 0.5 / Math.tan(L.pitchRad)) * Math.tan(L.pitchRad));
-    const atticCy = L.wallHeight + Math.min(30, apexH * 0.45);
-    const atticW = Math.min(36, W * 0.22);
-    const atticH = Math.min(34, apexH * 0.55);
-    for (const side of ['front', 'back'] as const) {
-      const wall = wallSpecs[`hb-gable-${side}`];
-      if (!wall) continue;
-      const outer = archOutline(W / 2, atticCy - atticH / 2 - 3, atticW + 6, atticH + 6);
-      const hole = archOutline(W / 2, atticCy - atticH / 2, atticW, atticH);
-      const part = buildPanelPart({
-        id: `hb-attic-frame-${side}`,
-        name: `Attic Window Overlay Frame — ${side}`,
-        nameAr: side === 'front' ? 'إطار النافذة العلوية — أمامي' : 'إطار النافذة العلوية — خلفي',
+  if (o.includeWindowFrames) {
+    frameJobs.forEach((job, index) => {
+      if (!job.shape.frameOuter || job.shape.frameOuter.length < 3) return;
+      const wall = wallSpecs[job.wall.id];
+      if (!wall) return;
+      const overlay = buildPanelPart({
+        id: `hb-frame-${job.kind}-${wall.id.replace('hb-wall-', '').replace('hb-gable-', 'g')}-${index}`,
+        name: job.kind === 'attic' ? 'Attic Window Frame' : 'Protruding Window Frame',
+        nameAr: job.kind === 'attic' ? 'إطار نافذة علوية' : 'إطار نافذة أكريليك بارز',
         thickness: aT,
-        outer,
-        holes: [
-          {
-            id: `hb-attic-frame-${side}-bore`,
-            points: canonicalHoleWinding(hole),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          },
-        ],
-        extrudeDepth: aT,
-        material: 'acrylic',
-      });
-      repositionOverlayOnWall(part, wall);
-      parts.push(part);
-    }
-  }
-
-  /* ── 10. Raised roof script + accent hearts ────────────────────────────── */
-  const roofTextSize = Math.max(8, Math.min(26, L.roofSlopeLen * 0.16));
-  const addRoofText = (side: 'front' | 'back') => {
-    if (o.roofTextMode === 'none') return;
-    if (o.roofTextMode === 'front' && side !== 'front') return;
-    const text = o.roofText.trim();
-    if (!text) return;
-    const shape = raisedTextShape(text, roofTextSize);
-    if (shape.outers.length === 0) return;
-    const slot = roofHolePlan[side];
-    const cy = slot ? -L.roofSlopeLen + 18 : -L.roofSlopeLen * 0.62;
-    const maxTextW = L.ridgeLen * 0.68;
-    const maxTextH = Math.max(10, L.roofSlopeLen * 0.22);
-    const all = [...shape.outers, ...shape.holes].flat();
-    const b = boundsOf(all);
-    const s = Math.min(maxTextW / Math.max(1e-6, b.width), maxTextH / Math.max(1e-6, b.height));
-    const mx = (b.minX + b.maxX) / 2;
-    const my = (b.minY + b.maxY) / 2;
-    const map = (pts: Point2D[]): Point2D[] =>
-      cleanPolygon(pts.map(([x, y]) => [0 + (x - mx) * s, cy + (y - my) * s] as Point2D));
-    const mappedOuters = shape.outers.map(map);
-    const mappedHoles = shape.holes.map(map);
-    const rotation = roofFrames[side].rotation;
-    mappedOuters.forEach((outer, i) => {
-      const ownHoles = mappedHoles.filter((h) => pointInPoly(h[0], outer));
-      const part = buildPanelPart({
-        id: `hb-roof-text-${side}${mappedOuters.length > 1 ? `-${i}` : ''}`,
-        name: 'Raised Roof Script',
-        nameAr: 'عبارة السقف البارزة',
-        thickness: aT,
-        outer,
-        holes: ownHoles.map((poly, hi) => ({
-          id: `counter-${hi}`,
-          points: canonicalHoleWinding(poly),
-          isHole: true,
-          closed: true,
-          layer: 'cut',
+        outer: job.shape.frameOuter,
+        holes: job.shape.frameHoles.map((h, i) => ({
+          id: `bore-${i}`, points: canonicalHoleWinding(h), isHole: true, closed: true, layer: 'cut',
         })),
         extrudeDepth: aT,
         material: 'acrylic',
       });
-      placeAtLocalOrigin(part, roofFrames[side].origin, rotation, t / 2 + aT / 2 + 0.12);
+      placeOverlay(parts, overlay, wall, 0);
+      if (job.shape.sill) {
+        const sill = buildPanelPart({
+          id: `hb-sill-${wall.id.replace('hb-wall-', '')}-${index}`,
+          name: 'Window Box Sill',
+          nameAr: 'حافة صندوق النافذة',
+          thickness: aT,
+          outer: job.shape.sill,
+          extrudeDepth: aT,
+          material: 'acrylic',
+        });
+        placeOverlay(parts, sill, wall, 0);
+      }
+    });
+    // Door frame overlay.
+    if (o.doorStyle !== 'none') {
+      const frontWall = wallParts[isP1 ? 'hb-wall-front' : 'hb-gable-front'];
+      const spec = wallSpecs[isP1 ? 'hb-wall-front' : 'hb-gable-front'];
+      if (frontWall && spec) {
+        const d = isP1
+          ? { cx: W / 2, y0: 10, w: Math.min(58, W * 0.26), h: Math.min(96, H * 0.68) }
+          : { cx: W * 0.3, y0: 8, w: Math.min(44, W * 0.25), h: Math.min(54, H * 0.46) };
+        const holes = doorOpening(o.doorStyle, d.cx, d.y0, d.w, d.h, mullion);
+        const fr = doorFrameShape(o.doorStyle, d.cx, d.y0, d.w, d.h, holes);
+        if (fr) {
+          const overlay = buildPanelPart({
+            id: 'hb-door-frame',
+            name: 'Door Overlay Frame',
+            nameAr: 'إطار الباب البارز',
+            thickness: aT,
+            outer: fr.outer,
+            holes: fr.holes.map((h, i) => ({ id: `door-bore-${i}`, points: canonicalHoleWinding(h), isHole: true, closed: true, layer: 'cut' })),
+            extrudeDepth: aT,
+            material: 'acrylic',
+          });
+          placeOverlay(parts, overlay, spec, 0);
+        }
+      }
+    }
+  }
+
+  /* ── 11. Raised roof script + hearts (same group as their slope) ──────── */
+  const roofOverlay = (side: 'front' | 'back', part: Part2D): void => {
+    const hinge = side === 'front' ? L.frontHinge : L.backHinge;
+    const meta = hinge
+      ? {
+          hingeGroupId: hinge.groupId,
+          hingePivotWorld: hinge.pivot,
+          hingeAxis: hinge.axis,
+          maxOpenAngleDeg: hinge.maxAngleDeg,
+          hingeDirection: hinge.direction,
+        }
+      : L.liftGroupId
+        ? { liftGroupId: L.liftGroupId, liftDistanceMm: L.liftDistance }
+        : L.lidHinge
+          ? {
+              hingeGroupId: L.lidHinge.groupId,
+              hingePivotWorld: L.lidHinge.pivot,
+              hingeAxis: L.lidHinge.axis,
+              maxOpenAngleDeg: L.lidHinge.maxAngleDeg,
+              hingeDirection: L.lidHinge.direction,
+            }
+          : {};
+    part.meta = { ...(part.meta ?? {}), ...meta };
+  };
+  const roofTextSize = Math.max(8, Math.min(26, L.roofSlopeLen * 0.16));
+  const addRoofText = (side: 'front' | 'back') => {
+    if (o.roofTextMode === 'none' || (o.roofTextMode === 'front' && side !== 'front')) return;
+    const text = o.roofText.trim();
+    if (!text) return;
+    const shape = raisedTextShape(text, roofTextSize);
+    if (shape.outers.length === 0) return;
+    const cy = roofHoles[side] ? -L.roofSlopeLen + 20 : -L.roofSlopeLen * 0.6;
+    const fitted = fitShapes(shape, 0, cy, L.ridgeLen * 0.64, Math.max(10, L.roofSlopeLen * 0.2));
+    fitted.outers.forEach((outer, i) => {
+      const ownHoles = fitted.holes.filter((h) => pointInPoly(h[0], outer));
+      const part = buildPanelPart({
+        id: `hb-roof-text-${side}${fitted.outers.length > 1 ? `-${i}` : ''}`,
+        name: 'Raised Roof Script',
+        nameAr: 'عبارة السقف البارزة',
+        thickness: aT,
+        outer,
+        holes: ownHoles.map((h, hi) => ({ id: `counter-${hi}`, points: canonicalHoleWinding(h), isHole: true, closed: true, layer: 'cut' })),
+        extrudeDepth: aT,
+        material: 'acrylic',
+      });
+      placeAtLocalOrigin(part, roofFrames[side].origin, roofFrames[side].rotation, t / 2 + aT / 2 + 0.12);
+      roofOverlay(side, part);
       parts.push(part);
     });
-
     if (o.includeIntertwinedHearts) {
       const heartW = Math.min(20, L.ridgeLen * 0.12);
       for (const sign of [-1, 1]) {
-        const hx = sign * (L.ridgeLen * 0.36);
         const heart = buildPanelPart({
           id: `hb-roof-heart-${side}-${sign < 0 ? 'a' : 'b'}`,
           name: 'Raised Roof Heart',
           nameAr: 'قلب بارز على السقف',
           thickness: aT,
-          outer: heartPoints(hx, cy, heartW, heartW * 0.92, 64),
+          outer: heartPoints(sign * (L.ridgeLen * 0.36), cy, heartW, heartW * 0.92, 64),
           extrudeDepth: aT,
           material: 'acrylic',
         });
-        placeAtLocalOrigin(heart, roofFrames[side].origin, rotation, t / 2 + aT / 2 + 0.12);
+        placeAtLocalOrigin(heart, roofFrames[side].origin, roofFrames[side].rotation, t / 2 + aT / 2 + 0.12);
+        roofOverlay(side, heart);
         parts.push(heart);
       }
     }
@@ -2396,88 +2728,84 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
   addRoofText('front');
   addRoofText('back');
 
-  /* ── 11. Photo retention bezel + preview-only pane (preset 2) ──────────── */
-  if (o.preset === 'illuminated_photo_house') {
-    for (const side of ['front', 'back'] as const) {
-      const slot = roofHolePlan[side];
-      if (!slot) continue;
-      const wallT = L.thickness;
-      const bezelOuter = roundedRectPoints(slot.cx - slot.w / 2 - 6, slot.cy - slot.h / 2 - 6, slot.w + 12, slot.h + 12, 12, 12);
-      const tabs: Point2D[][] = [];
-      const tabW = Math.max(10, t * 2.4);
-      for (const sx of [-1, 1]) {
-        for (const sy of [-1, 1]) {
-          tabs.push(
-            rectPts(
-              slot.cx + sx * (slot.w / 2 + 4) - tabW / 2,
-              slot.cy + sy * (slot.h / 2 + 4) - 3,
-              tabW,
-              6
-            )
-          );
-        }
-      }
-      const retainer = buildPanelPart({
-        id: `hb-photo-retainer-${side}`,
-        name: 'Photo Retention Bezel',
-        nameAr: 'برواز تثبيت الصورة',
-        thickness: wallT,
-        outer: unionShapes([bezelOuter, ...tabs])[0] ?? bezelOuter,
-        holes: [
-          {
-            id: `hb-photo-retainer-${side}-opening`,
-            points: canonicalHoleWinding(roundedRectPoints(slot.cx - slot.w / 2 - 1, slot.cy - slot.h / 2 - 1, slot.w + 2, slot.h + 2, 12, 12)),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          },
-        ],
-        engravings: [
-          {
-            id: `hb-photo-retainer-${side}-glue`,
-            points: roundedRectPoints(slot.cx - slot.w / 2 - 5, slot.cy - slot.h / 2 - 5, slot.w + 10, slot.h + 10, 12, 12),
-            isHole: false,
-            closed: true,
-          },
-        ],
-        meta: { ledGlow: true },
-      });
-      placeAtLocalOrigin(retainer, roofFrames[side].origin, roofFrames[side].rotation, -(t / 2 + wallT / 2 + 0.15));
-      retainer.meta = {
-        ...(retainer.meta ?? {}),
-        hingeGroupId: 'house-roof-lid',
-        hingePivotWorld: L.hingePivot,
-        hingeAxis: L.hingeAxis,
-        maxOpenAngleDeg: L.hingeMaxAngleDeg,
-        hingeDirection: -1,
-      };
-      parts.push(retainer);
+  /* ── 12. Photo retention bezel + preview pane ─────────────────────────── */
+  for (const side of ['front', 'back'] as const) {
+    const slot = roofHoles[side];
+    if (!slot) continue;
+    const bezel = roundedRectPoints(slot.cx - slot.w / 2 - 6, slot.cy - slot.h / 2 - 6, slot.w + 12, slot.h + 12, 12, 12);
+    const retainer = buildPanelPart({
+      id: `hb-photo-retainer-${side}`,
+      name: 'Photo Retention Bezel',
+      nameAr: 'برواز تثبيت الصورة',
+      thickness: t,
+      outer: bezel,
+      holes: [{ id: `hb-photo-retainer-${side}-opening`, points: canonicalHoleWinding(roundedRectPoints(slot.cx - slot.w / 2 - 1, slot.cy - slot.h / 2 - 1, slot.w + 2, slot.h + 2, 12, 12)), isHole: true, closed: true, layer: 'cut' }],
+      meta: { ledGlow: true },
+    });
+    placeAtLocalOrigin(retainer, roofFrames[side].origin, roofFrames[side].rotation, -(t / 2 + t / 2 + 0.15));
+    roofOverlay(side, retainer);
+    parts.push(retainer);
+    const pane = buildPanelPart({
+      id: `hb-photo-pane-${side}`,
+      name: 'Photo Diffuser Pane (3D only)',
+      nameAr: 'لوح إضاءة الصورة (عرض فقط)',
+      thickness: aT,
+      outer: roundedRectPoints(slot.cx - slot.w / 2, slot.cy - slot.h / 2, slot.w, slot.h, 10, 12),
+      extrudeDepth: aT,
+      material: 'acrylic',
+      renderOnly: true,
+      meta: { ledGlow: true },
+    });
+    placeAtLocalOrigin(pane, roofFrames[side].origin, roofFrames[side].rotation, -(t / 2 + aT / 2 + 0.4));
+    roofOverlay(side, pane);
+    parts.push(pane);
+  }
 
-      const pane = buildPanelPart({
-        id: `hb-photo-pane-${side}`,
-        name: 'Photo Diffuser Pane (3D only)',
-        nameAr: 'لوح إضاءة الصورة (عرض ثلاثي الأبعاد فقط)',
+  /* ── 13. Wall lantern (2 pieces) ──────────────────────────────────────── */
+  if (o.hasWallLantern) {
+    const spec = wallSpecs[isP1 ? 'hb-wall-front' : 'hb-gable-front'];
+    const wall = wallParts[isP1 ? 'hb-wall-front' : 'hb-gable-front'];
+    if (spec && wall) {
+      const lanternX = -W * 0.28;
+      const slotY = H - 36;
+      // Mortise slot in the wall (additive cut, keeps the wall's other holes intact).
+      wall.contours.push({
+        id: 'hb-wall-lantern-slot',
+        points: canonicalHoleWinding(rectPts(W / 2 + lanternX - t / 2 - 0.1, slotY - 6, t + 0.2, 12)),
+        isHole: true,
+        closed: true,
+        layer: 'cut',
+      });
+      wall.bounds = boundsOf(wall.contours.flatMap((c) => c.points));
+      const bracket = buildPanelPart({
+        id: 'hb-lantern-bracket',
+        name: 'Wall Lantern Bracket',
+        nameAr: 'حاملة فانوس الحائط',
+        thickness: t,
+        outer: roundedRectPoints(-10, -5, 20, 10, 2, 6),
+      });
+      const rotation: V3 = eulerFromFrame([0, 0, 1], [0, 1, 0]);
+      placeAtLocalOrigin(bracket, [lanternX, t + slotY, D / 2 + 8], rotation);
+      parts.push(bracket);
+      register('mortise', bracket, wall, [lanternX, t + slotY, frontZ], t, t, t, 'hb-j-lantern-bracket');
+      const cage = buildPanelPart({
+        id: 'hb-lantern-cage',
+        name: 'Mini Cottage Lantern Cage',
+        nameAr: 'قفص فانوس الكوخ الصغير',
         thickness: aT,
-        outer: roundedRectPoints(slot.cx - slot.w / 2, slot.cy - slot.h / 2, slot.w, slot.h, 10, 12),
+        outer: cleanPolygon([
+          [lanternX - 13, 0], [lanternX + 13, 0], [lanternX + 13, 18], [lanternX, 30], [lanternX - 13, 18],
+        ]),
+        holes: [{ id: 'hb-lantern-cage-window', points: canonicalHoleWinding(rectPts(lanternX - 7, 7, 14, 12)), isHole: true, closed: true, layer: 'cut' }],
         extrudeDepth: aT,
         material: 'acrylic',
-        renderOnly: true,
-        meta: { ledGlow: true },
       });
-      placeAtLocalOrigin(pane, roofFrames[side].origin, roofFrames[side].rotation, -(t / 2 + aT / 2 + 0.4));
-      pane.meta = {
-        ...(pane.meta ?? {}),
-        hingeGroupId: 'house-roof-lid',
-        hingePivotWorld: L.hingePivot,
-        hingeAxis: L.hingeAxis,
-        maxOpenAngleDeg: L.hingeMaxAngleDeg,
-        hingeDirection: -1,
-      };
-      parts.push(pane);
+      placeAtLocalOrigin(cage, [0, t + slotY + 18, D / 2 + 18], [0, 0, 0]);
+      parts.push(cage);
     }
   }
 
-  /* ── 12. Uploaded SVG ornaments (multi-svg-decor) ──────────────────────── */
+  /* ── 14. Uploaded SVG ornaments ───────────────────────────────────────── */
   for (const [entryIndex, entry] of (o.decor ?? []).entries()) {
     if (!entry.contours || entry.contours.length === 0) continue;
     let contours = entry.contours.map((c) => cleanPolygon(c)).filter((c) => c.length >= 3);
@@ -2485,15 +2813,11 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
     if (entry.mirrorY) contours = contours.map((c) => c.map(([x, y]) => [x, -y] as Point2D));
     if (entry.rotationDeg) {
       const a = entry.rotationDeg * DEG;
-      contours = contours.map((c) =>
-        c.map(([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)] as Point2D)
-      );
+      contours = contours.map((c) => c.map(([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)] as Point2D));
     }
     if (entry.slot === 'roof_front' || entry.slot === 'roof_back') {
       const side = entry.slot === 'roof_front' ? 'front' : 'back';
-      const frame = roofFrames[side];
-      const cy = -L.roofSlopeLen * 0.55;
-      const fitted = fitPolyList(contours, 0, cy, L.ridgeLen * 0.5, L.roofSlopeLen * 0.3);
+      const fitted = fitPolyList(contours, 0, -L.roofSlopeLen * 0.55, L.ridgeLen * 0.5, L.roofSlopeLen * 0.3);
       if (entry.mode === 'overlay_acrylic') {
         const part = buildPanelPart({
           id: `hb-decor-acrylic-${entryIndex}`,
@@ -2501,108 +2825,79 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
           nameAr: 'زخرفة سقف مرفوعة',
           thickness: aT,
           outer: fitted[0],
-          holes: fitted.slice(1).map((poly, i) => ({
-            id: `decor-hole-${i}`,
-            points: canonicalHoleWinding(poly),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          })),
+          holes: fitted.slice(1).map((poly, i) => ({ id: `decor-hole-${i}`, points: canonicalHoleWinding(poly), isHole: true, closed: true, layer: 'cut' })),
           extrudeDepth: aT,
           material: 'acrylic',
         });
-        placeAtLocalOrigin(part, frame.origin, frame.rotation, t / 2 + aT / 2 + 0.14);
+        placeAtLocalOrigin(part, roofFrames[side].origin, roofFrames[side].rotation, t / 2 + aT / 2 + 0.14);
+        roofOverlay(side, part);
         parts.push(part);
       } else {
         const roofPart = side === 'front' ? roofFront : roofBack;
-        fitted.forEach((poly, i) => {
-          roofPart.contours.push({
-            id: `hb-decor-${side}-${entryIndex}-${i}`,
-            points: entry.mode === 'cut' ? canonicalHoleWinding(poly) : sanitizePolygon(poly, { isHole: false }).points,
-            isHole: entry.mode === 'cut',
-            closed: true,
-            layer: entry.mode === 'cut' ? 'cut' : 'engrave',
-          });
-        });
+        fitted.forEach((poly, i) => roofPart.contours.push({
+          id: `hb-decor-${side}-${entryIndex}-${i}`,
+          points: entry.mode === 'cut' ? canonicalHoleWinding(poly) : sanitizePolygon(poly, { isHole: false }).points,
+          isHole: entry.mode === 'cut',
+          closed: true,
+          layer: entry.mode === 'cut' ? 'cut' : 'engrave',
+        }));
         roofPart.bounds = boundsOf(roofPart.contours.flatMap((c) => c.points));
       }
     } else if (entry.slot === 'front_gable' || entry.slot === 'door_panel') {
-      // KEEP-OUT-AWARE PLACEMENT. The preset-1 front wall is fully occupied by
-      // the door, the four windows and the latch staple, so the uploaded
-      // facade ornament goes on the front ROOF slope's clear band near the
-      // ridge. The preset-2 pentagon has a clear band above its quote.
-      if (o.preset === 'hinged_gift_house') {
-        const cy = -L.roofSlopeLen * 0.24;
-        const frame = roofFrames.front;
-        const fitted = fitPolyList(contours, 0, cy, L.ridgeLen * 0.42, L.roofSlopeLen * 0.14);
+      if (isP1) {
+        const fitted = fitPolyList(contours, 0, -L.roofSlopeLen * 0.24, L.ridgeLen * 0.42, L.roofSlopeLen * 0.14);
         if (entry.mode === 'overlay_acrylic') {
           const part = buildPanelPart({
             id: `hb-decor-acrylic-${entryIndex}`,
             name: 'Uploaded Front Ornament',
-            nameAr: 'زخرفة الواجهة الأمامية المرفوعة',
+            nameAr: 'زخرفة الواجهة المرفوعة',
             thickness: aT,
             outer: fitted[0],
-            holes: fitted.slice(1).map((poly, i) => ({
-              id: `decor-hole-${i}`,
-              points: canonicalHoleWinding(poly),
-              isHole: true,
-              closed: true,
-              layer: 'cut',
-            })),
+            holes: fitted.slice(1).map((poly, i) => ({ id: `decor-hole-${i}`, points: canonicalHoleWinding(poly), isHole: true, closed: true, layer: 'cut' })),
             extrudeDepth: aT,
             material: 'acrylic',
           });
-          placeAtLocalOrigin(part, frame.origin, frame.rotation, t / 2 + aT / 2 + 0.14);
+          placeAtLocalOrigin(part, roofFrames.front.origin, roofFrames.front.rotation, t / 2 + aT / 2 + 0.14);
+          roofOverlay('front', part);
           parts.push(part);
         } else {
-          fitted.forEach((poly, i) => {
-            roofFront.contours.push({
-              id: `hb-decor-front-${entryIndex}-${i}`,
-              points: entry.mode === 'cut' ? canonicalHoleWinding(poly) : sanitizePolygon(poly, { isHole: false }).points,
-              isHole: entry.mode === 'cut',
-              closed: true,
-              layer: entry.mode === 'cut' ? 'cut' : 'engrave',
-            });
-          });
-          roofFront.bounds = boundsOf(roofFront.contours.flatMap((c) => c.points));
-        }
-        continue;
-      }
-      const wall = wallParts['hb-gable-front'];
-      if (!wall) continue;
-      const cy = L.wallHeight * 0.88;
-      const fitted = fitPolyList(contours, L.width / 2, cy, L.width * 0.34, L.wallHeight * 0.075);
-      if (entry.mode === 'overlay_acrylic') {
-        const build = wallSpecs[wall.id];
-        const part = buildPanelPart({
-          id: `hb-decor-acrylic-${entryIndex}`,
-          name: 'Uploaded Facade Ornament',
-          nameAr: 'زخرفة واجهة مرفوعة',
-          thickness: aT,
-          outer: fitted[0],
-          holes: fitted.slice(1).map((poly, i) => ({
-            id: `decor-hole-${i}`,
-            points: canonicalHoleWinding(poly),
-            isHole: true,
-            closed: true,
-            layer: 'cut',
-          })),
-          extrudeDepth: aT,
-          material: 'acrylic',
-        });
-        if (build) repositionOverlayOnWall(part, build);
-        parts.push(part);
-      } else {
-        fitted.forEach((poly, i) => {
-          wall.contours.push({
+          fitted.forEach((poly, i) => roofFront.contours.push({
             id: `hb-decor-front-${entryIndex}-${i}`,
             points: entry.mode === 'cut' ? canonicalHoleWinding(poly) : sanitizePolygon(poly, { isHole: false }).points,
             isHole: entry.mode === 'cut',
             closed: true,
             layer: entry.mode === 'cut' ? 'cut' : 'engrave',
+          }));
+          roofFront.bounds = boundsOf(roofFront.contours.flatMap((c) => c.points));
+        }
+      } else {
+        const wall = wallParts['hb-gable-front'];
+        const spec = wallSpecs['hb-gable-front'];
+        if (!wall || !spec) continue;
+        const fitted = fitPolyList(contours, W / 2, H * 0.88, W * 0.34, H * 0.075);
+        if (entry.mode === 'overlay_acrylic') {
+          const part = buildPanelPart({
+            id: `hb-decor-acrylic-${entryIndex}`,
+            name: 'Uploaded Facade Ornament',
+            nameAr: 'زخرفة الواجهة المرفوعة',
+            thickness: aT,
+            outer: fitted[0],
+            holes: fitted.slice(1).map((poly, i) => ({ id: `decor-hole-${i}`, points: canonicalHoleWinding(poly), isHole: true, closed: true, layer: 'cut' })),
+            extrudeDepth: aT,
+            material: 'acrylic',
           });
-        });
-        wall.bounds = boundsOf(wall.contours.flatMap((c) => c.points));
+          repositionOverlay(part, spec);
+          parts.push(part);
+        } else {
+          fitted.forEach((poly, i) => wall.contours.push({
+            id: `hb-decor-front-${entryIndex}-${i}`,
+            points: entry.mode === 'cut' ? canonicalHoleWinding(poly) : sanitizePolygon(poly, { isHole: false }).points,
+            isHole: entry.mode === 'cut',
+            closed: true,
+            layer: entry.mode === 'cut' ? 'cut' : 'engrave',
+          }));
+          wall.bounds = boundsOf(wall.contours.flatMap((c) => c.points));
+        }
       }
     }
   }
@@ -2613,3 +2908,9 @@ export function houseGiftBoxGenerator(options: HouseGiftBoxOptions = {}): Part2D
 
 /** Convenience alias matching the other native generators. */
 export const houseGiftBoxGeneratorFactory = houseGiftBoxGenerator;
+
+/* __GEN_TAIL__ */
+
+
+/* __GEN_TAIL__ */
+

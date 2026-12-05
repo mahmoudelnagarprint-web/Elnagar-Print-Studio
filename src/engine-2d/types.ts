@@ -110,7 +110,7 @@ export interface Contour2D {
 }
 
 /** Physical role of one panel inside a five-piece sliding drawer. */
-export type DrawerPanelRole = 'bottom' | 'side-left' | 'side-right' | 'back' | 'front' | 'handle';
+export type DrawerPanelRole = 'bottom' | 'side-left' | 'side-right' | 'back' | 'front' | 'handle' | 'plaque';
 
 /**
  * Drawer / mechanism metadata carried by every part that belongs to a moving
@@ -128,6 +128,8 @@ export interface PartMeta {
   slideAxis?: [number, number, number];
   /** Unit outward slide direction (same as slideAxis, explicit alias). */
   slideDirection?: [number, number, number];
+  /** Optional per-part explosion direction override (3-D preview only). */
+  explodeVector?: [number, number, number];
   /** Maximum travel at 100 % open (mm); 0.70 × drawer outer depth. */
   maxSlideDistance?: number;
   /** Exact receiving-bay opening this drawer was sized from (mm). */
@@ -160,6 +162,10 @@ export interface PartMeta {
    * attaches the child pivot inside the parent pivot with a relative offset.
    */
   hingeParentGroupId?: string;
+  /** Vertical lift mechanism group (rigid lift-off lids). */
+  liftGroupId?: string;
+  /** Maximum vertical travel in mm at 100 % open. */
+  liftDistanceMm?: number;
   /**
    * VISUAL-ONLY warm LED marker (preset 2 & the toggleable preset 1 preview).
    * The 3-D viewer draws translucent amber diffuser panes in the part's window
