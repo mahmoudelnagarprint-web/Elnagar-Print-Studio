@@ -382,7 +382,7 @@ function mergeGeometries(geometries: THREE.BufferGeometry[]): THREE.BufferGeomet
  * lattice) stays the manufacturing truth in the 2D cut layout; this is preview
  * geometry only, built from `meta.curvedBand3D`.
  */
-function buildCurvedRibbon(part: Part2D, thickness: number, selected: boolean): THREE.Group | null {
+export function buildCurvedRibbon(part: Part2D, thickness: number, selected: boolean): THREE.Group | null {
   const spec = part.meta?.curvedBand3D;
   if (!spec || spec.pathPoints.length < 2) return null;
   const h = Math.max(spec.height, 0.1);
@@ -418,6 +418,19 @@ function buildCurvedRibbon(part: Part2D, thickness: number, selected: boolean): 
     }))
     .filter((o) => o.s1 - o.s0 > 1e-6 && o.y1 - o.y0 > 1e-6);
   const yBase = spec.plane === 'xz_extrude_y' ? spec.yBottom ?? 0 : (spec.zCenter ?? 0) - h / 2;
+  // Closed perimeter wraps are modelled on the OUTER perimeter path. Their
+  // material must grow inward by t so the outside face stays flush with the
+  // base bottom instead of sticking out by half a thickness.
+  let inwardSign = 0;
+  if (spec.closed && spec.plane === 'xz_extrude_y') {
+    let area = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      area += a[0] * b[1] - b[0] * a[1];
+    }
+    inwardSign = area >= 0 ? 1 : -1;
+  }
   const addChunk = (
     sx: number,
     sz: number,
@@ -430,14 +443,21 @@ function buildCurvedRibbon(part: Part2D, thickness: number, selected: boolean): 
     if (segLen < 1e-4 || y1 - y0 < 1e-4) return;
     const dx = ex - sx;
     const dz = ez - sz;
+    let cx = (sx + ex) / 2;
+    let cz = (sz + ez) / 2;
+    if (inwardSign !== 0) {
+      const inv = 1 / Math.max(1e-9, Math.hypot(dx, dz));
+      cx += inwardSign * (-dz * inv) * (thickness / 2);
+      cz += inwardSign * (dx * inv) * (thickness / 2);
+    }
     let mesh: THREE.Mesh;
     if (spec.plane === 'xz_extrude_y') {
       mesh = new THREE.Mesh(new THREE.BoxGeometry(segLen, y1 - y0, thickness), mat);
-      mesh.position.set((sx + ex) / 2, yBase + (y0 + y1) / 2, (sz + ez) / 2);
+      mesh.position.set(cx, yBase + (y0 + y1) / 2, cz);
       mesh.rotation.y = -Math.atan2(dz, dx);
     } else {
       mesh = new THREE.Mesh(new THREE.BoxGeometry(segLen, thickness, y1 - y0), mat);
-      mesh.position.set((sx + ex) / 2, (sz + ez) / 2, yBase + (y0 + y1) / 2);
+      mesh.position.set(cx, (sz + ez) / 2, yBase + (y0 + y1) / 2);
       mesh.rotation.z = Math.atan2(dz, dx);
     }
     mesh.castShadow = true;
@@ -1136,6 +1156,9 @@ interface PlacedPart {
   shellRadius?: number;
   /** Set for a sliding mechanism (drawer): world-space travel direction × distance. */
   slide?: THREE.Vector3;
+  /** Optional radial explosion for a curved band (`explodeMode` metadata). */
+  explodeMode?: 'normal' | 'radial_xz' | 'radial_xy';
+  explodeOrigin?: [number, number];
   /** Interactive drawer id (groups every panel mesh of one drawer). */
   drawerId?: string;
   /** Full 100 % travel vector for meta-driven click-to-open drawers. */
@@ -1893,6 +1916,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
           slide,
           drawerId,
           drawerTravel,
+          explodeMode: part.meta?.curvedBand3D?.explodeMode,
+          explodeOrigin: part.meta?.curvedBand3D?.explodeOrigin,
           // Seated orientation (restored each frame by the preview pose pass).
           // Native geometries are bounds-centred, so rotating this group about
           // its own origin is a rotation about the part's own bounds centre.
@@ -2204,6 +2229,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         drawerTravel,
         hingeGroupId,
         spinGroupId,
+        explodeMode,
+        explodeOrigin,
         baseQuat
       } = placed;
       // Meta hinge parts are positioned by their shared pivot group below.
@@ -2223,6 +2250,20 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         const s = 1 + explodeDist / Math.max(40, shellRadius);
         group.position.copy(initialPos);
         group.scale.set(s, 1, s);
+        return;
+      }
+      if (explodeMode === 'radial_xz' || explodeMode === 'radial_xy') {
+        // Bands (stadium wrap / crescent flex ribbons) explode outward about
+        // their own axis/origin instead of sliding off to −X or +Z.
+        const s = 1 + sep * 0.35;
+        const [ox, oy] = explodeOrigin ?? [0, 0];
+        if (explodeMode === 'radial_xz') {
+          group.position.set(ox * (1 - s), initialPos.y, oy * (1 - s));
+          group.scale.set(s, 1, s);
+        } else {
+          group.position.set(ox * (1 - s), oy * (1 - s), initialPos.z);
+          group.scale.set(s, s, 1);
+        }
         return;
       }
       group.position.copy(initialPos).addScaledVector(normal, explodeDist);

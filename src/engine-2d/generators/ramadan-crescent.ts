@@ -533,10 +533,13 @@ export function ramadanCrescentDim(
         ? roots[0]
         : roots[1];
   const bellyWidth = eccentricity + (ROut - RIn);
-  const lanternAxisX = cxIn - 18;
+  // The pedestal's left cheek is the single support datum: the lantern axis is
+  // pinned 76 mm to its right, so the pedestal always reaches at least
+  // `lanternBottomRadius + 8 mm` past the axis on the left (zero overhang).
+  const xLeft = Math.max(-152, cxOut - ROut * 0.75);
+  const lanternAxisX = xLeft + 76;
   const innerArcTopY = cyIn + RIn;
   const lanternBottomY = bh + pedestalH + 4 + thickness;
-  const xLeft = Math.max(-152, cxOut - ROut * 0.75);
   // Lower-left junction of the inner concave arc with the pedestal deck.
   const pedTopY = bh + pedestalH;
   const sinJ = clamp((pedTopY - cyIn) / RIn, -1, 1);
@@ -570,6 +573,8 @@ export interface RamadanLanternSolve {
   crownDiameter: number;
   domeTopDiameter: number;
   maxVertexRadius: number;
+  /** Maximum swept radius of the spinning crown (1.06 × circumradius). */
+  sweptRadius: number;
   lanternHeight: number;
   lanternAxisX: number;
   innerArcTopY: number;
@@ -639,30 +644,32 @@ export function solveRamadanLantern(options: {
     const a = aJ + ((aTipIn - aJ) * i) / steps;
     arc.push([dim.cxIn + dim.RIn * Math.cos(a), dim.cyIn + dim.RIn * Math.sin(a)]);
   }
+  // The rotating lantern is a VERTICAL cylinder whose swept envelope is the
+  // maximum tier circumradius (crown = 1.05 × bottom plus the ogee cap ring,
+  // hence 1.06 × Rv is the safe swept radius). Clearance is the true 3D gap
+  // between that swept cylinder's axis segment and the inner concave arc.
+  const SWEPT_FACTOR = 1.06;
+  const supportRadius = Math.max(38, (axisX - dim.xLeft - 8) / SWEPT_FACTOR);
+  const yB = dim.lanternBottomY;
+  const yT = yB + lanternHeight;
   const clearanceFor = (Rv: number): number => {
-    // The lantern is a VERTICAL prism: its X-Y footprint at every height is
-    // the hexagon's flat-to-flat width [axisX ± apothem], and its side walls run
-    // from the base to the crown. Clearance is the true shortest distance
-    // between that vertical prism and the concave inner arc (junction → tip).
-    const apothem = Rv * Math.cos(Math.PI / n);
-    const xL = axisX - apothem;
-    const xR = axisX + apothem;
-    const yB = bottomY;
-    const yT = bottomY + lanternHeight;
+    const swept = Rv * SWEPT_FACTOR;
     let m = Infinity;
     for (let i = 0; i < arc.length; i++) {
       const ax = arc[i][0];
       const ay = arc[i][1];
-      const dx = Math.max(xL - ax, 0, ax - xR);
-      const dy = Math.max(yB - ay, 0, ay - yT);
-      const d = Math.hypot(dx, dy);
+      const radialExcess = Math.max(0, Math.abs(ax - axisX) - swept);
+      let d: number;
+      if (ay < yB) d = Math.hypot(radialExcess, yB - ay);
+      else if (ay > yT) d = Math.hypot(radialExcess, ay - yT);
+      else d = radialExcess;
       if (d < m) m = d;
     }
     return m;
   };
-  let Rv = clamp(options.lanternRadius ?? 72, 38, 80);
+  let Rv = clamp(options.lanternRadius ?? 72, 38, Math.min(80, supportRadius));
   let guard = 0;
-  while (Rv > 38 && clearanceFor(Rv) < 10 && guard++ < 200) Rv -= 0.5;
+  while (Rv > 38 && clearanceFor(Rv) < 12 && guard++ < 240) Rv -= 0.5;
   const minRadialClearance = clearanceFor(Rv);
   const apothem = Rv * Math.cos(Math.PI / n);
   const bottomDiameter = 2 * apothem;
@@ -677,13 +684,14 @@ export function solveRamadanLantern(options: {
     crownDiameter: bottomDiameter * 1.05,
     domeTopDiameter: bottomDiameter * 0.42,
     maxVertexRadius: Rv,
+    sweptRadius: Rv * SWEPT_FACTOR,
     lanternHeight,
     lanternAxisX: axisX,
     innerArcTopY: dim.innerArcTopY,
     minRadialClearance,
     crescentPlaneGap: minRadialClearance,
     clearance: minRadialClearance,
-    collisions: minRadialClearance < 10 - 1e-6,
+    collisions: minRadialClearance < 12 - 1e-6,
   };
 }
 
@@ -949,34 +957,56 @@ export function ramadanCrescentGenerator(
   ];
   const doorW = Math.min(Math.max(flatSpan - 16, 90), maxDrawerZoneW);
   const doorH = Math.max(baseHeight - 2 * t - 8, 26);
+  const drawerCount = drawerMode === 'double' ? 2 : drawerMode === 'single' ? 1 : 0;
+  // A double-drawer front needs a real centre stile wide enough to carry the
+  // 2.6 mm divider plus a finger of solid skin on each side (>= 8 mm).
+  const stileW = drawerCount === 2 ? Math.max(8, t + 5.4) : 0;
+  const eachW = drawerCount === 2 ? (doorW - stileW) / 2 : doorW;
+  const openingCenters =
+    drawerCount === 2 ? [-(eachW + stileW) / 2, (eachW + stileW) / 2] : [0];
   const wrapHoles: Contour2D[] = [];
-  // Drawer opening through the front span only (no port when the model has no
-  // drawers, so the wrapped base stays a clean closed skin).
-  if (drawerMode !== 'none') {
-    wrapHoles.push(
-      hole('rc-base-drawer-opening', [
-        [frontSpan / 2 - doorW / 2, t + 4],
-        [frontSpan / 2 + doorW / 2, t + 4],
-        [frontSpan / 2 + doorW / 2, t + 4 + doorH],
-        [frontSpan / 2 - doorW / 2, t + 4 + doorH],
-      ])
-    );
+  const wrapOpenings: { s0: number; s1: number; y0: number; y1: number }[] = [];
+  // Drawer opening through the front flat span only. `s = 0` is the front-left
+  // tangent and `s = flatSpan` the front-right tangent, so the port is centred
+  // on the +Z straight wall and never touches the bent caps.
+  if (drawerCount > 0) {
+    const y0 = t + 4;
+    const y1 = t + 4 + doorH;
+    openingCenters.forEach((centerX, index) => {
+      const s0 = flatSpan / 2 + centerX - eachW / 2;
+      const s1 = flatSpan / 2 + centerX + eachW / 2;
+      const id =
+        drawerCount === 2
+          ? `rc-base-drawer-opening-${index + 1}`
+          : 'rc-base-drawer-opening';
+      wrapHoles.push(
+        hole(id, [
+          [s0, y0],
+          [s1, y0],
+          [s1, y1],
+          [s0, y1],
+        ])
+      );
+      wrapOpenings.push({ s0, s1, y0, y1 });
+    });
   }
-  // Living-hinge slits on the two curved caps only.
+  // Living-hinge slits on the two curved caps only, kept >= 5 mm clear of the
+  // cap ends (and therefore well clear of both straight walls).
   const slitPitch = 3.5;
+  const slitWidth = 0.9;
   let slitSeq = 0;
   for (const [a0, a1] of [rightCap, leftCap]) {
-    for (let s = a0 + 4; s < a1 - 4; s += slitPitch) {
+    for (let s = a0 + 5 + slitWidth / 2; s <= a1 - 5 - slitWidth / 2; s += slitPitch) {
       slitSeq += 1;
       const shortSide = slitSeq % 2 === 0;
-      const y0 = shortSide ? 0 : baseHeight * 0.45;
-      const y1 = shortSide ? baseHeight * 0.55 : baseHeight;
+      const y0 = shortSide ? 0 : baseHeight * 0.55;
+      const y1 = shortSide ? baseHeight * 0.45 : baseHeight;
       wrapHoles.push(
         hole(`rc-base-wrap-slit-${slitSeq}`, [
-          [s - 0.45, y0],
-          [s + 0.45, y0],
-          [s + 0.45, y1],
-          [s - 0.45, y1],
+          [s - slitWidth / 2, y0],
+          [s + slitWidth / 2, y0],
+          [s + slitWidth / 2, y1],
+          [s - slitWidth / 2, y1],
         ])
       );
     }
@@ -1005,18 +1035,21 @@ export function ramadanCrescentGenerator(
       height: baseHeight,
       plane: 'xz_extrude_y',
       yBottom: 0,
+      closed: true,
       flexRanges: [rightCap, leftCap],
       slitPitch,
+      slitWidth,
+      openings: wrapOpenings,
+      explodeMode: 'radial_xz',
+      explodeOrigin: [0, 0],
     },
   };
-  register(baseWrap, [perimLen / 2, baseHeight / 2], [0, baseHeight / 2, 0], [0, 0, 0], [0, 0, 1]);
+  register(baseWrap, [perimLen / 2, baseHeight / 2], [0, 0, 0], [0, 0, 0], [0, 0, 1]);
   const apron = baseWrap;
 
   /* â”€â”€ Drawer bay (none / single / double) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const faceZ = baseDepth / 2;
   const bayD = baseDepth - t;
-  const drawerCount = drawerMode === 'double' ? 2 : drawerMode === 'single' ? 1 : 0;
-  const eachW = drawerCount > 0 ? (doorW - (drawerCount - 1) * t) / drawerCount : doorW;
   const drawerFronts: Record<number, Part2D | null> = { 1: null, 2: null };
   const guideWalls: Part2D[] = [];
   let divider: Part2D | null = null;
@@ -1056,7 +1089,7 @@ export function ramadanCrescentGenerator(
       );
     }
     for (let i = 0; i < drawerCount; i++) {
-      const centerX = (i - (drawerCount - 1) / 2) * (eachW + t);
+      const centerX = openingCenters[i] ?? 0;
       const drawer = buildFivePieceDrawer({
         drawerId: `base-drawer-${i + 1}`,
         idPrefix: `base-drawer-${i + 1}`,
@@ -1114,8 +1147,7 @@ export function ramadanCrescentGenerator(
     ...scallop, // junction â†’ (xLeft, bh)
   ]);
 
-  const outerArcLen = arcLenOpen(outerArc);
-  const innerArcLen = arcLenOpen(innerArc);
+  // The wrap band lengths are derived from the exact offset paths below.
 
   // Medallion stations along the radial midline of the crescent spine.
   // Each disc is centred on the local medial axis (the point that maximises
@@ -1171,42 +1203,77 @@ export function ramadanCrescentGenerator(
     });
   }
 
-  // Tangential mortise slots inside both arcs (receive the wrap tabs).
+  // Tangential mortise slots inside both arcs (receive the wrap tabs). The
+  // station polyline is the EXACT offset arc used by the 3D ribbon, so the tab
+  // station `s` and the slot centre are one authoritative number.
   const slotW = clamp(config.tabWidth, 6, 16);
-  const slotInset = 4.5;
-  const stationSlots = (
+  const slotDepth = Math.max(1.8, t - 0.6);
+  const wrapSlitPitch = 3.5;
+  const wrapSlitWidth = 0.9;
+  const wrapTaperLen = 8;
+
+  const offsetArcPath = (
     arc: Point2D[],
     cxx: number,
     cyy: number,
-    count: number
-  ): { x: number; y: number; tx: number; ty: number }[] => {
-    const out: { x: number; y: number; tx: number; ty: number }[] = [];
+    delta: number,
+    taperLen: number
+  ): Point2D[] => {
     const total = arcLenOpen(arc);
+    const taper = Math.min(taperLen, total * 0.25);
+    const out: Point2D[] = [];
+    let run = 0;
+    for (let i = 0; i < arc.length; i++) {
+      if (i > 0) {
+        run += Math.hypot(arc[i][0] - arc[i - 1][0], arc[i][1] - arc[i - 1][1]);
+      }
+      const w =
+        taper > 1e-9 ? Math.min(1, run / taper, (total - run) / taper) : 1;
+      const blend = w * w * (3 - 2 * w);
+      const dx = arc[i][0] - cxx;
+      const dy = arc[i][1] - cyy;
+      const r = Math.max(1e-9, Math.hypot(dx, dy));
+      const off = delta * blend;
+      out.push([arc[i][0] + (dx / r) * off, arc[i][1] + (dy / r) * off]);
+    }
+    return out;
+  };
+
+  const outerPath = offsetArcPath(outerArc, dim.cxOut, dim.cyOut, -t / 2, wrapTaperLen);
+  const innerPath = offsetArcPath(innerArc, dim.cxIn, dim.cyIn, t / 2, wrapTaperLen);
+
+  const stationSlots = (
+    path: Point2D[],
+    count: number
+  ): { x: number; y: number; tx: number; ty: number; s: number }[] => {
+    const out: { x: number; y: number; tx: number; ty: number; s: number }[] = [];
+    const total = arcLenOpen(path);
     for (let k = 1; k <= count; k++) {
       const target = (total * k) / (count + 1);
       let run = 0;
-      let seg = 1;
-      for (let i = 1; i < arc.length; i++) {
-        const segLen = Math.hypot(arc[i][0] - arc[i - 1][0], arc[i][1] - arc[i - 1][1]);
+      let seg = path.length - 1;
+      for (let i = 1; i < path.length; i++) {
+        const segLen = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
         if (run + segLen >= target) {
           seg = i;
           break;
         }
         run += segLen;
       }
-      const b0 = arc[seg - 1];
-      const b1 = arc[seg];
+      const b0 = path[seg - 1];
+      const b1 = path[seg];
       const len = Math.max(1e-6, Math.hypot(b1[0] - b0[0], b1[1] - b0[1]));
+      const frac = Math.max(0, Math.min(1, (target - run) / len));
+      const x = b0[0] + (b1[0] - b0[0]) * frac;
+      const y = b0[1] + (b1[1] - b0[1]) * frac;
       const tx = (b1[0] - b0[0]) / len;
       const ty = (b1[1] - b0[1]) / len;
-      const nx = (cxx - b1[0]) / Math.max(1e-6, Math.hypot(cxx - b1[0], cyy - b1[1]));
-      const ny = (cyy - b1[1]) / Math.max(1e-6, Math.hypot(cxx - b1[0], cyy - b1[1]));
-      out.push({ x: b1[0] + nx * slotInset, y: b1[1] + ny * slotInset, tx, ty });
+      out.push({ x, y, tx, ty, s: target });
     }
     return out;
   };
-  const outerSlots = stationSlots(outerArc, dim.cxOut, dim.cyOut, 10);
-  const innerSlots = stationSlots(innerArc, dim.cxIn, dim.cyIn, 8);
+  const outerSlots = stationSlots(outerPath, 10);
+  const innerSlots = stationSlots(innerPath, 8);
 
   const slotRect = (s: { x: number; y: number; tx: number; ty: number }, w: number, h: number): Point2D[] => {
     const px = -s.ty;
@@ -1246,8 +1313,12 @@ export function ramadanCrescentGenerator(
       const m = medallions[i];
       addIf(`rc-crescent-medallion-hole-${i + 1}`, circlePoints(m.x, m.y, m.d / 2 - 1.5, 48));
     }
-    for (const s of outerSlots) addIf('rc-crescent-outer-slot', slotRect(s, slotW, t));
-    for (const s of innerSlots) addIf('rc-crescent-inner-slot', slotRect(s, slotW, t));
+    outerSlots.forEach((s, i) =>
+      addIf(`rc-crescent-outer-slot-${i + 1}`, slotRect(s, slotW, slotDepth))
+    );
+    innerSlots.forEach((s, i) =>
+      addIf(`rc-crescent-inner-slot-${i + 1}`, slotRect(s, slotW, slotDepth))
+    );
     addIf('rc-pedestal-wire-hole', circlePoints(dim.lanternAxisX, pedTopY - t * 2, 5, 24));
     face.contours.push(...holes);
     recomputeBounds(face);
@@ -1282,10 +1353,11 @@ export function ramadanCrescentGenerator(
     id: string,
     name: string,
     nameAr: string,
-    arc: Point2D[],
-    slots: { x: number; y: number; tx: number; ty: number }[],
-    arcLen: number
+    path: Point2D[],
+    slots: { x: number; y: number; tx: number; ty: number; s: number }[],
+    explodeOrigin: [number, number]
   ): Part2D => {
+    const bandLen = arcLenOpen(path);
     const band = makePart(
       id,
       name,
@@ -1294,8 +1366,8 @@ export function ramadanCrescentGenerator(
       [
         [
           [0, 0],
-          [arcLen, 0],
-          [arcLen, crescentDepth],
+          [bandLen, 0],
+          [bandLen, crescentDepth],
           [0, crescentDepth],
         ],
       ],
@@ -1303,48 +1375,36 @@ export function ramadanCrescentGenerator(
       { position: [0, 0, 0], rotation: [0, 0, 0], normal: [0, 0, 1] }
     );
     const slitHoles: Contour2D[] = [];
-    const tabStations = slots.map((s) => (s.tx >= 0 ? 1 : 1));
-    void tabStations;
-    // Slit lattice, staggered, kept clear of the tab roots.
+    // Staggered living-hinge lattice: every slit is >= 4 mm clear of every tab
+    // root and >= 5 mm clear of both strip ends, leaving a real bridge.
     let seq = 0;
-    for (let s = slitPitch; s < arcLen - slitPitch; s += slitPitch) {
-      let nearTab = false;
+    const half = wrapSlitWidth / 2;
+    const tabClear = slotW / 2 + 4;
+    for (let s = 5 + half; s <= bandLen - 5 - half; s += wrapSlitPitch) {
+      let blocked = false;
       for (const slot of slots) {
-        const target = arcLen * 0.0; // placeholder to keep the loop typed
-        void target;
+        if (s + half > slot.s - tabClear && s - half < slot.s + tabClear) {
+          blocked = true;
+          break;
+        }
       }
-      // Tab positions are measured from the arc start; stationSlots stores XY,
-      // so locate the arc-length station of each slot lazily below.
-      if (nearTab) continue;
+      if (blocked) continue;
       seq += 1;
       const top = seq % 2 === 0;
       const y0 = top ? crescentDepth * 0.55 : 0;
       const y1 = top ? crescentDepth : crescentDepth * 0.45;
       slitHoles.push(
         hole(`${id}-slit-${seq}`, [
-          [s - 0.45, y0],
-          [s + 0.45, y0],
-          [s + 0.45, y1],
-          [s - 0.45, y1],
+          [s - half, y0],
+          [s + half, y0],
+          [s + half, y1],
+          [s - half, y1],
         ])
       );
     }
     band.contours.push(...slitHoles);
-    // Arc-length station of every tab (from the world XY slot position).
-    const stationOf = (sx: number, sy: number): number => {
-      let best = 0;
-      let bestD = Infinity;
-      for (let i = 0; i < arc.length; i++) {
-        const d = Math.hypot(arc[i][0] - sx, arc[i][1] - sy);
-        if (d < bestD) {
-          bestD = d;
-          best = arcLenOpen(arc.slice(0, i + 1));
-        }
-      }
-      return best;
-    };
     for (const slot of slots) {
-      const s = stationOf(slot.x, slot.y);
+      const s = slot.s;
       const tabRect: Point2D[] = [
         [s - slotW / 2, crescentDepth - 0.6],
         [s + slotW / 2, crescentDepth - 0.6],
@@ -1358,15 +1418,20 @@ export function ramadanCrescentGenerator(
       ...(band.meta ?? {}),
       source,
       curvedBand3D: {
-        pathPoints: arc.map(([x, y]) => [x, y] as [number, number]),
+        pathPoints: path.map(([x, y]) => [x, y] as [number, number]),
         height: crescentDepth,
         plane: 'xy_extrude_z',
         zCenter: 0,
-        flexRanges: [[arcLen * 0.08, arcLen * 0.92]],
-        slitPitch,
+        flexRanges: [[5, bandLen - 5]],
+        slitPitch: wrapSlitPitch,
+        slitWidth: wrapSlitWidth,
+        tabStations: slots.map((slot) => slot.s),
+        slotWidth: slotW,
+        explodeMode: 'radial_xy',
+        explodeOrigin,
       },
     };
-    register(band, [arcLen / 2, crescentDepth / 2], [0, 0, 0], [0, 0, 0], [0, 0, 1]);
+    register(band, [bandLen / 2, crescentDepth / 2], [0, 0, 0], [0, 0, 0], [0, 0, 1]);
     return band;
   };
 
@@ -1374,17 +1439,17 @@ export function ramadanCrescentGenerator(
     'rc-wrap-outer',
     'Crescent Outer Living-Hinge Wrap',
     'Ø´Ø±ÙŠØ· Ø§Ù„Ù‡Ù„Ø§Ù„ Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ Ø§Ù„Ù…Ø±Ù†',
-    outerArc,
+    outerPath,
     outerSlots,
-    outerArcLen
+    [dim.cxOut, dim.cyOut]
   );
   const wrapInner = buildWrap(
     'rc-wrap-inner',
     'Crescent Inner Concave Wrap',
     'Ø´Ø±ÙŠØ· Ø§Ù„Ù‡Ù„Ø§Ù„ Ø§Ù„Ø¯Ø§Ø®Ù„ÙŠ Ø§Ù„Ù…Ù‚Ø¹Ø±',
-    innerArc,
+    innerPath,
     innerSlots,
-    innerArcLen
+    [dim.cxIn, dim.cyIn]
   );
 
   /* â”€â”€ Pedestal shelf + dark-walnut scalloped collars â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -1426,7 +1491,9 @@ export function ramadanCrescentGenerator(
       const y = 8 + Math.sin(u * Math.PI) * 12 + (u < 0.55 ? 16 * u : 0);
       pts.push([x, y]);
     }
-    return cleanPolygon([...pts, [collarW / 2, -40], [-collarW / 2, -40]]);
+    // Keep the crest's lower edge above the drawer travel envelope: the
+    // smallest preset otherwise hangs ~1 mm into the open drawer's top rail.
+    return cleanPolygon([...pts, [collarW / 2, -34], [-collarW / 2, -34]]);
   };
   const buildCollar = (back: boolean): Part2D => {
     const stars: Contour2D[] = [];

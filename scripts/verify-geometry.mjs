@@ -7926,6 +7926,8 @@ import {
 import { DEFAULT_JOINERY_CONFIG, partLocalToWorld } from './src/engine-2d/joinery-engine';
 import { verifyAssemblyGrounding, computeGrounding, partWorldBox } from './src/engine-3d/grounding';
 import { exportPartsToSvgSheet } from './src/engine-2d/svg-export-engine';
+import * as THREE from 'three';
+import { buildCurvedRibbon } from './src/engine-3d/viewer-3d';
 export {
   ramadanCrescentGenerator, solveRamadanLantern, RAMADAN_DECOR_SLOTS,
   RAMADAN_DECOR_PRESETS, RAMADAN_CRESCENT_PRESETS, RAMADAN_CRESCENT_DEFAULTS,
@@ -7934,7 +7936,7 @@ export {
   parseSvgPathData, parseSvgText, fitDecorContours, contourBounds,
   normaliseContours, contoursInsideBox, boundsOverlap, DEFAULT_JOINERY_CONFIG,
   partLocalToWorld, verifyAssemblyGrounding, computeGrounding, partWorldBox,
-  exportPartsToSvgSheet,
+  exportPartsToSvgSheet, THREE, buildCurvedRibbon,
 };
 `;
 
@@ -7985,6 +7987,15 @@ async function verifyRamadanCrescent(root, opts = {}) {
   let maxFaceParityError = 0;
   let maxFaceHausdorff = 0;
   let maxDrawerKeepOutError = 0;
+  let maxCrescentBandThicknessError = 0;
+  let maxCrescentBandSurfaceError = 0;
+  let maxBaseBBoxParityError = 0;
+  let maxWrapSlitClearanceError = 0;
+  let maxTabSlotStationError = 0;
+  let maxSpinCentroidError = 0;
+  let minSpinClearance = Infinity;
+  let maxSpinRadiusError = 0;
+  let maxOpeningMeshError = 0;
 
   const defaults = mod.RAMADAN_CRESCENT_DEFAULTS;
   const baseOptions = {
@@ -7995,6 +8006,44 @@ async function verifyRamadanCrescent(root, opts = {}) {
   };
   const build = (patch = {}) =>
     mod.ramadanCrescentGenerator({ ...baseOptions, ...patch }, mod.DEFAULT_JOINERY_CONFIG);
+
+  /** Arc-length interpolation on an open polyline (returns the point + tangent). */
+  const pointAtS = (points, target) => {
+    let run = 0;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (run + len >= target) {
+        const f = len > 1e-9 ? Math.max(0, Math.min(1, (target - run) / len)) : 0;
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      }
+      run += len;
+    }
+    return points[points.length - 1];
+  };
+
+  /** Exact vertex-level dump of a render ribbon (Three.js meshes). */
+  const ribbonStats = (group) => {
+    group.updateMatrixWorld(true);
+    const out = [];
+    group.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry) return;
+      const geom = obj.geometry;
+      geom.computeBoundingBox();
+      const box = new mod.THREE.Box3().setFromObject(obj);
+      const p = geom.parameters ?? {};
+      const pos = geom.attributes.position;
+      const verts = [];
+      const v = new mod.THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+        verts.push([v.x, v.y, v.z]);
+      }
+      out.push({ box, params: p, verts });
+    });
+    return out;
+  };
 
   const presetOptions = (id) => ({
     ...baseOptions,
@@ -8156,6 +8205,10 @@ async function verifyRamadanCrescent(root, opts = {}) {
     ['classic/single', { drawerMode: 'single' }],
     ['classic/none', { drawerMode: 'none' }],
     ['royal/double', { ...presetOptions('royal'), drawerMode: 'double' }],
+    ['royal/single', { ...presetOptions('royal'), drawerMode: 'single' }],
+    ['royal/none', { ...presetOptions('royal'), drawerMode: 'none' }],
+    ['minimal/double', { ...presetOptions('minimal'), drawerMode: 'double' }],
+    ['minimal/single', { ...presetOptions('minimal'), drawerMode: 'single' }],
     ['minimal/none', { ...presetOptions('minimal'), drawerMode: 'none' }],
     ['clearance/0.5', { drawerMode: 'double', drawerSideClearance: 0.5 }],
     ['clearance/2.5', { drawerMode: 'double', drawerSideClearance: 2.5 }],
@@ -8357,11 +8410,24 @@ async function verifyRamadanCrescent(root, opts = {}) {
     for (const [wrapId, arcPts] of [['rc-wrap-outer', arcs.outer], ['rc-wrap-inner', arcs.inner]]) {
       const wrap = byId.get(wrapId);
       if (!wrap) continue;
-      const expected = openLength(arcPts);
-      const rel = Math.abs(wrap.bounds.width - expected) / expected;
+      const spec = wrap.meta?.curvedBand3D;
+      const sharedPath = spec?.pathPoints ?? arcPts;
+      // The 2-D flat strip and the 3-D ribbon share ONE authoritative path:
+      // the developed length must equal that polyline exactly.
+      const expected = openLength(sharedPath);
+      const rel = Math.abs(wrap.bounds.width - expected) / Math.max(1e-9, expected);
       arcParityWorst = Math.max(arcParityWorst, rel);
-      if (rel > 0.01) {
-        fails.push(`${label}: ${wrapId} flat length ${wrap.bounds.width.toFixed(2)} vs arc ${expected.toFixed(2)} (${(rel * 100).toFixed(3)} %).`);
+      if (rel > 0.001) {
+        fails.push(`${label}: ${wrapId} flat length ${wrap.bounds.width.toFixed(3)} vs shared path ${expected.toFixed(3)} (${(rel * 100).toFixed(4)} %).`);
+      }
+      // The shared path is the true arc inset by t/2 (tapering to 0 at both
+      // ends so the endpoints stay on the crescent rims).
+      let maxDev = 0;
+      for (const p of sharedPath) {
+        maxDev = Math.max(maxDev, mod.pointToPolyline(p[0], p[1], arcPts));
+      }
+      if (maxDev > t / 2 + 0.02) {
+        fails.push(`${label}: ${wrapId} path deviates ${maxDev.toFixed(3)} mm from the crescent arc (> t/2).`);
       }
     }
 
@@ -8397,39 +8463,84 @@ async function verifyRamadanCrescent(root, opts = {}) {
     }
     const drawerKeepOut = flatFrontSpan / 2 - 10;
 
-    /* The wrap's drawer opening sits on the flat front wall; every living-hinge
-       slit stays on the bent caps, so the flat front section carries only the
-       clean drawer cutout. */
-    const openingContour = (baseWrap?.contours ?? []).find(
-      (c) => c.id === 'rc-base-drawer-opening'
+    /* The wrap's drawer opening(s) sit on the flat front wall; every
+       living-hinge slit stays on the bent caps, so the flat front section
+       carries only the clean drawer cutout(s) and the solid centre stile. */
+    const openingPrefix = 'rc-base-drawer-opening';
+    const openingContours = (baseWrap?.contours ?? []).filter(
+      (c) => c.id?.startsWith(openingPrefix)
     );
-    if (drawerMode !== 'none') {
-      if (!openingContour) {
-        fails.push(`${label}: missing rc-base-drawer-opening on the base wrap.`);
-      } else {
-        const sMin = Math.min(...openingContour.points.map((p) => p[0]));
-        const sMax = Math.max(...openingContour.points.map((p) => p[0]));
-        if (sMin < 10 - 1e-6 || sMax > flatFrontSpan - 10 + 1e-6) {
-          fails.push(`${label}: drawer opening s ${sMin.toFixed(2)}..${sMax.toFixed(2)} leaves the flat front span 0..${flatFrontSpan.toFixed(2)}.`);
-        }
-        const xMin = sMin - flatFrontSpan / 2;
-        const xMax = sMax - flatFrontSpan / 2;
-        if (xMin < -flatFrontSpan / 2 + 10 - 1e-6 || xMax > flatFrontSpan / 2 - 10 + 1e-6) {
-          fails.push(`${label}: drawer opening X ${xMin.toFixed(2)}..${xMax.toFixed(2)} breaches the flat-corner keep-out.`);
-        }
-        // The drawer zone is centred on X = 0.
-        if (Math.abs(xMin + xMax) > 0.01) {
-          fails.push(`${label}: drawer opening is not centred on X=0 (centre ${((xMin + xMax) / 2).toFixed(3)}).`);
-        }
-        // The opening lives in Y within [t, baseHeight - t].
-        const yMin = Math.min(...openingContour.points.map((p) => p[1]));
-        const yMax = Math.max(...openingContour.points.map((p) => p[1]));
-        if (yMin < t - 1e-6 || yMax > effBaseHeight - t + 1e-6) {
-          fails.push(`${label}: drawer opening Y ${yMin.toFixed(2)}..${yMax.toFixed(2)} leaves [${t}, ${effBaseHeight - t}].`);
+    const expectedOpeningCount = drawerMode === 'double' ? 2 : drawerMode === 'single' ? 1 : 0;
+    if (openingContours.length !== expectedOpeningCount) {
+      fails.push(`${label}: ${openingContours.length} base drawer opening(s) (expected ${expectedOpeningCount}).`);
+    }
+    if (drawerMode === 'double') {
+      for (const id of ['rc-base-drawer-opening-1', 'rc-base-drawer-opening-2']) {
+        if (!openingContours.some((c) => c.id === id)) {
+          fails.push(`${label}: missing ${id} on the base wrap.`);
         }
       }
-    } else if (openingContour) {
-      fails.push(`${label}: a drawer-less build still carries a drawer opening.`);
+      if (openingContours.some((c) => c.id === 'rc-base-drawer-opening')) {
+        fails.push(`${label}: double mode still emits the single opening id.`);
+      }
+    } else if (drawerMode === 'single') {
+      if (!openingContours.some((c) => c.id === 'rc-base-drawer-opening')) {
+        fails.push(`${label}: missing rc-base-drawer-opening on the base wrap.`);
+      }
+    }
+    const openingRanges = [];
+    for (const openingContour of openingContours) {
+      const sVals = openingContour.points.map((p) => p[0]);
+      const yVals = openingContour.points.map((p) => p[1]);
+      const sMin = Math.min(...sVals);
+      const sMax = Math.max(...sVals);
+      const yMin = Math.min(...yVals);
+      const yMax = Math.max(...yVals);
+      if (sMin < 10 - 1e-6 || sMax > flatFrontSpan - 10 + 1e-6) {
+        fails.push(`${label}: drawer opening s ${sMin.toFixed(2)}..${sMax.toFixed(2)} leaves the flat front span 0..${flatFrontSpan.toFixed(2)}.`);
+      }
+      const xMin = sMin - flatFrontSpan / 2;
+      const xMax = sMax - flatFrontSpan / 2;
+      if (xMin < -flatFrontSpan / 2 + 10 - 1e-6 || xMax > flatFrontSpan / 2 - 10 + 1e-6) {
+        fails.push(`${label}: drawer opening X ${xMin.toFixed(2)}..${xMax.toFixed(2)} breaches the flat-corner keep-out.`);
+      }
+      // The opening lives in Y within [t, baseHeight - t].
+      if (yMin < t - 1e-6 || yMax > effBaseHeight - t + 1e-6) {
+        fails.push(`${label}: drawer opening Y ${yMin.toFixed(2)}..${yMax.toFixed(2)} leaves [${t}, ${effBaseHeight - t}].`);
+      }
+      openingRanges.push({ sMin, sMax, yMin, yMax });
+    }
+    if (drawerMode === 'single' && openingRanges.length === 1) {
+      const r = openingRanges[0];
+      const centreX = (r.sMin + r.sMax) / 2 - flatFrontSpan / 2;
+      if (Math.abs(centreX) > 0.01) {
+        fails.push(`${label}: single drawer opening is not centred on X=0 (centre ${centreX.toFixed(3)}).`);
+      }
+    }
+    if (drawerMode === 'double' && openingRanges.length === 2) {
+      const [a, b] = [...openingRanges].sort((m, n) => m.sMin - n.sMin);
+      const stileW = b.sMin - a.sMax;
+      const widthA = a.sMax - a.sMin;
+      const widthB = b.sMax - b.sMin;
+      if (stileW < 8 - 1e-6) {
+        fails.push(`${label}: double drawer centre stile ${stileW.toFixed(2)} mm < 8 mm.`);
+      }
+      if (Math.abs(widthA - widthB) > 0.01) {
+        fails.push(`${label}: double drawer openings differ in width (${widthA.toFixed(2)} vs ${widthB.toFixed(2)}).`);
+      }
+      const centreX = (a.sMin + b.sMax) / 2 - flatFrontSpan / 2;
+      if (Math.abs(centreX) > 0.01) {
+        fails.push(`${label}: double drawer pair is not centred on X=0 (centre ${centreX.toFixed(3)}).`);
+      }
+      const divider = byId.get('rc-base-divider');
+      if (!divider) {
+        fails.push(`${label}: double drawer front has no rc-base-divider.`);
+      } else {
+        const db = mod.partWorldBox(divider, t);
+        if (Math.abs((db.maxX - db.minX) - t) > 0.01 || Math.abs((db.minX + db.maxX) / 2) > 0.01) {
+          fails.push(`${label}: rc-base-divider is not a ${t} mm stile on X=0.`);
+        }
+      }
     }
     const flexRanges = wrapSpec?.flexRanges ?? [];
     for (const contour of baseWrap?.contours ?? []) {
@@ -8444,9 +8555,9 @@ async function verifyRamadanCrescent(root, opts = {}) {
         fails.push(`${label}: wrap slit ${contour.id} sits on the flat front span.`);
       }
     }
-    // The flat front section carries ONLY the clean drawer cutout.
+    // The flat front section carries ONLY the clean drawer cutouts.
     for (const contour of baseWrap?.contours ?? []) {
-      if (!contour.isHole || contour.id === 'rc-base-drawer-opening') continue;
+      if (!contour.isHole || contour.id?.startsWith(openingPrefix)) continue;
       const sMin = Math.min(...contour.points.map((p) => p[0]));
       const sMax = Math.max(...contour.points.map((p) => p[0]));
       if (sMax > 1e-6 && sMin < flatFrontSpan - 1e-6) {
@@ -8585,6 +8696,269 @@ async function verifyRamadanCrescent(root, opts = {}) {
     wrapEndpoint('rc-wrap-outer', [dim.cxOut, dim.cyOut - dim.ROut], dim.tipTop, 'shoulder/tip');
     wrapEndpoint('rc-wrap-inner', dim.junction, dim.tipTop, 'junction/tip');
 
+    /* ── 3-D vertex contract: curved ribbon bands + stadium wrap ─────────── */
+    const outerWrap = byId.get('rc-wrap-outer');
+    const innerWrap = byId.get('rc-wrap-inner');
+    if (outerWrap && innerWrap) {
+      const outerSpec = outerWrap.meta?.curvedBand3D;
+      const innerSpec = innerWrap.meta?.curvedBand3D;
+      const bandDepth = outerSpec?.height ?? 0;
+      const bandDefs = [
+        { wrap: outerWrap, spec: outerSpec, cx: dim.cxOut, cy: dim.cyOut, R: dim.ROut, tag: 'outer', sign: -1 },
+        { wrap: innerWrap, spec: innerSpec, cx: dim.cxIn, cy: dim.cyIn, R: dim.RIn, tag: 'inner', sign: 1 },
+      ];
+      for (const def of bandDefs) {
+        if (!def.spec) {
+          fails.push(`${label}: ${def.wrap.id} has no curvedBand3D spec.`);
+          continue;
+        }
+        const group = mod.buildCurvedRibbon(def.wrap, t, false);
+        if (!group) {
+          fails.push(`${label}: ${def.wrap.id} produced no 3-D ribbon.`);
+          continue;
+        }
+        const stats = ribbonStats(group);
+        if (stats.length === 0) {
+          fails.push(`${label}: ${def.wrap.id} ribbon has no vertices.`);
+          continue;
+        }
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        let minR = Infinity;
+        let maxR = -Infinity;
+        for (const meshData of stats) {
+          const hDim = meshData.params.height ?? 0;
+          const err = Math.abs(hDim - t);
+          maxCrescentBandThicknessError = Math.max(maxCrescentBandThicknessError, err);
+          if (err > 0.01) {
+            fails.push(`${label}: ${def.wrap.id} mesh thickness ${hDim.toFixed(3)} != ${t}.`);
+            break;
+          }
+          for (const [x, y, z] of meshData.verts) {
+            if (z < minZ) minZ = z;
+            if (z > maxZ) maxZ = z;
+            const planeY = def.spec.plane === 'xz_extrude_y' ? z : y;
+            const r = Math.hypot(x - def.cx, planeY - def.cy);
+            if (r < minR) minR = r;
+            if (r > maxR) maxR = r;
+          }
+        }
+        if (minZ < -bandDepth / 2 - 0.05 || maxZ > bandDepth / 2 + 0.05) {
+          fails.push(`${label}: ${def.wrap.id} Z span ${minZ.toFixed(2)}..${maxZ.toFixed(2)} does not hug ±${(bandDepth / 2).toFixed(2)}.`);
+        }
+        if (def.tag === 'outer') {
+          // Outer band: cavity side R-t, rim side R (tapered ends may split).
+          const surfaceErr = Math.max(def.R - t - 0.05 - minR, maxR - (def.R + t / 2 + 0.05));
+          maxCrescentBandSurfaceError = Math.max(maxCrescentBandSurfaceError, surfaceErr);
+          if (surfaceErr > 0) {
+            fails.push(`${label}: ${def.wrap.id} radial span ${minR.toFixed(2)}..${maxR.toFixed(2)} leaves [${(def.R - t).toFixed(2)}, ${(def.R + t / 2).toFixed(2)}].`);
+          }
+          if (maxR < def.R - 0.05) {
+            fails.push(`${label}: ${def.wrap.id} does not reach the outer rim (${maxR.toFixed(2)} < ${def.R.toFixed(2)}).`);
+          }
+        } else {
+          // Inner band: cavity side R, material side R+t (tapered ends split).
+          const surfaceErr = Math.max(def.R - t / 2 - 0.05 - minR, maxR - (def.R + t + 0.05));
+          maxCrescentBandSurfaceError = Math.max(maxCrescentBandSurfaceError, surfaceErr);
+          if (surfaceErr > 0) {
+            fails.push(`${label}: ${def.wrap.id} radial span ${minR.toFixed(2)}..${maxR.toFixed(2)} leaves [${(def.R - t / 2).toFixed(2)}, ${(def.R + t).toFixed(2)}].`);
+          }
+          if (minR > def.R + 0.05) {
+            fails.push(`${label}: ${def.wrap.id} does not reach the cavity rim (${minR.toFixed(2)} > ${def.R.toFixed(2)}).`);
+          }
+        }
+      }
+
+      const face = byId.get('rc-crescent-front');
+      const slotDefs = [
+        { spec: outerSpec, prefix: 'rc-crescent-outer-slot-', count: 10, tag: 'outer' },
+        { spec: innerSpec, prefix: 'rc-crescent-inner-slot-', count: 8, tag: 'inner' },
+      ];
+      const faceSlots = (face?.contours ?? []).filter((c) => c.id?.startsWith('rc-crescent-outer-slot-') || c.id?.startsWith('rc-crescent-inner-slot-'));
+      for (const def of slotDefs) {
+        if (!def.spec) continue;
+        const tabStations = def.spec.tabStations ?? [];
+        if (tabStations.length !== def.count) {
+          fails.push(`${label}: ${def.tag} wrap has ${tabStations.length} tab stations (expected ${def.count}).`);
+        }
+        if (!(def.spec.slotWidth > 0)) {
+          fails.push(`${label}: ${def.tag} wrap has no slotWidth metadata.`);
+        }
+        const slots = faceSlots.filter((c) => c.id?.startsWith(def.prefix));
+        if (slots.length !== def.count) {
+          fails.push(`${label}: ${def.tag} face has ${slots.length} slots (expected ${def.count}).`);
+        }
+        for (const s of tabStations) {
+          const p = pointAtS(def.spec.pathPoints, s);
+          let best = null;
+          let bestD = Infinity;
+          for (const slot of slots) {
+            let sx = 0;
+            let sy = 0;
+            for (const q of slot.points) {
+              sx += q[0];
+              sy += q[1];
+            }
+            sx /= slot.points.length;
+            sy /= slot.points.length;
+            const d = Math.hypot(sx - p[0], sy - p[1]);
+            if (d < bestD) {
+              bestD = d;
+              best = slot;
+            }
+          }
+          maxTabSlotStationError = Math.max(maxTabSlotStationError, bestD);
+          if (!best || bestD > 0.01) {
+            fails.push(`${label}: ${def.tag} tab at s=${s.toFixed(2)} misses its socket by ${bestD.toFixed(3)} mm.`);
+            continue;
+          }
+          const edges = [];
+          for (let i = 0; i < best.points.length; i++) {
+            const a = best.points[i];
+            const b = best.points[(i + 1) % best.points.length];
+            edges.push(Math.hypot(b[0] - a[0], b[1] - a[1]));
+          }
+          edges.sort((a, b) => a - b);
+          const measuredW = edges[edges.length - 1];
+          if (Math.abs(measuredW - def.spec.slotWidth) > 0.01) {
+            fails.push(`${label}: ${def.tag} tab ${def.spec.slotWidth.toFixed(2)} mm vs slot ${measuredW.toFixed(2)} mm.`);
+          }
+        }
+        // Living-hinge slits: >= 5 mm from the strip ends, >= 4 mm from every
+        // tab root, and >= 2.2 mm bridge between consecutive slits.
+        const bandLen = openLength(def.spec.pathPoints);
+        const wrapPart = def.tag === 'outer' ? outerWrap : innerWrap;
+        const slits = (wrapPart.contours ?? []).filter((c) => c.id?.startsWith(`${wrapPart.id}-slit-`));
+        if (slits.length < 4) {
+          fails.push(`${label}: ${wrapPart.id} has only ${slits.length} living-hinge slits.`);
+        }
+        const centres = [];
+        for (const slit of slits) {
+          const sMin = Math.min(...slit.points.map((p) => p[0]));
+          const sMax = Math.max(...slit.points.map((p) => p[0]));
+          centres.push((sMin + sMax) / 2);
+          const clearanceErr = Math.max(5 - sMin, sMax - (bandLen - 5));
+          maxWrapSlitClearanceError = Math.max(maxWrapSlitClearanceError, clearanceErr);
+          if (clearanceErr > 1e-6) {
+            fails.push(`${label}: ${slit.id} is ${clearanceErr.toFixed(2)} mm too close to a strip end.`);
+          }
+          for (const s of tabStations) {
+            const near = s + def.spec.slotWidth / 2 + 4;
+            const near0 = s - def.spec.slotWidth / 2 - 4;
+            if (sMax > near0 && sMin < near) {
+              const gap = Math.min(Math.abs(sMin - near), Math.abs(near0 - sMax));
+              maxWrapSlitClearanceError = Math.max(maxWrapSlitClearanceError, 4 - gap);
+              fails.push(`${label}: ${slit.id} is ${(4 - gap).toFixed(2)} mm too close to a tab root.`);
+              break;
+            }
+          }
+        }
+        centres.sort((a, b) => a - b);
+        for (let i = 1; i < centres.length; i++) {
+          const bridge = centres[i] - centres[i - 1] - (def.spec.slitWidth ?? 0.9);
+          if (bridge < 2.2 - 1e-6) {
+            fails.push(`${label}: ${wrapPart.id} slit bridge ${bridge.toFixed(2)} mm < 2.2 mm.`);
+          }
+        }
+      }
+    }
+
+    /* ── 3-D vertex contract: full stadium wrap, real drawer holes ───────── */
+    if (baseWrap && wrapSpec) {
+      const endR = effBaseDepth / 2;
+      const group = mod.buildCurvedRibbon(baseWrap, t, false);
+      if (!group) {
+        fails.push(`${label}: rc-base-wrap produced no 3-D ribbon.`);
+      } else {
+        const stats = ribbonStats(group);
+        let bbMinX = Infinity;
+        let bbMaxX = -Infinity;
+        let bbMinZ = Infinity;
+        let bbMaxZ = -Infinity;
+        for (const meshData of stats) {
+          bbMinX = Math.min(bbMinX, meshData.box.min.x);
+          bbMaxX = Math.max(bbMaxX, meshData.box.max.x);
+          bbMinZ = Math.min(bbMinZ, meshData.box.min.z);
+          bbMaxZ = Math.max(bbMaxZ, meshData.box.max.z);
+          const depthErr = Math.abs((meshData.params.depth ?? 0) - t);
+          if (depthErr > 0.01) {
+            fails.push(`${label}: base wrap mesh thickness ${(meshData.params.depth ?? 0).toFixed(3)} != ${t}.`);
+          }
+        }
+        const bottomPart = byId.get('rc-base-bottom');
+        if (bottomPart) {
+          const bottomBox = mod.partWorldBox(bottomPart, t);
+          const parity = Math.max(
+            Math.abs(bbMinX - bottomBox.minX),
+            Math.abs(bbMaxX - bottomBox.maxX),
+            Math.abs(bbMinZ - bottomBox.minZ),
+            Math.abs(bbMaxZ - bottomBox.maxZ)
+          );
+          maxBaseBBoxParityError = Math.max(maxBaseBBoxParityError, parity);
+          if (parity > 0.1) {
+            fails.push(`${label}: base wrap XZ bbox parity ${parity.toFixed(3)} mm > 0.1 (wrap ${bbMinX.toFixed(2)}..${bbMaxX.toFixed(2)} / ${bbMinZ.toFixed(2)}..${bbMaxZ.toFixed(2)}).`);
+          }
+        }
+        // Full 360° perimeter: open path + the closing edge must equal the
+        // stadium perimeter 2·flat + 2πR.
+        const pathLen = openLength(wrapPath);
+        const first = wrapPath[0];
+        const last = wrapPath[wrapPath.length - 1];
+        const closing = Math.hypot(last[0] - first[0], last[1] - first[1]);
+        const perimeter = pathLen + closing;
+        const expectedPerimeter = 2 * flatFrontSpan + 2 * Math.PI * endR;
+        if (wrapSpec.closed !== true) {
+          fails.push(`${label}: base wrap path is not flagged closed.`);
+        }
+        if (Math.abs(perimeter - expectedPerimeter) > 0.5) {
+          fails.push(`${label}: base wrap perimeter ${perimeter.toFixed(2)} != stadium ${expectedPerimeter.toFixed(2)}.`);
+        }
+        // Real hole test: no front-wall mesh may overlap an opening (s, y) rect.
+        const frontBoxes = stats.filter((meshData) => {
+          const b = meshData.box;
+          const cx = (b.min.x + b.max.x) / 2;
+          return (
+            Math.abs(cx) <= flatFrontSpan / 2 + 0.01 &&
+            b.max.z >= endR - 1e-3 &&
+            b.min.z >= endR - t - 1e-3
+          );
+        });
+        const covers = (x, y) =>
+          frontBoxes.some(
+            (meshData) =>
+              meshData.box.min.x <= x &&
+              meshData.box.max.x >= x &&
+              meshData.box.min.y <= y &&
+              meshData.box.max.y >= y
+          );
+        const overlaps = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) > 1e-6;
+        for (const r of openingRanges) {
+          const x0 = r.sMin - flatFrontSpan / 2;
+          const x1 = r.sMax - flatFrontSpan / 2;
+          for (const meshData of frontBoxes) {
+            if (
+              overlaps(meshData.box.min.x, meshData.box.max.x, x0, x1) &&
+              overlaps(meshData.box.min.y, meshData.box.max.y, r.yMin, r.yMax)
+            ) {
+              maxOpeningMeshError = Math.max(maxOpeningMeshError, t);
+              fails.push(`${label}: base-wrap front mesh still fills drawer opening ${x0.toFixed(1)}..${x1.toFixed(1)}.`);
+              break;
+            }
+          }
+        }
+        const probeY = openingRanges[0] ? (openingRanges[0].yMin + openingRanges[0].yMax) / 2 : t + 10;
+        if (drawerMode === 'none' && !covers(0, probeY)) {
+          fails.push(`${label}: drawer-less base wrap is not solid at the front centre.`);
+        }
+        if (drawerMode === 'double' && !covers(0, probeY)) {
+          fails.push(`${label}: double base wrap has no solid centre stile.`);
+        }
+        if (drawerMode === 'single' && covers(0, probeY)) {
+          fails.push(`${label}: single base wrap still fills the centred drawer port.`);
+        }
+      }
+    }
+
     /* The medallion rosettes must line up with their cutouts on BOTH faces. */
     const backFace = byId.get('rc-crescent-back');
     for (let i = 1; i <= 5; i++) {
@@ -8713,6 +9087,125 @@ async function verifyRamadanCrescent(root, opts = {}) {
       }
     }
 
+    /* ── pedestal support + in-place spin (vertex level, 24 angles) ──────── */
+    {
+      const deck = byId.get('rc-pedestal-top-deck');
+      const leftWall = byId.get('rc-pedestal-left-end');
+      const motor = byId.get('rc-motor-mount');
+      const deckBox = deck ? mod.partWorldBox(deck, t) : null;
+      const leftBox = leftWall ? mod.partWorldBox(leftWall, t) : null;
+      const pedestalMinX = Math.min(
+        deckBox ? deckBox.minX : Infinity,
+        leftBox ? leftBox.minX : Infinity
+      );
+      const lanternBoxes = lanternParts.map((part) => mod.partWorldBox(part, t));
+      const lanternMinX = Math.min(...lanternBoxes.map((b) => b.minX));
+      const lanternMaxX = Math.max(...lanternBoxes.map((b) => b.maxX));
+      const lanternMinZ = Math.min(...lanternBoxes.map((b) => b.minZ));
+      const lanternMaxZ = Math.max(...lanternBoxes.map((b) => b.maxZ));
+      if (!(pedestalMinX < dim.lanternAxisX)) {
+        fails.push(`${label}: pedestal (min X ${pedestalMinX.toFixed(2)}) does not extend left of the axis.`);
+      }
+      if (lanternMinX < pedestalMinX - 0.01) {
+        fails.push(`${label}: lantern overhangs the pedestal left cheek by ${(pedestalMinX - lanternMinX).toFixed(2)} mm.`);
+      }
+      const bottomRadius = tierInfo.bottomDiameter / 2;
+      const reach = dim.lanternAxisX - pedestalMinX;
+      if (reach < bottomRadius + 8 - 1e-6) {
+        fails.push(`${label}: pedestal reaches ${reach.toFixed(2)} mm left of the axis (< bottom radius ${bottomRadius.toFixed(2)} + 8).`);
+      }
+      if (motor) {
+        const mb = mod.partWorldBox(motor, t);
+        const motorCX = (mb.minX + mb.maxX) / 2;
+        if (Math.abs(motorCX - dim.lanternAxisX) > 0.5) {
+          fails.push(`${label}: motor mount is not under the lantern axis (${motorCX.toFixed(2)} vs ${dim.lanternAxisX.toFixed(2)}).`);
+        }
+        if (turntable && mb.maxY > mod.partWorldBox(turntable, t).minY + 0.01) {
+          fails.push(`${label}: motor mount pokes above the turntable.`);
+        }
+      }
+      if (turntable) {
+        const tt = mod.partWorldBox(turntable, t);
+        const tcx = (tt.minX + tt.maxX) / 2;
+        const tcz = (tt.minZ + tt.maxZ) / 2;
+        if (Math.abs(tcx - dim.lanternAxisX) > 0.01 || Math.abs(tcz) > 0.01) {
+          fails.push(`${label}: turntable is not centred on (${dim.lanternAxisX.toFixed(2)}, 0) (${tcx.toFixed(2)}, ${tcz.toFixed(2)}).`);
+        }
+        if (Math.abs(tt.minY - (pedTop + 4)) > 0.02) {
+          fails.push(`${label}: turntable bottom ${tt.minY.toFixed(2)} != pedestal top + 4 (${(pedTop + 4).toFixed(2)}).`);
+        }
+      }
+      const lanternCX = (lanternMinX + lanternMaxX) / 2;
+      const lanternCZ = (lanternMinZ + lanternMaxZ) / 2;
+      if (Math.abs(lanternCX - dim.lanternAxisX) > 0.02) {
+        fails.push(`${label}: lantern assembly centre X ${lanternCX.toFixed(2)} != axis ${dim.lanternAxisX.toFixed(2)}.`);
+      }
+      if (Math.abs(lanternCZ) > 0.02) {
+        fails.push(`${label}: lantern assembly centre Z ${lanternCZ.toFixed(2)} != 0.`);
+      }
+      const spinSolve = mod.solveRamadanLantern({
+        thickness: t,
+        totalHeight: optsForDim.totalHeight,
+        baseHeight: optsForDim.baseHeight,
+        crescentBellyRatio: optsForDim.crescentBellyRatio,
+        lanternSideCount: 6,
+        lanternHeight: patch.lanternHeight ?? defaults.lanternHeight,
+        lanternRadius: patch.lanternRadius ?? defaults.lanternRadius,
+      });
+      const spinPts = [];
+      for (const part of lanternParts) {
+        for (const contour of part.contours ?? []) {
+          for (const point of contour.points) {
+            const w = mod.partLocalToWorld(part, [point[0], point[1], 0]);
+            spinPts.push(w);
+          }
+        }
+      }
+      const STEPS = 24;
+      for (let k = 0; k < STEPS; k++) {
+        const a = (k * 2 * Math.PI) / STEPS;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        let sx = 0;
+        let sz = 0;
+        let maxRad = 0;
+        let minClear = Infinity;
+        for (const [x, y, z] of spinPts) {
+          const dx = x - dim.lanternAxisX;
+          const rx = dim.lanternAxisX + dx * ca + z * sa;
+          const rz = -dx * sa + z * ca;
+          sx += rx;
+          sz += rz;
+          const rad = Math.hypot(rx - dim.lanternAxisX, rz);
+          if (rad > maxRad) maxRad = rad;
+          if (y >= pedTop + 10) {
+            const clear = mod.pointToPolyline(rx, y, arcs.inner);
+            if (clear < minClear) minClear = clear;
+          }
+        }
+        const n = Math.max(1, spinPts.length);
+        const centroidErr = Math.max(
+          Math.abs(sx / n - dim.lanternAxisX),
+          Math.abs(sz / n)
+        );
+        maxSpinCentroidError = Math.max(maxSpinCentroidError, centroidErr);
+        if (centroidErr > 0.02) {
+          fails.push(`${label}: lantern spin @${(k * 15)}° orbits by ${centroidErr.toFixed(3)} mm.`);
+        }
+        if (minClear < Infinity) {
+          minSpinClearance = Math.min(minSpinClearance, minClear);
+          if (minClear < 10 - 1e-6) {
+            fails.push(`${label}: lantern spin @${(k * 15)}° leaves only ${minClear.toFixed(2)} mm to the inner arc.`);
+          }
+        }
+        const radiusErr = maxRad - (spinSolve.sweptRadius + 0.05);
+        maxSpinRadiusError = Math.max(maxSpinRadiusError, radiusErr);
+        if (radiusErr > 0) {
+          fails.push(`${label}: lantern spin @${(k * 15)}° sweeps r=${maxRad.toFixed(2)} > ${spinSolve.sweptRadius.toFixed(2)}.`);
+        }
+      }
+    }
+
     /* Ã¢â‚¬â€ decoration studio: cut / engrave / overlay + keep-out Ã¢â‚¬â€ */
     if (patch.decor && patch.decor.length > 0) {
       const baselinePatch = { ...patch };
@@ -8818,6 +9311,15 @@ async function verifyRamadanCrescent(root, opts = {}) {
       maxFaceParityErrorMm: +maxFaceParityError.toFixed(6),
       maxFaceContourHausdorffMm: +maxFaceHausdorff.toFixed(6),
       maxDrawerKeepOutErrorMm: +maxDrawerKeepOutError.toFixed(6),
+      maxCrescentBandThicknessErrorMm: +maxCrescentBandThicknessError.toFixed(6),
+      maxCrescentBandSurfaceErrorMm: +maxCrescentBandSurfaceError.toFixed(6),
+      maxBaseBBoxParityErrorMm: +maxBaseBBoxParityError.toFixed(6),
+      maxWrapSlitClearanceErrorMm: +maxWrapSlitClearanceError.toFixed(6),
+      maxTabSlotStationErrorMm: +maxTabSlotStationError.toFixed(6),
+      maxOpeningMeshErrorMm: +maxOpeningMeshError.toFixed(6),
+      maxSpinCentroidErrorMm: +maxSpinCentroidError.toFixed(6),
+      minSpinClearanceMm: Number.isFinite(minSpinClearance) ? +minSpinClearance.toFixed(3) : null,
+      maxSpinRadiusErrorMm: +maxSpinRadiusError.toFixed(6),
       minSolverClearanceMm: +minSolverClearance.toFixed(3),
       minLanternClearanceMm: +minLanternClearance.toFixed(3),
     },
