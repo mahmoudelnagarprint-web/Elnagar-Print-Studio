@@ -318,7 +318,20 @@ export function RamadanCrescentPanel({
                 <NumberField value={value.baseDepth ?? 108} min={85} max={145} step={2} unit="mm" onChange={(v) => onChange({ baseDepth: v })} />
               </Row>
               <Row label={ar ? 'طول القاعدة' : 'Base length'}>
-                <NumberField value={value.baseLength ?? 285} min={220} max={400} step={5} unit="mm" onChange={(v) => onChange({ baseLength: v })} />
+                {/* The stadium keeps a flat straight front span of at least
+                    90 mm, so the drawer bay (opening + box) always stays
+                    clear of the bent living-hinge arcs with its 10 mm
+                    flat-corner margin. The generator enforces the same
+                    minimum, so the slider never offers a length it would
+                    silently override. */}
+                <NumberField
+                  value={value.baseLength ?? 285}
+                  min={Math.max(220, (value.baseDepth ?? 108) + 90)}
+                  max={400}
+                  step={5}
+                  unit="mm"
+                  onChange={(v) => onChange({ baseLength: v })}
+                />
               </Row>
             </Section>
 

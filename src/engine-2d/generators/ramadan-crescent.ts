@@ -891,15 +891,18 @@ export function ramadanCrescentGenerator(
   };
 
   /* â”€â”€ A. Stadium (capsule) base â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
-  const flatSpan = Math.max(baseDepth * 0.6, baseLength - baseDepth);
-  // The nominal flat straight span of the capsule front/back wall and the
-  // keep-out from the tangent lines x = �±straightSpan/2 where the curved
-  // living-hinge arcs begin. The whole drawer bay (opening + five-piece box)
-  // is confined to [-maxDrawerZoneW/2, +maxDrawerZoneW/2] and NEVER encroaches
-  // on the bent semicircular ends.
+  // The stadium's flat straight front/back span: the tangent lines at
+  // x = +/-flatSpan/2 are where the curved living-hinge arcs begin. The
+  // baseLength clamp above guarantees baseLength - baseDepth >= 90 mm, which
+  // is always wider than baseDepth * 0.6, so the straight span is exactly
+  // baseLength - baseDepth and the stadium is exactly baseLength long.
   const straightSpan = baseLength - baseDepth;
+  const flatSpan = straightSpan;
+  // Hard keep-out from BOTH tangent lines: the drawer opening and the whole
+  // five-piece box stay inside [-maxDrawerZoneW/2, +maxDrawerZoneW/2] and
+  // NEVER encroach on the bent semicircular ends.
   const flatCornerMargin = 10;
-  const maxDrawerZoneW = Math.max(0, straightSpan - 2 * flatCornerMargin);
+  const maxDrawerZoneW = Math.max(0, flatSpan - 2 * flatCornerMargin);
   const endR = baseDepth / 2;
   const segs = 24;
   const perim: Point2D[] = [];
