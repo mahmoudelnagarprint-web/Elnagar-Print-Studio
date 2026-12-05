@@ -68,6 +68,7 @@ export const DEFAULT_FAVORITE_GENERATOR_TYPES = [
   'quad-lantern',
   'shape2box',
   'collage-frame',
+  'perpetual-calendar',
 ] as const;
 
 /** Matches the Boxes.py `NotesHolder` generator (and `NoteHolder` variants). */

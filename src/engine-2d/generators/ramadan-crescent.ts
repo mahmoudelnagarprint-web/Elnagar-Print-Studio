@@ -670,7 +670,10 @@ export function solveRamadanLantern(options: {
     sideCount: n,
     lanternCircumradius: Rv,
     bottomDiameter,
-    waistDiameter: bottomDiameter * 0.8,
+    // A classic Egyptian 3-tier lantern cinches hard at the waist: the main body
+    // flares outward toward the crown (crown/waist = 1.05/0.77 ~ 1.36 > 1.35)
+    // and the lower skirt flares outward toward the base (base/waist ~ 1.30).
+    waistDiameter: bottomDiameter * 0.77,
     crownDiameter: bottomDiameter * 1.05,
     domeTopDiameter: bottomDiameter * 0.42,
     maxVertexRadius: Rv,
@@ -724,7 +727,14 @@ export function ramadanCrescentGenerator(
   const totalHeight = clamp(options.totalHeight ?? 450, 320, 600);
   const baseHeight = clamp(options.baseHeight ?? 58, 42, 85);
   const baseDepth = clamp(options.baseDepth ?? options.depth ?? 108, 85, 145);
-  const baseLength = clamp(options.baseLength ?? options.width ?? 285, 220, 400);
+  // Keep the stadium straight front/back span generous: the flat walls must
+  // always run at least 90 mm so a drawer bay sits fully clear of the bent
+  // living-hinge arcs (an honest flatCornerMargin on BOTH sides).
+  const baseLength = clamp(
+    Math.max(options.baseLength ?? options.width ?? 285, baseDepth + 90),
+    220,
+    400
+  );
   const crescentDepth = clamp(options.crescentDepth ?? 68, 48, 100);
   const cd2 = crescentDepth / 2;
   const dim = ramadanCrescentDim(totalHeight, baseHeight, options.crescentBellyRatio ?? 58, crescentDepth, t);
@@ -882,6 +892,14 @@ export function ramadanCrescentGenerator(
 
   /* â”€â”€ A. Stadium (capsule) base â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const flatSpan = Math.max(baseDepth * 0.6, baseLength - baseDepth);
+  // The nominal flat straight span of the capsule front/back wall and the
+  // keep-out from the tangent lines x = �±straightSpan/2 where the curved
+  // living-hinge arcs begin. The whole drawer bay (opening + five-piece box)
+  // is confined to [-maxDrawerZoneW/2, +maxDrawerZoneW/2] and NEVER encroaches
+  // on the bent semicircular ends.
+  const straightSpan = baseLength - baseDepth;
+  const flatCornerMargin = 10;
+  const maxDrawerZoneW = Math.max(0, straightSpan - 2 * flatCornerMargin);
   const endR = baseDepth / 2;
   const segs = 24;
   const perim: Point2D[] = [];
@@ -926,7 +944,7 @@ export function ramadanCrescentGenerator(
     frontSpan * 2 + Math.PI * endR,
     frontSpan * 2 + 2 * Math.PI * endR,
   ];
-  const doorW = Math.max(flatSpan - 16, 90);
+  const doorW = Math.min(Math.max(flatSpan - 16, 90), maxDrawerZoneW);
   const doorH = Math.max(baseHeight - 2 * t - 8, 26);
   const wrapHoles: Contour2D[] = [];
   // Drawer opening through the front span only (no port when the model has no
@@ -1207,7 +1225,15 @@ export function ramadanCrescentGenerator(
       t,
       [faceOuter],
       [],
-      { position: [0, 0, 0], rotation: [0, 0, 0], normal: [0, 0, 1] }
+      {
+        position: [0, 0, 0],
+        // The back face is mirrored in local 2D so its good veneer faces outward
+        // (-Z); rotationY = PI maps that local -x back to the EXACT same world
+        // +X the front uses — otherwise the two faces form a closed () instead
+        // of two parallel )) shapes and the wraps detach from the back face.
+        rotation: back ? [0, Math.PI, 0] : [0, 0, 0],
+        normal: [0, 0, 1],
+      }
     );
     const holes: Contour2D[] = [];
     const addIf = (id: string, poly: Point2D[]) => {
@@ -1228,7 +1254,7 @@ export function ramadanCrescentGenerator(
   const crescentFront = buildCrescentFace(false);
   const crescentBack = buildCrescentFace(true);
   register(crescentFront, [0, 0], [0, 0, cd2], [0, 0, 0], [0, 0, 1]);
-  register(crescentBack, [0, 0], [0, 0, -cd2], [0, 0, 0], [0, 0, -1]);
+  register(crescentBack, [0, 0], [0, 0, -cd2], [0, Math.PI, 0], [0, 0, -1]);
 
   // 5 ornate acrylic medallion rosettes riding in the face cutouts.
   const medallionParts: Part2D[] = [];
@@ -1422,14 +1448,18 @@ export function ramadanCrescentGenerator(
       t,
       [back ? profile.map(([x, y]) => [-x, y] as Point2D) : profile],
       stars,
-      { position: [0, 0, 0], rotation: [0, 0, 0], normal: back ? [0, 0, -1] : [0, 0, 1] }
+      {
+        position: [0, 0, 0],
+        rotation: back ? [0, Math.PI, 0] : [0, 0, 0],
+        normal: back ? [0, 0, -1] : [0, 0, 1],
+      }
     );
     collar.meta = { ...(collar.meta ?? {}), source, surfaceTone: 'walnut' };
     register(
       collar,
       [0, 0],
       [deckCX, baseHeight + dim.pedestalH * 0.55, back ? -(cd2 + t / 2) : cd2 + t / 2],
-      [0, 0, 0],
+      back ? [0, Math.PI, 0] : [0, 0, 0],
       back ? [0, 0, -1] : [0, 0, 1]
     );
     return collar;

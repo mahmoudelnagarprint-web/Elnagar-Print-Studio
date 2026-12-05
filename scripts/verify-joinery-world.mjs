@@ -487,6 +487,19 @@ export function buildCaseParams(type, mod, config, overrides = {}) {
       },
     };
   }
+  if (type === 'perpetual-calendar') {
+    return {
+      ...base,
+      width: 280,
+      depth: 240,
+      height: 300,
+      joinery: config ?? undefined,
+      perpetualCalendar: {
+        preset: 'arch_rainbow_rings',
+        calendarLocale: 'en',
+      },
+    };
+  }
   return base;
 }
 
@@ -651,6 +664,7 @@ const SUITE_CASES = [
   { type: 'gift-box', label: 'gift-box', tolerance: 0.001 },
   { type: 'ramadan-crescent', label: 'ramadan-crescent', tolerance: 0.001 },
   { type: 'kitchen-towel', label: 'kitchen-towel', tolerance: 0.001 },
+  { type: 'perpetual-calendar', label: 'perpetual-calendar', tolerance: 0.001 },
 ];
 
 /** 3D world-space physical mating gate over every covered generator. */
@@ -951,7 +965,7 @@ export async function verifyJoineryMatrix(root, opts = {}) {
   const base = mod.joinery.DEFAULT_JOINERY_CONFIG;
   const results = [];
   const fails = [];
-  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame', 'gift-box', 'ramadan-crescent', 'kitchen-towel'];
+  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame', 'gift-box', 'ramadan-crescent', 'kitchen-towel', 'perpetual-calendar'];
 
   for (const type of generators) {
     const signatures = new Map();

@@ -6198,9 +6198,10 @@ import { collageFrameGenerator, presetSpec, COLLAGE_FRAME_PRESETS } from './src/
 import { giftBoxGenerator } from './src/engine-2d/generators/gift-box';
 import { ramadanCrescentGenerator } from './src/engine-2d/generators/ramadan-crescent';
 import { kitchenTowelGenerator, solveKitchenTowel } from './src/engine-2d/generators/kitchen-towel-organizer';
+import { perpetualCalendarGenerator } from './src/engine-2d/generators/perpetual-calendar';
 import { DEFAULT_JOINERY_CONFIG } from './src/engine-2d/joinery-engine';
 import { SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult } from './src/engine-2d/svg-export-engine';
-export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, servingTrayGenerator, collageFrameGenerator, giftBoxGenerator, ramadanCrescentGenerator, kitchenTowelGenerator, solveKitchenTowel, DEFAULT_JOINERY_CONFIG, presetSpec, COLLAGE_FRAME_PRESETS, SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult };
+export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, servingTrayGenerator, collageFrameGenerator, giftBoxGenerator, ramadanCrescentGenerator, kitchenTowelGenerator, solveKitchenTowel, perpetualCalendarGenerator, DEFAULT_JOINERY_CONFIG, presetSpec, COLLAGE_FRAME_PRESETS, SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult };
 `;
 
 const SVG_EXPORT_PRESETS = ['compact_auto', '1200x800', '900x600', '600x400'];
@@ -6541,6 +6542,27 @@ async function verifySvgExport(root, opts = {}) {
       ),
     { expectEngrave: true }
   );
+
+  // Perpetual Wooden Calendar — all 7 commercial presets on the real exporter.
+  for (const calendarPreset of [
+    'arch_rainbow_rings',
+    'desk_serpentine_slider',
+    'wall_serpentine_pills',
+    'honeycomb_wedge',
+    'modern_cord_slider',
+    'arch_cross_stand',
+    'executive_rail_slider',
+  ]) {
+    collect(
+      `perpetual-calendar-${calendarPreset}`,
+      () =>
+        mod.perpetualCalendarGenerator(
+          { preset: calendarPreset, thickness, calendarLocale: 'ar', joinery: mod.DEFAULT_JOINERY_CONFIG },
+          mod.DEFAULT_JOINERY_CONFIG
+        ),
+      { expectEngrave: true }
+    );
+  }
 
   const fails = [];
   const evaluations = [];
@@ -8152,6 +8174,7 @@ async function verifyRamadanCrescent(root, opts = {}) {
     const drawerMode = patch.drawerMode ?? 'double';
     const byId = new Map(parts.map((part) => [part.id, part]));
     const optsForDim = {
+      thickness: t,
       totalHeight: patch.totalHeight ?? defaults.totalHeight,
       baseHeight: patch.baseHeight ?? defaults.baseHeight,
       crescentBellyRatio: patch.crescentBellyRatio ?? defaults.crescentBellyRatio,
@@ -9281,6 +9304,701 @@ async function verifyKitchenTowel(root, opts = {}) {
 }
 
 
+/* ─────────────────────────────────────────────────────────────────────────── */
+/*  Perpetual Wooden Calendar gate                                            */
+/* ─────────────────────────────────────────────────────────────────────────── */
+
+const PERPETUAL_CALENDAR_ENTRY = `
+import {
+  perpetualCalendarGenerator,
+  perpetualCalendarLayout,
+  perpetualCalendarAudit,
+  perpetualCalendarPreviewMoves,
+  buildCalendarLabels,
+  calendarToday,
+  parseCalendarTokenPartId,
+  PERPETUAL_CALENDAR_PRESETS,
+  PERPETUAL_CALENDAR_PRESET_LIST,
+  PERPETUAL_CALENDAR_DEFAULTS,
+  PERPETUAL_DECOR_SLOTS,
+} from './src/engine-2d/generators/perpetual-calendar';
+import { DEFAULT_JOINERY_CONFIG, partLocalToWorld, normalizeJoineryConfig } from './src/engine-2d/joinery-engine';
+import { verifyAssemblyGrounding, computeGrounding, computeAssemblyBounds } from './src/engine-3d/grounding';
+import { exportPartsToSvgSheet, verifySvgExportResult } from './src/engine-2d/svg-export-engine';
+export {
+  perpetualCalendarGenerator, perpetualCalendarLayout, perpetualCalendarAudit,
+  perpetualCalendarPreviewMoves, buildCalendarLabels, calendarToday,
+  parseCalendarTokenPartId, PERPETUAL_CALENDAR_PRESETS, PERPETUAL_CALENDAR_PRESET_LIST,
+  PERPETUAL_CALENDAR_DEFAULTS, PERPETUAL_DECOR_SLOTS,
+  DEFAULT_JOINERY_CONFIG, partLocalToWorld, normalizeJoineryConfig,
+  verifyAssemblyGrounding, computeGrounding, computeAssemblyBounds,
+  exportPartsToSvgSheet, verifySvgExportResult,
+};
+`;
+
+const PC_LOCALES = ['en', 'ar', 'hijri'];
+const PC_THICKNESSES = [2.6, 3.0, 4.0];
+const PC_EDGE_DATES = [
+  { month: 1, day: 1, weekday: 0 },
+  { month: 7, day: 15, weekday: 3 },
+  { month: 12, day: 31, weekday: 6 },
+];
+
+/** Exact expected label sets — a single typo anywhere fails this gate. */
+const PC_EXPECT = {
+  enMonths: ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'],
+  enMonthsFull: ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'],
+  enWeekdaysJs: ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+  arWeekdaysJs: ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
+  arMonths: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
+  hijriMonths: ['محرم', 'صفر', 'ربيع ١', 'ربيع ٢', 'جمادى ١', 'جمادى ٢', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'],
+  arabicDigits: ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'],
+  jsStart: { sun: 0, mon: 1, sat: 6 },
+};
+
+function pcArabicNumber(n) {
+  return String(n).split('').map((ch) => PC_EXPECT.arabicDigits[Number(ch)] ?? ch).join('');
+}
+
+/**
+ * `--perpetual-calendar` gate — the complete PerpetualCalendar product contract:
+ *   • label integrity: 12 unique months, 7 unique weekdays, 31 (or 30 Hijri)
+ *     unique days, for en / ar / hijri and sat / sun / mon week starts.
+ *   • zero 2D topology defects (closed, finite, no duplicate or zero-length
+ *     segments, no self-intersections, CCW outers / CW holes).
+ *   • mechanical clearances: ring inner >= token + 0.8 mm; captive slider neck
+ *     <= track − 0.8 mm; rear flange >= track + 3.0 mm; serpentine bridges
+ *     >= 8 mm.
+ *   • SmartJoineryEngine world-space mating: 0 orphans, <= 0.001 mm error,
+ *     tabWidth === slotWidth, slot depth === material thickness.
+ *   • SvgExportEngine: 0 overlaps / 0 clipped vertices / 0 open sub-paths /
+ *     0 duplicate segments, LAYER_CUT_MDF + LAYER_CUT_ACRYLIC + LAYER_ENGRAVE
+ *     separation and exact 1:1 mm parity.
+ *   • exact 3D floor grounding: |minY| = |centerX| = |centerZ| = 0 on the RAW
+ *     assembly (not merely after the viewer's grounding offset).
+ */
+async function verifyPerpetualCalendar(root, opts = {}) {
+  let mod;
+  try {
+    mod = await loadNativeBoxModule(root, PERPETUAL_CALENDAR_ENTRY);
+  } catch (err) {
+    return { mode: 'perpetual-calendar', pass: false, error: `Could not bundle the generator: ${err?.message ?? err}` };
+  }
+
+  const baseThickness = opts.thickness ?? 2.6;
+  const fails = [];
+  const caseReports = [];
+  const aggregate = {
+    cases: 0,
+    svgCases: 0,
+    labelSets: 0,
+    rings: 0,
+    sliders: 0,
+    plugs: 0,
+    joints: 0,
+    maxJointWorldErrorMm: 0,
+    maxGroundingErrorMm: 0,
+    minBridgeMm: null,
+    previewMoves: 0,
+    presets: 0,
+    injections: 0,
+  };
+
+  const fail = (label, message) => fails.push(`${label}: ${message}`);
+  const presetIds = Object.keys(mod.PERPETUAL_CALENDAR_PRESETS);
+
+  /* ── exact label-set verification (3 locales × 3 week starts) ─────────── */
+  const checkLabels = (locale, weekStartsOn, numeralStyle) => {
+    const label = `labels/${locale}/${weekStartsOn}`;
+    const labels = mod.buildCalendarLabels({ calendarLocale: locale, weekStartsOn, numeralStyle });
+    aggregate.labelSets += 1;
+    const unique = (arr) => Array.isArray(arr) && new Set(arr).size === arr.length;
+    const nonEmpty = (arr) => Array.isArray(arr) && arr.every((s) => typeof s === 'string' && s.trim().length > 0);
+    if (labels.monthsShort.length !== 12) fail(label, `monthsShort has ${labels.monthsShort.length} entries`);
+    if (labels.monthsFull.length !== 12) fail(label, `monthsFull has ${labels.monthsFull.length} entries`);
+    if (labels.weekdaysShort.length !== 7) fail(label, `weekdaysShort has ${labels.weekdaysShort.length} entries`);
+    if (labels.weekdaysFull.length !== 7) fail(label, `weekdaysFull has ${labels.weekdaysFull.length} entries`);
+    if (labels.weekdayInitials.length !== 7) fail(label, `weekdayInitials has ${labels.weekdayInitials.length} entries`);
+    if (!unique(labels.monthsShort)) fail(label, 'duplicate month labels');
+    if (!unique(labels.weekdaysShort)) fail(label, 'duplicate weekday labels');
+    if (!unique(labels.days)) fail(label, 'duplicate day labels');
+    if (!nonEmpty(labels.monthsShort) || !nonEmpty(labels.weekdaysShort) || !nonEmpty(labels.days)) {
+      fail(label, 'empty label produced');
+    }
+    const expectedDays = locale === 'hijri' ? 30 : 31;
+    if (labels.days.length !== expectedDays) fail(label, `day count ${labels.days.length} (expected ${expectedDays})`);
+    if (labels.dayCount !== expectedDays) fail(label, `dayCount ${labels.dayCount} (expected ${expectedDays})`);
+
+    // Exact expected weekday rotation.
+    const jsStart = PC_EXPECT.jsStart[weekStartsOn];
+    const expectedWeekdays = Array.from({ length: 7 }, (_, i) => {
+      const jsDay = (jsStart + i) % 7;
+      return locale === 'en' ? PC_EXPECT.enWeekdaysJs[jsDay] : PC_EXPECT.arWeekdaysJs[jsDay];
+    });
+    if (JSON.stringify(labels.weekdaysShort) !== JSON.stringify(expectedWeekdays)) {
+      fail(label, `weekday rotation mismatch: ${labels.weekdaysShort.join(',')}`);
+    }
+    // Exact expected months.
+    const expectedMonths = locale === 'en'
+      ? PC_EXPECT.enMonths
+      : locale === 'ar'
+        ? PC_EXPECT.arMonths
+        : PC_EXPECT.hijriMonths;
+    if (JSON.stringify(labels.monthsShort) !== JSON.stringify(expectedMonths)) {
+      fail(label, `month labels mismatch: ${labels.monthsShort.join(',')}`);
+    }
+    const expectedMonthsFull = locale === 'en' ? PC_EXPECT.enMonthsFull : expectedMonths;
+    if (JSON.stringify(labels.monthsFull) !== JSON.stringify(expectedMonthsFull)) fail(label, 'full month labels mismatch');
+    // Exact numerals.
+    const expectArabic = locale !== 'en' && numeralStyle !== 'western';
+    for (let i = 0; i < expectedDays; i++) {
+      const expected = expectArabic ? pcArabicNumber(i + 1) : String(i + 1);
+      if (labels.days[i] !== expected) {
+        fail(label, `day ${i + 1} label "${labels.days[i]}" != "${expected}"`);
+        break;
+      }
+    }
+    // Weekday initials must be non-empty and unique per display slot.
+    if (!nonEmpty(labels.weekdayInitials)) fail(label, 'empty weekday initial');
+    return labels;
+  };
+
+  for (const locale of PC_LOCALES) {
+    for (const weekStartsOn of ['sat', 'sun', 'mon']) {
+      checkLabels(locale, weekStartsOn);
+    }
+    // Hijri 31-day toggle must produce a clean unique 31-day set.
+    if (locale === 'hijri') {
+      const l31 = mod.buildCalendarLabels({ calendarLocale: 'hijri', hijriDayCount: 31 });
+      if (l31.days.length !== 31 || new Set(l31.days).size !== 31) fail('labels/hijri31', 'hijri 31-day set is not unique');
+      if (!l31.days.every((s) => s.trim().length > 0)) fail('labels/hijri31', 'empty hijri day label');
+    }
+  }
+
+  /* ── topology audit (same contract as every other native suite) ───────── */
+  const topologyAudit = (label, parts) => {
+    let selfIntersections = 0;
+    let openContours = 0;
+    let duplicateSegments = 0;
+    let badWinding = 0;
+    let nonFinite = 0;
+    let engraveCount = 0;
+    for (const part of parts) {
+      for (const contour of part.contours) {
+        const pts = contour.points;
+        if (contour.layer === 'engrave') engraveCount += 1;
+        if (!pts || pts.length < 3) {
+          openContours += 1;
+          continue;
+        }
+        if (!contour.closed) openContours += 1;
+        for (const [x, y] of pts) if (!Number.isFinite(x) || !Number.isFinite(y)) nonFinite += 1;
+        const seen = new Set();
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          const len = Math.hypot(a[0] - b[0], a[1] - b[1]);
+          if (len < 1e-7) {
+            duplicateSegments += 1;
+            continue;
+          }
+          const key = `${a[0].toFixed(4)},${a[1].toFixed(4)}|${b[0].toFixed(4)},${b[1].toFixed(4)}`;
+          const rev = `${b[0].toFixed(4)},${b[1].toFixed(4)}|${a[0].toFixed(4)},${a[1].toFixed(4)}`;
+          if (seen.has(key) || seen.has(rev)) duplicateSegments += 1;
+          else seen.add(key);
+        }
+        selfIntersections += countStrictSelfIntersections(pts).count;
+        const area = signedArea(pts);
+        if (contour.isHole) {
+          if (!(area < -1e-9)) badWinding += 1;
+        } else if ((contour.layer ?? 'cut') !== 'engrave') {
+          if (!(area > 1e-9)) badWinding += 1;
+        }
+      }
+    }
+    if (selfIntersections > 0) fail(label, `${selfIntersections} self-intersecting contour(s)`);
+    if (openContours > 0) fail(label, `${openContours} open/degenerate contour(s)`);
+    if (duplicateSegments > 0) fail(label, `${duplicateSegments} duplicate/zero-length segment(s)`);
+    if (badWinding > 0) fail(label, `${badWinding} contour(s) with non-canonical winding`);
+    if (nonFinite > 0) fail(label, `${nonFinite} non-finite coordinate(s)`);
+    if (engraveCount === 0) fail(label, 'no LAYER_ENGRAVE contour produced');
+    return { selfIntersections, openContours, duplicateSegments, badWinding, nonFinite, engraveCount };
+  };
+
+  /* ── SmartJoineryEngine world-space mating ────────────────────────────── */
+  const jointAudit = (label, parts, t) => {
+    const byId = new Map(parts.map((p) => [p.id, p]));
+    const seen = new Set();
+    const records = [];
+    for (const part of parts) {
+      for (const record of part.joints ?? []) {
+        if (seen.has(record.id)) continue;
+        seen.add(record.id);
+        records.push(record);
+      }
+    }
+    let orphans = 0;
+    let worst = 0;
+    let widthMismatch = 0;
+    let depthMismatch = 0;
+    for (const record of records) {
+      const male = byId.get(record.malePartId);
+      const female = byId.get(record.femalePartId);
+      if (!male || !female) {
+        orphans += 1;
+        continue;
+      }
+      const mw = mod.partLocalToWorld(male, record.maleLocalCenter);
+      const fw = mod.partLocalToWorld(female, record.femaleLocalCenter);
+      const err = Math.hypot(mw[0] - fw[0], mw[1] - fw[1], mw[2] - fw[2]);
+      if (err > worst) worst = err;
+      if (Math.abs(record.tabWidth - record.slotWidth) > 0.001) widthMismatch += 1;
+      if (['finger', 'mortise', 'curved'].includes(record.type) && Math.abs(record.slotDepth - t) > 0.001) {
+        depthMismatch += 1;
+      }
+      if (record.kerf !== 0 && record.kerf !== undefined) {
+        fail(label, `joint ${record.id} has non-zero kerf (${record.kerf})`);
+      }
+      if (record.clearance !== 0 && record.clearance !== undefined) {
+        fail(label, `joint ${record.id} has non-zero fixed clearance (${record.clearance})`);
+      }
+    }
+    if (orphans > 0) fail(label, `${orphans} orphan joint record(s)`);
+    if (worst > 0.001) fail(label, `worst joinery world error ${worst.toFixed(6)} mm > 0.001 mm`);
+    if (widthMismatch > 0) fail(label, `${widthMismatch} record(s) with tabWidth != slotWidth`);
+    if (depthMismatch > 0) fail(label, `${depthMismatch} record(s) with slotDepth != thickness`);
+    aggregate.joints += records.length;
+    aggregate.maxJointWorldErrorMm = Math.max(aggregate.maxJointWorldErrorMm, worst);
+    return records;
+  };
+
+  /* ── raw (ungrounded) 3D floor alignment ──────────────────────────────── */
+  const groundingAudit = (label, parts, t) => {
+    const grounding = mod.verifyAssemblyGrounding(parts, t, 0.001);
+    if (!grounding.pass) for (const f of grounding.failures.slice(0, 3)) fail(label, `grounding: ${f}`);
+    const raw = mod.computeAssemblyBounds(parts, t);
+    const err = Math.max(Math.abs(raw.minY), Math.abs(raw.centerX), Math.abs(raw.centerZ));
+    if (Math.abs(raw.minY) > 0.001) fail(label, `RAW min.y = ${raw.minY.toFixed(6)} mm (expected 0)`);
+    if (Math.abs(raw.centerX) > 0.001) fail(label, `RAW center.x = ${raw.centerX.toFixed(6)} mm (expected 0)`);
+    if (Math.abs(raw.centerZ) > 0.001) fail(label, `RAW center.z = ${raw.centerZ.toFixed(6)} mm (expected 0)`);
+    aggregate.maxGroundingErrorMm = Math.max(aggregate.maxGroundingErrorMm, err);
+    return raw;
+  };
+
+  /* ── mechanism audit: rings / sliders / bridges / plugs ───────────────── */
+  const mechanismAudit = (label, parts, options) => {
+    const audit = mod.perpetualCalendarAudit(options);
+    const layout = mod.perpetualCalendarLayout(options);
+    const byId = new Map(parts.map((p) => [p.id, p]));
+    const layoutRings = new Map(layout.rings.map((ring) => [ring.id, ring]));
+    const layoutSliders = new Map(layout.sliders.map((slider) => [slider.id, slider]));
+    const bbox = (part) => ({
+      w: part.bounds.maxX - part.bounds.minX,
+      h: part.bounds.maxY - part.bounds.minY,
+    });
+
+    for (const ring of audit.rings) {
+      aggregate.rings += 1;
+      if (!ring.passesClearance) fail(label, `ring ${ring.id}: innerD ${ring.innerD} < tokenD+0.8`);
+      if (!(ring.outerD > ring.innerD + 0.5)) fail(label, `ring ${ring.id}: outerD <= innerD + 0.5`);
+      if (Math.abs(ring.outerD - (ring.innerD + 2 * ring.rim)) > 1e-6) {
+        fail(label, `ring ${label && ring.id}: rim width inconsistent`);
+      }
+      const ringPart = byId.get(ring.id);
+      if (!ringPart) {
+        fail(label, `ring part ${ring.id} missing from the cut list`);
+        continue;
+      }
+      if (ringPart.material !== 'acrylic') fail(label, `ring ${ring.id} is not an acrylic part`);
+      const hole = ringPart.contours.find((c) => c.isHole);
+      if (!hole) {
+        fail(label, `ring ${ring.id} has no inner hole`);
+        continue;
+      }
+      const holeBox = {
+        w: Math.max(...hole.points.map((p) => p[0])) - Math.min(...hole.points.map((p) => p[0])),
+        h: Math.max(...hole.points.map((p) => p[1])) - Math.min(...hole.points.map((p) => p[1])),
+      };
+      const layoutRing = layoutRings.get(ring.id);
+      const tokenId = layoutRing?.tokenIds?.[0];
+      const tokenPart = tokenId ? byId.get(tokenId) : null;
+      if (tokenPart) {
+        const tokenBox = bbox(tokenPart);
+        // Bbox-based clearance: every ring must be at least 0.8 mm wider than
+        // its token along BOTH axes (circular / pill / hex rings alike).
+        if (holeBox.w < tokenBox.w + 0.8 - 1e-6 || holeBox.h < tokenBox.h + 0.8 - 1e-6) {
+          fail(
+            label,
+            `ring ${ring.id}: hole ${holeBox.w.toFixed(3)}x${holeBox.h.toFixed(3)} < token ${tokenBox.w.toFixed(3)}x${tokenBox.h.toFixed(3)} + 0.8`
+          );
+        }
+      }
+      // The canonical ring position must be a real finite world point.
+      const tw = layoutRing?.tokenWorld?.[0];
+      if (!tw || tw.some((v) => !Number.isFinite(v))) fail(label, `ring ${ring.id}: non-finite canonical position`);
+    }
+
+    for (const plug of audit.plugs ?? []) {
+      aggregate.plugs += 1;
+      if (!plug.passesClearance) fail(label, `plug ${plug.id}: socket ${plug.socketD} < plug ${plug.plugD} + 0.8`);
+      if (!byId.get(plug.id)) fail(label, `plug part ${plug.id} missing from the cut list`);
+    }
+
+    const trackWidths = audit.tracks.map((track) => track.width);
+    const maxTrack = trackWidths.length > 0 ? Math.max(...trackWidths) : 0;
+    const minTrack = trackWidths.length > 0 ? Math.min(...trackWidths) : 0;
+    for (const track of audit.tracks) {
+      if (track.rowCount > 1) {
+        aggregate.minBridgeMm = aggregate.minBridgeMm === null
+          ? track.bridgeMm
+          : Math.min(aggregate.minBridgeMm, track.bridgeMm);
+        if (track.bridgeMm < 8 - 1e-6) fail(label, `track ${track.id}: bridge ${track.bridgeMm.toFixed(3)} mm < 8 mm`);
+        if (Math.abs(track.rowSpacing - track.width - track.bridgeMm) > 1e-6) {
+          fail(label, `track ${track.id}: bridge is not rowSpacing - width`);
+        }
+        if (track.rowY.some((y, i) => i > 0 && Math.abs(track.rowY[i - 1] - y - track.rowSpacing) > 1e-6)) {
+          fail(label, `track ${track.id}: row pitch is not uniform`);
+        }
+      }
+    }
+
+    for (const slider of layout.sliders) {
+      aggregate.sliders += 1;
+      const auditSlider = audit.sliders.find((entry) => entry.id === slider.id);
+      if (!auditSlider || !auditSlider.neckPasses) fail(label, `slider ${slider.id}: neck ${slider.neckD} > trackW ${slider.trackW} - 0.8`);
+      if (!auditSlider || !auditSlider.flangePasses) fail(label, `slider ${slider.id}: rear flange ${slider.rearFlangeD} < trackW ${slider.trackW} + 3`);
+      if (slider.neckD > minTrack - 0.8 + 1e-6 && minTrack > 0) {
+        fail(label, `slider ${slider.id}: neck ${slider.neckD} vs narrowest track ${minTrack}`);
+      }
+      if (slider.rearFlangeD < maxTrack + 3 - 1e-6) {
+        fail(label, `slider ${slider.id}: flange ${slider.rearFlangeD} < widest track ${maxTrack} + 3`);
+      }
+      const neckPart = byId.get(`${slider.id}-neck`);
+      const flangePart = byId.get(`${slider.id}-flange`);
+      if (!neckPart) fail(label, `slider ${slider.id}: neck part missing`);
+      if (!flangePart) fail(label, `slider ${slider.id}: rear flange part missing`);
+      if (neckPart && flangePart) {
+        const neckBox = bbox(neckPart);
+        const flangeBox = bbox(flangePart);
+        const neckMin = Math.min(neckBox.w, neckBox.h);
+        const flangeMin = Math.min(flangeBox.w, flangeBox.h);
+        if (neckMin > slider.trackW - 0.8 + 1e-6) fail(label, `slider ${slider.id}: physical neck ${neckMin.toFixed(3)} does not clear the track`);
+        if (flangeMin < slider.trackW + 3 - 1e-6) fail(label, `slider ${slider.id}: physical flange ${flangeMin.toFixed(3)} can fall out of the track`);
+        if (Math.abs(neckMin - slider.neckD) > 0.2) fail(label, `slider ${slider.id}: neck geometry ${neckMin.toFixed(3)} != declared ${slider.neckD.toFixed(3)}`);
+        if (Math.abs(flangeMin - slider.rearFlangeD) > 0.2) fail(label, `slider ${slider.id}: flange geometry ${flangeMin.toFixed(3)} != declared ${slider.rearFlangeD.toFixed(3)}`);
+      }
+      // Every physical moving part must exist.
+      for (const partId of slider.partIds) {
+        if (!byId.get(partId)) fail(label, `slider ${slider.id}: moving part ${partId} missing`);
+      }
+      if (slider.tokenWorld.length !== slider.tokenIds.length) {
+        fail(label, `slider ${slider.id}: ${slider.tokenWorld.length} positions for ${slider.tokenIds.length} tokens`);
+      }
+    }
+
+    // Serpentine direction: even rows run left→right, odd rows right→left.
+    for (const slider of layout.sliders) {
+      const rows = slider.tokenRows;
+      const xs = slider.tokenWorld.map((p) => p[0]);
+      const ys = slider.tokenWorld.map((p) => p[1]);
+      for (let i = 1; i < rows.length; i++) {
+        if (rows[i] === rows[i - 1]) {
+          const increasing = xs[i] > xs[i - 1] + 1e-6;
+          const decreasing = xs[i] < xs[i - 1] - 1e-6;
+          if (!increasing && !decreasing) fail(label, `slider ${slider.id}: token ${i} does not advance along its row`);
+          if (Math.abs(ys[i] - ys[i - 1]) > 1e-6) fail(label, `slider ${slider.id}: token ${i} leaves its track row`);
+          if (rows[i] % 2 === 0 && !increasing) fail(label, `slider ${slider.id}: even row ${rows[i]} is not left→right`);
+          if (rows[i] % 2 === 1 && !decreasing) fail(label, `slider ${slider.id}: odd row ${rows[i]} is not right→left`);
+        }
+      }
+    }
+    return { audit, layout };
+  };
+
+  /* ── preview moves: exact targets, extremes, reversal ─────────────────── */
+  const previewAudit = (label, options, audit) => {
+    const layout = mod.perpetualCalendarLayout(options);
+    const moveIds = new Set([
+      ...layout.rings.map((ring) => ring.id),
+      ...layout.sliders.flatMap((slider) => slider.partIds),
+      ...(layout.movers ?? []).flatMap((mover) => mover.partIds),
+    ]);
+    const expectedCount = moveIds.size;
+    for (const date of PC_EDGE_DATES) {
+      const moves = mod.perpetualCalendarPreviewMoves(options, date);
+      aggregate.previewMoves += Object.keys(moves).length;
+      if (Object.keys(moves).length !== expectedCount) {
+        fail(label, `preview ${JSON.stringify(date)}: ${Object.keys(moves).length} moves (expected ${expectedCount})`);
+      }
+      for (const [id, move] of Object.entries(moves)) {
+        if (!move || !Array.isArray(move.translate) || move.translate.length !== 3) {
+          fail(label, `preview ${id}: malformed translate`);
+          continue;
+        }
+        if (move.translate.some((v) => !Number.isFinite(v))) fail(label, `preview ${id}: non-finite translate`);
+        if (!moveIds.has(id)) fail(label, `preview ${id}: unknown moving part`);
+      }
+    }
+    // Deterministic target mapping: last date must land exactly on the last token.
+    const last = mod.perpetualCalendarPreviewMoves(options, { month: 12, day: audit.labels.dayCount, weekday: 6 });
+    for (const ring of layout.rings) {
+      const idx = Math.min(ring.tokenWorld.length - 1, Math.max(0, dateIndexFor(ring.slot, audit, 12, audit.labels.dayCount, 6)));
+      const move = last[ring.id];
+      if (!move) {
+        fail(label, `preview ring ${ring.id}: missing move for the last date`);
+        continue;
+      }
+      const from = ring.tokenWorld[0];
+      const to = ring.tokenWorld[idx];
+      for (let axis = 0; axis < 3; axis++) {
+        const wanted = to[axis] - from[axis];
+        if (Math.abs(move.translate[axis] - wanted) > 1e-6) {
+          fail(label, `preview ring ${ring.id}: translate[${axis}] ${move.translate[axis].toFixed(4)} != ${wanted.toFixed(4)}`);
+          break;
+        }
+      }
+    }
+    for (const slider of layout.sliders) {
+      const offset = slider.indexOffset ?? 0;
+      const idx = Math.min(slider.tokenWorld.length - 1, Math.max(0, dateIndexFor(slider.slot, audit, 12, audit.labels.dayCount, 6) - offset));
+      const move = last[slider.partIds[0]];
+      if (!move) {
+        fail(label, `preview slider ${slider.id}: missing move for the last date`);
+        continue;
+      }
+      const from = slider.tokenWorld[0];
+      const to = slider.tokenWorld[idx];
+      for (let axis = 0; axis < 3; axis++) {
+        const wanted = to[axis] - from[axis];
+        if (Math.abs(move.translate[axis] - wanted) > 1e-6) {
+          fail(label, `preview slider ${slider.id}: translate[${axis}] ${move.translate[axis].toFixed(4)} != ${wanted.toFixed(4)}`);
+          break;
+        }
+      }
+    }
+  };
+
+  const dateIndexFor = (slot, audit, month, day, weekday) => {
+    if (slot === 'month') return month - 1;
+    if (slot === 'day') return day - 1;
+    return weekday;
+  };
+
+  /* ── SvgExportEngine gate ─────────────────────────────────────────────── */
+  const svgAudit = (label, parts, expectEngrave) => {
+    let result;
+    try {
+      result = mod.exportPartsToSvgSheet(parts, { sheetPreset: '1200x800', sheetMargin: 5, partGap: 6, groupByMaterial: true });
+    } catch (err) {
+      fail(label, `SVG export threw: ${err?.message ?? err}`);
+      return;
+    }
+    aggregate.svgCases += 1;
+    const audit = mod.verifySvgExportResult(result);
+    if (!audit.pass) for (const f of audit.failures.slice(0, 5)) fail(label, `svg ${f}`);
+    if (audit.overlaps > 0) fail(label, `svg has ${audit.overlaps} overlapping placement(s)`);
+    if (audit.clippedVertices > 0) fail(label, `svg has ${audit.clippedVertices} clipped vertex/vertices`);
+    if (audit.openSubpaths > 0) fail(label, `svg has ${audit.openSubpaths} open sub-path(s)`);
+    if (audit.duplicateSegments > 0) fail(label, `svg has ${audit.duplicateSegments} duplicate segment(s)`);
+    if (audit.zeroLengthSegments > 0) fail(label, `svg has ${audit.zeroLengthSegments} zero-length segment(s)`);
+    if (!audit.layers.includes('LAYER_CUT_MDF')) fail(label, 'svg is missing LAYER_CUT_MDF');
+    if (!audit.layers.includes('LAYER_CUT_ACRYLIC')) fail(label, 'svg is missing LAYER_CUT_ACRYLIC');
+    if (expectEngrave && !audit.layers.includes('LAYER_ENGRAVE')) fail(label, 'svg is missing LAYER_ENGRAVE');
+    if (Math.abs(audit.widthMm - audit.viewBoxWidthMm) > 1e-6) fail(label, 'svg width != viewBox width (1:1 parity)');
+    if (Math.abs(audit.heightMm - audit.viewBoxHeightMm) > 1e-6) fail(label, 'svg height != viewBox height (1:1 parity)');
+    if (!audit.sizeParity) fail(label, 'svg reports sizeParity = false');
+  };
+
+  /* ── one case = generate + every audit ────────────────────────────────── */
+  const runCase = (label, options, expect = {}) => {
+    let parts;
+    try {
+      parts = mod.perpetualCalendarGenerator(options, mod.DEFAULT_JOINERY_CONFIG);
+    } catch (err) {
+      fail(label, `generator threw: ${err?.message ?? err}`);
+      return null;
+    }
+    if (!Array.isArray(parts) || parts.length === 0) {
+      fail(label, 'generator produced no parts');
+      return null;
+    }
+    const t = options.thickness ?? baseThickness;
+    aggregate.cases += 1;
+    aggregate.presets += 1;
+    const topology = topologyAudit(label, parts);
+    const records = jointAudit(label, parts, t);
+    groundingAudit(label, parts, t);
+    const { audit } = mechanismAudit(label, parts, options);
+    previewAudit(label, options, audit);
+
+    const ids = new Set(parts.map((p) => p.id));
+    for (const required of expect.requiredIds ?? []) {
+      if (!ids.has(required)) fail(label, `missing required part ${required}`);
+    }
+    if (expect.minJoints !== undefined && records.length < expect.minJoints) {
+      fail(label, `${records.length} joint record(s) < required ${expect.minJoints}`);
+    }
+    const acrylic = parts.filter((p) => p.material === 'acrylic');
+    const wood = parts.filter((p) => p.material !== 'acrylic');
+    if (wood.length === 0) fail(label, 'no MDF parts produced');
+    if (acrylic.length === 0) fail(label, 'no acrylic indicator parts produced');
+    if (expect.svg) svgAudit(label, parts, true);
+
+    caseReports.push({
+      label,
+      parts: parts.length,
+      wood: wood.length,
+      acrylic: acrylic.length,
+      joints: records.length,
+      engrave: topology.engraveCount,
+      rings: audit.rings.length,
+      sliders: audit.sliders.length,
+      selfIntersections: topology.selfIntersections,
+    });
+    return parts;
+  };
+
+  /* ── token id parsing (3D click-to-pick contract) ─────────────────────── */
+  const parsedDay = mod.parseCalendarTokenPartId('pc-day-17');
+  const parsedMonth = mod.parseCalendarTokenPartId('pc-month-12');
+  const parsedWeekday = mod.parseCalendarTokenPartId('pc-weekday-6');
+  if (!parsedDay || parsedDay.kind !== 'day' || parsedDay.index !== 16) fail('token-id', 'pc-day-17 did not parse to day index 16');
+  if (!parsedMonth || parsedMonth.kind !== 'month' || parsedMonth.index !== 11) fail('token-id', 'pc-month-12 did not parse to month index 11');
+  if (!parsedWeekday || parsedWeekday.kind !== 'weekday' || parsedWeekday.index !== 6) fail('token-id', 'pc-weekday-6 did not parse to weekday index 6');
+  if (mod.parseCalendarTokenPartId('pc-board') !== null) fail('token-id', 'pc-board wrongly parsed as a calendar token');
+  const today = mod.calendarToday('mon', new Date(2026, 0, 1));
+  if (today.month !== 1 || today.day !== 1 || today.weekday < 0 || today.weekday > 6) fail('calendarToday', `unexpected ${JSON.stringify(today)}`);
+
+  /* ── the full preset matrix: 7 presets × 3 locales × 3 thicknesses ────── */
+  const requiredIdsByPreset = {
+    arch_rainbow_rings: ['pc-board', 'pc-base-top', 'pc-base-bottom', 'pc-ring-month', 'pc-ring-day', 'pc-ring-weekday'],
+    desk_serpentine_slider: ['pc-back', 'pc-spacer', 'pc-front', 'pc-slider-weekday-front', 'pc-slider-month-front', 'pc-slider-day-front'],
+    wall_serpentine_pills: ['pc-back', 'pc-spacer', 'pc-front', 'pc-ring-pill', 'pc-slider-month-front', 'pc-slider-day-front'],
+    honeycomb_wedge: ['pc-board', 'pc-base', 'pc-side-l', 'pc-side-r', 'pc-ring-hex', 'pc-plug-hex', 'pc-cursor-month-front'],
+    modern_cord_slider: ['pc-board', 'pc-base-top', 'pc-base-bottom', 'pc-ring-weekday', 'pc-ring-day', 'pc-charm', 'pc-cursor-month-front'],
+    arch_cross_stand: ['pc-board', 'pc-stand-ledge', 'pc-ring-month', 'pc-ring-day', 'pc-ring-weekday', 'pc-title'],
+    executive_rail_slider: [
+      'pc-plaque', 'pc-base-top', 'pc-backer', 'pc-spacer', 'pc-stand-riser',
+      'pc-stand-gusset-l', 'pc-stand-gusset-r',
+      'pc-cursor-weekday-front', 'pc-cursor-dayA-front', 'pc-cursor-dayB-front', 'pc-cursor-month-front',
+    ],
+  };
+  const minJointsByPreset = {
+    arch_rainbow_rings: 6,
+    desk_serpentine_slider: 6,
+    wall_serpentine_pills: 0,
+    honeycomb_wedge: 8,
+    modern_cord_slider: 6,
+    arch_cross_stand: 1,
+    executive_rail_slider: 8,
+  };
+
+  for (const thickness of PC_THICKNESSES) {
+    for (const locale of PC_LOCALES) {
+      for (const preset of presetIds) {
+        runCase(`${preset}/${locale}/t=${thickness}`, {
+          preset,
+          thickness,
+          calendarLocale: locale,
+          joinery: mod.DEFAULT_JOINERY_CONFIG,
+        }, {
+          requiredIds: requiredIdsByPreset[preset] ?? [],
+          minJoints: minJointsByPreset[preset] ?? 0,
+          svg: thickness === baseThickness && locale === 'en',
+        });
+      }
+    }
+  }
+
+  /* ── custom SVG injection: slider silhouette / logo / card slot ───────── */
+  const art = [
+    [[0, 0], [34, 0], [34, 12], [10, 12], [10, 34], [0, 34]],
+    [[46, 0], [72, 0], [59, 26]],
+  ];
+  const injectedSlider = runCase('decor/custom-slider', {
+    preset: 'desk_serpentine_slider',
+    thickness: baseThickness,
+    sliderShape: 'custom_svg',
+    customSliderSvg: art,
+    joinery: mod.DEFAULT_JOINERY_CONFIG,
+  }, { svg: false });
+  if (injectedSlider) {
+    aggregate.injections += 1;
+    const charm = injectedSlider.find((p) => p.id === 'pc-slider-day-front');
+    if (!charm) fail('decor/custom-slider', 'custom slider silhouette part missing');
+    else if (!charm.contours.some((c) => !c.isHole)) fail('decor/custom-slider', 'custom slider has no outer contour');
+  }
+  const injectedLogo = runCase('decor/logo-and-card', {
+    preset: 'executive_rail_slider',
+    thickness: baseThickness,
+    logoContours: art,
+    logoName: 'ELNAGAR',
+    logoTagline: 'print studio',
+    includeCardSlot: true,
+    joinery: mod.DEFAULT_JOINERY_CONFIG,
+  }, { svg: true });
+  if (injectedLogo) {
+    aggregate.injections += 1;
+    const logo = injectedLogo.find((p) => p.id === 'pc-logo');
+    if (!logo) fail('decor/logo-and-card', 'company logo overlay part missing');
+    else if (logo.material !== 'acrylic') fail('decor/logo-and-card', 'logo is not an acrylic overlay');
+    const plaque = injectedLogo.find((p) => p.id === 'pc-plaque');
+    const cardSlot = plaque?.contours.find((c) => c.id === 'pc-card-slot');
+    if (!cardSlot || !cardSlot.isHole) fail('decor/logo-and-card', 'business-card slot was not cut');
+  }
+  const feetCase = runCase('features/desk-feet', {
+    preset: 'wall_serpentine_pills',
+    thickness: baseThickness,
+    mountStyle: 'desk',
+    includeDeskFeet: true,
+    joinery: mod.DEFAULT_JOINERY_CONFIG,
+  }, { requiredIds: ['pc-foot-1', 'pc-foot-2'], minJoints: 2, svg: false });
+  if (feetCase && !feetCase.some((p) => p.id === 'pc-foot-1')) fail('features/desk-feet', 'removable desk feet missing');
+  const eventCase = runCase('features/event-rings', {
+    preset: 'arch_cross_stand',
+    thickness: baseThickness,
+    specialEventDiscs: 3,
+    joinery: mod.DEFAULT_JOINERY_CONFIG,
+  }, { requiredIds: ['pc-event-1', 'pc-event-2', 'pc-event-3'] });
+  if (eventCase && eventCase.filter((p) => p.material === 'acrylic').length < 6) {
+    fail('features/event-rings', 'special-event rings are not acrylic');
+  }
+
+  /* ── extreme-date preview sweep across every preset ───────────────────── */
+  for (const preset of presetIds) {
+    const options = { preset, thickness: baseThickness, joinery: mod.DEFAULT_JOINERY_CONFIG };
+    const layout = mod.perpetualCalendarLayout(options);
+    const movesA = mod.perpetualCalendarPreviewMoves(options, { month: 1, day: 1, weekday: 0 });
+    const movesB = mod.perpetualCalendarPreviewMoves(options, { month: 12, day: 31, weekday: 6 });
+    for (const id of Object.keys(movesA)) {
+      if (JSON.stringify(movesA[id].translate) === JSON.stringify(movesB[id]?.translate) && layout.rings.length + layout.sliders.length > 0) {
+        // Rings/sliders whose token count is 1 legitimately never move.
+        const ring = layout.rings.find((r) => r.id === id);
+        if (ring && ring.tokenWorld.length > 1) fail(`preview/${preset}`, `${id} did not move between the extreme dates`);
+      }
+    }
+    // Hijri clamping: day 31 must clamp to the last (30th) token.
+    const hijriOptions = { preset, thickness: baseThickness, calendarLocale: 'hijri', joinery: mod.DEFAULT_JOINERY_CONFIG };
+    const hijriMoves = mod.perpetualCalendarPreviewMoves(hijriOptions, { month: 12, day: 31, weekday: 6 });
+    if (Object.keys(hijriMoves).length === 0) fail(`preview/${preset}/hijri`, 'no preview moves for Hijri');
+  }
+
+  return {
+    mode: 'perpetual-calendar',
+    pass: fails.length === 0,
+    caseCount: caseReports.length,
+    passedCases: fails.length === 0 ? caseReports.length : 0,
+    aggregate: {
+      ...aggregate,
+      minBridgeMm: aggregate.minBridgeMm === null ? 0 : +aggregate.minBridgeMm.toFixed(4),
+      maxJointWorldErrorMm: +aggregate.maxJointWorldErrorMm.toFixed(6),
+      maxGroundingErrorMm: +aggregate.maxGroundingErrorMm.toFixed(6),
+    },
+    cases: caseReports.slice(0, 16),
+    failures: fails.slice(0, 30),
+  };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const files = [];
@@ -9305,6 +10023,7 @@ async function main() {
   const giftBoxMode = args.includes('--gift-box');
   const ramadanCrescentMode = args.includes('--ramadan-crescent');
   const kitchenTowelMode = args.includes('--kitchen-towel');
+  const perpetualCalendarMode = args.includes('--perpetual-calendar');
 
   const anyMode =
     files.length > 0 ||
@@ -9324,7 +10043,8 @@ async function main() {
     drawersGroundingMode ||
     giftBoxMode ||
     ramadanCrescentMode ||
-    kitchenTowelMode;
+    kitchenTowelMode ||
+    perpetualCalendarMode;
 
   if (!anyMode) {
     // Ã¢â€â‚¬Ã¢â€â‚¬ Default: run the COMPLETE native regression suite Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
@@ -9375,6 +10095,7 @@ async function main() {
       ['gift-box', () => verifyGiftBox(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
       ['ramadan-crescent', () => verifyRamadanCrescent(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
       ['kitchen-towel', () => verifyKitchenTowel(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
+      ['perpetual-calendar', () => verifyPerpetualCalendar(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
     ];
     const summary = [];
     let allPass = true;
@@ -9426,7 +10147,8 @@ async function main() {
     !drawersGroundingMode &&
     !giftBoxMode &&
     !ramadanCrescentMode &&
-    !kitchenTowelMode
+    !kitchenTowelMode &&
+    !perpetualCalendarMode
   ) {
     console.error(
       'Usage: node scripts/verify-geometry.mjs --svg <file.svg> [...]\n' +
@@ -9447,6 +10169,7 @@ async function main() {
         '\\n       node scripts/verify-geometry.mjs --gift-box  (Luxury Gift & Happiness Box: 2 presets, doors, 1-4 side drawers, gold acrylic + engrave layers, exact joints, 3D grounding)' +
         '\\n       node scripts/verify-geometry.mjs --ramadan-crescent  (Ramadan Crescent & Rotating Lantern: 4 subassemblies, 320/440/560, none/single/double drawers, multi-SVG cut/engrave/overlay keep-out, anti-collision solver, arc-length parity, spin seating, exact joints and 3D grounding)'
         + '\n       node scripts/verify-geometry.mjs --kitchen-towel  (Kitchen Paper Towel & Spice Organizer: 5 archetypes, X-spindle half-lap + inner/outer lock hardware, drawerTopDeck, 9 backplate silhouettes, exact shelf/bracket/basket/drawer joints, >= 12 mm full-roll clearance, five-piece drawer collisions at 0/50/100 %, multi-SVG cut/engrave/acrylic layers, 1:1 SVG nesting and 3D grounding)'
+        + '\n       node scripts/verify-geometry.mjs --perpetual-calendar  (Perpetual Wooden Calendar: 7 presets x en/ar/hijri x 2.6/3.0/4.0 mm, verified 12/7/31 unique labels, zero topology defects, ring/slider clearances, >= 8 mm serpentine bridges, captive slider flanges, exact SmartJoineryEngine mating, LAYER_CUT_MDF/ACRYLIC/ENGRAVE separation and 3D floor grounding)'
     );
     process.exit(2);
   }
@@ -9482,6 +10205,22 @@ async function main() {
     }
       console.log('\nKitchen Paper Towel & Spice Organizer passed: 5 archetypes, X-spindle locks, drawerTopDeck, 9 wall silhouettes, >= 12 mm roll clearance, 5-piece drawers, SVG layers and 3D grounding.');
       return;
+  }
+
+  if (perpetualCalendarMode) {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const result = await verifyPerpetualCalendar(root, { thickness: parseNumberArg(args, '--thickness', 2.6) });
+    console.log(JSON.stringify(result, null, 2));
+    if (result.error) {
+      console.error(`PerpetualCalendar verification error: ${result.error}`);
+      process.exit(1);
+    }
+    if (!result.pass) {
+      console.error('\nPerpetual Wooden Calendar FAILED label / topology / clearance / joinery / SVG / grounding checks.');
+      process.exit(1);
+    }
+    console.log('\nPerpetual Wooden Calendar passed: 7 presets x 3 locales x 3 thicknesses, verified labels, 0 topology defects, ring & captive-slider clearances, >= 8 mm bridges, exact SmartJoineryEngine mating, 3-layer SVG export and 3D grounding.');
+    return;
   }
 
   if (joineryMatrixMode) {

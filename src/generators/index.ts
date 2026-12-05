@@ -45,6 +45,10 @@ import {
   kitchenTowelGenerator,
   type KitchenTowelOptions
 } from '../engine-2d/generators/kitchen-towel-organizer';
+import {
+  perpetualCalendarGenerator,
+  type PerpetualCalendarOptions
+} from '../engine-2d/generators/perpetual-calendar';
 
 export type GeneratorType =
   | 'box'
@@ -65,7 +69,8 @@ export type GeneratorType =
   | 'desk-organizer'
   | 'gift-box'
   | 'ramadan-crescent'
-  | 'kitchen-towel';
+  | 'kitchen-towel'
+  | 'perpetual-calendar';
 
 export interface GeneratorParams {
   width: number;
@@ -133,6 +138,12 @@ export interface GeneratorParams {
    * studio spec. Thickness is passed through the global parameter.
    */
   kitchenTowel?: Omit<KitchenTowelOptions, 'thickness' | 'joinery'>;
+  /**
+   * PerpetualCalendar only: the complete calendar studio spec (preset, board /
+   * stand dimensions, language, shapes and uploaded SVG artwork). Thickness is
+   * passed through the global parameter, joinery from the shared engine block.
+   */
+  perpetualCalendar?: Omit<PerpetualCalendarOptions, 'thickness' | 'joinery'>;
 }
 
 export type GeneratorFn = (params: GeneratorParams) => Part2D[];
@@ -256,7 +267,7 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
     ramadanCrescentGenerator({
       width: params.width,
       depth: params.depth,
-      baseHeight: params.height,
+      totalHeight: params.height,
       ...(params.ramadanCrescent ?? {}),
       thickness: params.thickness,
       ...(params.drawerClearanceMm !== undefined &&
@@ -275,6 +286,12 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
       ...(params.drawerClearanceMm !== undefined
         ? { drawerSideClearance: params.drawerClearanceMm }
         : {}),
+      ...(params.joinery ? { joinery: params.joinery } : {}),
+    }),
+  'perpetual-calendar': (params) =>
+    perpetualCalendarGenerator({
+      ...(params.perpetualCalendar ?? {}),
+      thickness: params.thickness,
       ...(params.joinery ? { joinery: params.joinery } : {}),
     }),
 };
@@ -319,5 +336,9 @@ export const generatorLabels: Record<GeneratorType, { en: string; ar: string }> 
   'kitchen-towel': {
     en: '🧻 Kitchen Paper Towel & Spice Organizer',
     ar: 'مولد حامل مناديل المطبخ ومنظم التوابل'
+  },
+  'perpetual-calendar': {
+    en: '📅 Perpetual Wooden Calendar',
+    ar: 'مولد التقويم الخشبي الدائم'
   },
 };

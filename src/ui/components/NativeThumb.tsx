@@ -427,6 +427,52 @@ function KitchenTowelCaddyThumb() {
   );
 }
 
+function PerpetualCalendarThumb() {
+  return (
+    <Frame>
+      {/* arched calendar board */}
+      <g stroke={ORANGE} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" fill={FILL_PANEL}>
+        <path d="M40 72 V37 Q40 16 60 16 Q80 16 80 37 V72 Z" />
+        {/* engraved day strip under the rings */}
+        <path d="M46 60 H74 M46 65 H74" fill="none" stroke={SLATE} strokeWidth="1.2" />
+      </g>
+      {/* 3 concentric movable acrylic rings */}
+      <g fill="none" strokeLinecap="round">
+        <circle cx="60" cy="39" r="19" stroke={AMBER} strokeWidth="1.5" strokeDasharray="3 2" />
+        <circle cx="60" cy="39" r="13.5" stroke={ORANGE} strokeWidth="1.8" />
+        <circle cx="60" cy="39" r="8" stroke={SLATE} strokeWidth="1.6" />
+      </g>
+      {/* 12 month discs riding the outer ring */}
+      <g fill={SLATE} stroke="none">
+        {Array.from({ length: 12 }, (_, i) => {
+          const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+          return (
+            <circle
+              key={i}
+              cx={60 + 19 * Math.cos(a)}
+              cy={39 + 19 * Math.sin(a)}
+              r={i === 0 ? 1.8 : 1.2}
+              fill={i === 0 ? AMBER : SLATE}
+            />
+          );
+        })}
+      </g>
+      {/* captive slider bead on the outer ring */}
+      <circle cx="60" cy="20" r="2.6" fill={FILL_DARK} stroke={AMBER} strokeWidth="1.4" />
+      {/* rotation hint for the movable rings */}
+      <path d="M79 51 A19 19 0 0 1 68 57" fill="none" stroke={AMBER} strokeWidth="1.3" strokeDasharray="2 2" />
+      {/* 2-layer desk base */}
+      <g stroke={ORANGE} strokeWidth="2" strokeLinejoin="round" fill={FILL_PANEL}>
+        <path d="M42 72 H78 L88 78 H32 Z" />
+        <path d="M28 78 H92 V85 H28 Z" />
+        <path d="M32 78 H88" fill="none" stroke={SLATE} strokeWidth="1.2" />
+        {/* finger-joint ticks on the foot plate */}
+        <path d="M40 85 v-3 M52 85 v-3 M68 85 v-3 M80 85 v-3" fill="none" stroke={AMBER} strokeWidth="1.3" />
+      </g>
+    </Frame>
+  );
+}
+
 const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   box: BoxThumb,
   dividers: DividersThumb,
@@ -447,6 +493,7 @@ const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   'gift-box': GiftBoxThumb,
   'ramadan-crescent': RamadanCrescentThumb,
   'kitchen-towel': KitchenTowelCaddyThumb,
+  'perpetual-calendar': PerpetualCalendarThumb,
 };
 
 export function NativeThumb({ type }: { type: GeneratorType }) {

@@ -76,6 +76,17 @@ import {
   KITCHEN_TOWEL_UI_DEFAULTS,
   type KitchenTowelUiState,
 } from './ui/components/KitchenTowelPanel';
+import {
+  PerpetualCalendarPanel,
+  PERPETUAL_CALENDAR_UI_DEFAULTS,
+  type PerpetualCalendarUiState,
+} from './ui/components/PerpetualCalendarPanel';
+import {
+  perpetualCalendarPreviewMoves,
+  parseCalendarTokenPartId,
+  type PerpetualCalendarPreview,
+  type CalendarPartMove,
+} from './engine-2d/generators/perpetual-calendar';
 import { GIFT_BOX_DEFAULTS } from './engine-2d/generators/gift-box';
 import { computeAssemblyBounds } from './engine-3d/grounding';
 import { useEngineGeneratorSession, type CatalogRestoreRequest } from './ui/hooks/useEngineGeneratorSession';
@@ -286,6 +297,17 @@ export default function App() {
   const [kitchenTowel, setKitchenTowel] =
     useState<KitchenTowelUiState>(KITCHEN_TOWEL_UI_DEFAULTS);
 
+  // PerpetualCalendar (7 commercial presets, en/ar/hijri, movable rings & sliders).
+  const [perpetualCalendar, setPerpetualCalendar] =
+    useState<PerpetualCalendarUiState>(PERPETUAL_CALENDAR_UI_DEFAULTS);
+  // LIVE 3D DATE PREVIEW — kept OUT of the generator params so changing the date
+  // animates the rings/sliders without regenerating geometry or re-grounding.
+  const [calendarPreview, setCalendarPreview] = useState<PerpetualCalendarPreview>({
+    month: 1,
+    day: 1,
+    weekday: 0,
+  });
+
   // Components & Assembly
   const [hasLid, setHasLid] = useState<boolean>(true);
   const [separation, setSeparation] = useState<number>(0);
@@ -440,6 +462,7 @@ export default function App() {
       ...(generatorType === 'gift-box' ? { giftBox } : {}),
       ...(generatorType === 'ramadan-crescent' ? { ramadanCrescent } : {}),
       ...(generatorType === 'kitchen-towel' ? { kitchenTowel } : {}),
+      ...(generatorType === 'perpetual-calendar' ? { perpetualCalendar } : {}),
     };
     return (generatorMap[generatorType] ?? generatorMap.box)(genParams).map((part) =>
       // Beam compensation comes from the LIVE joinery calibration (kerf =
@@ -447,7 +470,7 @@ export default function App() {
       // `DEFAULT_JOINERY_CONFIG` already encodes (0.000 mm → pass bypassed).
       KerfCompensator.compensatePart(part, { kerfMm: joinery.kerf })
     );
-  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, drawerClearanceMm, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame, giftBox, ramadanCrescent, kitchenTowel]);
+  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, drawerClearanceMm, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame, giftBox, ramadanCrescent, kitchenTowel, perpetualCalendar]);
 
 
   const [generatedParts, setGeneratedParts] = useState<Part2D[]>(() => {
@@ -462,6 +485,14 @@ export default function App() {
     const part = generatedParts.find((p) => p.meta?.paperRollPreview);
     return part?.meta?.paperRollPreview ?? null;
   }, [generatorType, generatedParts]);
+
+  // PREVIEW-ONLY 3D moves: smoothly slide the movable rings / captive sliders to
+  // the selected date. Derived from the layout only — `parts` (and therefore the
+  // grounding offset and the mesh rebuild) never change while the date animates.
+  const calendarMoves = useMemo<Record<string, CalendarPartMove> | null>(() => {
+    if (generatorType !== 'perpetual-calendar') return null;
+    return perpetualCalendarPreviewMoves({ ...perpetualCalendar, thickness }, calendarPreview);
+  }, [generatorType, perpetualCalendar, thickness, calendarPreview]);
   const computeRef = useRef(computeGeneratedParts);
   const pendingTimerRef = useRef<number | null>(null);
   const firstGenerationRef = useRef(true);
@@ -671,6 +702,22 @@ export default function App() {
         height: Math.max(b.height, 120),
       };
     }
+    // PerpetualCalendar frames the real generated assembly (desk or wall).
+    if (!engineActive && generatorType === 'perpetual-calendar') {
+      if (generatedParts.length === 0) {
+        return {
+          width: (perpetualCalendar.width ?? 240) + 40,
+          depth: Math.max((perpetualCalendar.baseDepth ?? 90) + 40, 140),
+          height: (perpetualCalendar.height ?? 260) + 40,
+        };
+      }
+      const b = computeAssemblyBounds(generatedParts, thickness);
+      return {
+        width: Math.max(b.width, 120) + 20,
+        depth: Math.max(b.depth, 120) + 20,
+        height: Math.max(b.height, 120) + 20,
+      };
+    }
     if (!engineActive) return { width, depth, height };
     // The raw engine SVG is laid out in millimetres; frame the whole sheet.
     if (engineRawSvg) {
@@ -696,7 +743,7 @@ export default function App() {
       depth: Math.max(maxY - minY, 40),
       height: Math.max(thickness, 10),
     };
-  }, [engineActive, engineRawSvg, generatedParts, width, depth, height, thickness, generatorType, quadLantern, servingTray, deskOrganizer, ramadanCrescent, kitchenTowel]);
+  }, [engineActive, engineRawSvg, generatedParts, width, depth, height, thickness, generatorType, quadLantern, servingTray, deskOrganizer, ramadanCrescent, kitchenTowel, perpetualCalendar]);
 
   // Export handlers
   // Python-engine projects export the engine's own machine-ready files:
@@ -816,6 +863,8 @@ export default function App() {
     setGiftShowcase(0);
     setRamadanCrescent(RAMADAN_CRESCENT_UI_DEFAULTS);
     setKitchenTowel(KITCHEN_TOWEL_UI_DEFAULTS);
+    setPerpetualCalendar(PERPETUAL_CALENDAR_UI_DEFAULTS);
+    setCalendarPreview({ month: 1, day: 1, weekday: 0 });
     setRawEngineParts(null);
     setEngineRawSvg(null);
     setEngineGeneratorName(null);
@@ -1331,6 +1380,20 @@ export default function App() {
               />
             )}
 
+            {/* 0i. PERPETUAL WOODEN CALENDAR: 7 presets + live 3D date preview */}
+            {!engineActive && generatorType === 'perpetual-calendar' && (
+              <PerpetualCalendarPanel
+                lang={lang}
+                value={perpetualCalendar}
+                onChange={(patch) => setPerpetualCalendar((prev) => ({ ...prev, ...patch }))}
+                thickness={thickness}
+                woodCount={generatedParts.filter((p) => p.material !== 'acrylic').length}
+                acrylicCount={generatedParts.filter((p) => p.material === 'acrylic').length}
+                preview={calendarPreview}
+                onPreviewChange={(patch) => setCalendarPreview((prev) => ({ ...prev, ...patch }))}
+              />
+            )}
+
             {/* 1. DIMENSIONS COLLAPSIBLE (native generators only) */}
             {!engineActive &&
               generatorType !== 'quad-lantern' &&
@@ -1339,7 +1402,8 @@ export default function App() {
               generatorType !== 'collage-frame' &&
               generatorType !== 'gift-box' &&
               generatorType !== 'ramadan-crescent' &&
-              generatorType !== 'kitchen-towel' && (
+              generatorType !== 'kitchen-towel' &&
+              generatorType !== 'perpetual-calendar' && (
             <div className="bg-[#161b24] rounded-xl border border-[#232c3b] overflow-hidden">
               <button
                 onClick={() => setDimOpen(!dimOpen)}
@@ -1883,6 +1947,19 @@ export default function App() {
               onSelectPart={setSelectedPartId}
               showLid={engineActive ? true : hasLid}
               paperRoll={paperRollPreview}
+              partMoves={calendarMoves}
+              onPartClick={(partId) => {
+                if (generatorType !== 'perpetual-calendar') return;
+                const token = parseCalendarTokenPartId(partId);
+                if (!token) return;
+                setCalendarPreview((prev) =>
+                  token.kind === 'day'
+                    ? { ...prev, day: token.index + 1 }
+                    : token.kind === 'month'
+                      ? { ...prev, month: token.index + 1 }
+                      : { ...prev, weekday: token.index }
+                );
+              }}
               rawSvg={engineRawSvg}
               showJoinery={joineryInspector}
               showJointGuides={joineryInspector}

@@ -208,6 +208,17 @@ const NATIVE_META: Record<GeneratorType, {
       'قاعدة', 'درج', 'زخرفة', 'نقش', 'أكريليك', 'مخصص',
     ],
   },
+  'perpetual-calendar': {
+    category: 'organizers',
+    descEn: 'Perpetual wooden calendar: 7 commercial presets, English / Arabic / Hijri label sets, an interactive 3D date picker, movable acrylic rings and captive sliders, and an uploaded SVG logo zone',
+    descAr: 'تقويم خشبي دائم: ٧ نماذج تجارية، مجموعات نصوص إنجليزية وعربية وهجرية، منتقي تاريخ تفاعلي في 3D، حلقات أكريليك متحركة ومنزلقات أسيرة، ومنطقة لوجو SVG مرفوعة',
+    keywords: [
+      'calendar', 'perpetual', 'wooden', 'date', 'month', 'weekday', 'ring', 'slider',
+      'hijri', 'arabic', 'english', 'desk', 'wall', 'svg', 'logo', 'acrylic',
+      'تقويم', 'خشبي', 'دائم', 'حلقة', 'منزلق', 'هجري', 'أيام', 'شهور', 'تاريخ',
+      'مكتبي', 'جداري', 'أكريليك', 'لوجو', 'منظم',
+    ],
+  },
 };
 
 /** Build catalog entries for all native TypeScript generators. */
