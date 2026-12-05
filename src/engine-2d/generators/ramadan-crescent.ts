@@ -715,6 +715,10 @@ interface JointSpec {
   maleAxis: 'x' | 'y';
   femaleAxis: 'x' | 'y';
   nominalWidth?: number;
+  maleDepth?: number;
+  femaleDepth?: number;
+  /** false = cut the tab/slot geometry but do not register a mating record. */
+  record?: boolean;
 }
 
 export function ramadanCrescentGenerator(
@@ -771,6 +775,7 @@ export function ramadanCrescentGenerator(
 
   const parts: Part2D[] = [];
   const placements: Placement[] = [];
+  const placementByPart = new Map<Part2D, Placement>();
   const jointSpecs: JointSpec[] = [];
   const byId = new Map<string, Part2D>();
   const source = 'ramadan-crescent';
@@ -800,10 +805,19 @@ export function ramadanCrescentGenerator(
     if (meta) part.meta = { ...(part.meta ?? {}), ...meta };
     const placement: Placement = { part, anchor, desired, rotation, normal };
     placements.push(placement);
+    placementByPart.set(part, placement);
     placePart(placement);
     parts.push(part);
     byId.set(part.id, part);
     return part;
+  };
+
+  // After a tab/slot changes a panel's contour its bounds shift, which would
+  // otherwise skew the world->local inverse for every later joint in the same
+  // pass. Re-seat immediately so each joint is cut at its exact world datum.
+  const reseat = (part: Part2D) => {
+    const placement = placementByPart.get(part);
+    if (placement) placePart(placement);
   };
 
   const recomputeBounds = (part: Part2D) => {
@@ -816,10 +830,14 @@ export function ramadanCrescentGenerator(
     if (idx < 0) return;
     const body = part.contours[idx].points;
     const bodyBox = boundsOf(body);
-    const tabBox = boundsOf(poly);
+    // Normalise the tab winding: a mirrored tab is clockwise, and the NonZero
+    // union would read its overlap with the CCW body as a hole (splitting the
+    // panel). canonicalOuter forces both operands to the same winding.
+    const tabPoly = canonicalOuter(poly);
+    const tabBox = boundsOf(tabPoly);
     const overlapsX = tabBox.maxX >= bodyBox.minX && tabBox.minX <= bodyBox.maxX;
     const overlapsY = tabBox.maxY >= bodyBox.minY && tabBox.minY <= bodyBox.maxY;
-    let tab = poly;
+    let tab = tabPoly;
     if (!overlapsX || !overlapsY) {
       // A joint tab can be generated with its centre outside the host panel for
       // exotic JoineryConfigs (fixed_width 8 mm: the drawer guides ride 4 mm
@@ -831,7 +849,7 @@ export function ramadanCrescentGenerator(
       const tabCy = (tabBox.minY + tabBox.maxY) / 2;
       const dx = clamp(tabCx, bodyBox.minX, bodyBox.maxX) - tabCx;
       const dy = clamp(tabCy, bodyBox.minY, bodyBox.maxY) - tabCy;
-      tab = poly.map(([x, y]) => [x + dx, y + dy] as Point2D);
+      tab = tabPoly.map(([x, y]) => [x + dx, y + dy] as Point2D);
       const snapped = boundsOf(tab);
       const insideX = snapped.maxX > bodyBox.minX && snapped.minX < bodyBox.maxX;
       const insideY = snapped.maxY > bodyBox.minY && snapped.minY < bodyBox.maxY;
@@ -925,6 +943,29 @@ export function ramadanCrescentGenerator(
 
   const stadiumOuter = cleanPolygon([...perim]);
 
+  // The cutting sheet keys the two base plates to the wrap with two protruding
+  // perimeter tabs: one on the front wall (world +Z) and one on the rear seam
+  // (world -Z). Local +y maps to world -Z under the -90 deg X rotation, so the
+  // front tab is written at local -y.
+  const perimeterTabW = 16;
+  const perimeterTabsLocal = (): Point2D[][] => {
+    const root = 1.2;
+    return [
+      [
+        [-perimeterTabW / 2, -endR - t - root],
+        [perimeterTabW / 2, -endR - t - root],
+        [perimeterTabW / 2, -endR + root],
+        [-perimeterTabW / 2, -endR + root],
+      ],
+      [
+        [-perimeterTabW / 2, endR - root],
+        [perimeterTabW / 2, endR - root],
+        [perimeterTabW / 2, endR + t + root],
+        [-perimeterTabW / 2, endR + t + root],
+      ],
+    ];
+  };
+
   const baseBottom = makePart(
     'rc-base-bottom',
     'Stadium Base Bottom',
@@ -934,26 +975,55 @@ export function ramadanCrescentGenerator(
     [],
     { position: [0, 0, 0], rotation: [-Math.PI / 2, 0, 0], normal: [0, -1, 0] }
   );
+  for (const tab of perimeterTabsLocal()) addTab(baseBottom, tab);
+  baseBottom.meta = { ...(baseBottom.meta ?? {}), explodeVector: [0, -1, 0] as [number, number, number] };
   register(baseBottom, [0, 0], [0, t / 2, 0], [-Math.PI / 2, 0, 0], [0, -1, 0]);
 
+  const baseTopW = Math.max(40, straightSpan - 12);
+  const baseTopD = Math.max(28, baseDepth * 0.42);
+  const baseTopCutout = hole(
+    'rc-base-top-cutout',
+    roundedRectPoints(-baseTopW / 2, -baseTopD / 2, baseTopW, baseTopD, 8, 12)
+  );
   const baseTop = makePart(
     'rc-base-top',
     'Stadium Base Top Deck',
     'Ø³Ø·Ø­ Ø§Ù„Ù‚Ø§Ø¹Ø¯Ø© Ø§Ù„Ø¨ÙŠØ¶Ø§ÙˆÙŠØ©',
     t,
     [stadiumOuter],
-    [],
+    [baseTopCutout],
     { position: [0, 0, 0], rotation: [-Math.PI / 2, 0, 0], normal: [0, 1, 0] }
   );
+  for (const tab of perimeterTabsLocal()) addTab(baseTop, tab);
+  baseTop.meta = { ...(baseTop.meta ?? {}), explodeVector: [0, -0.5, 0] as [number, number, number] };
   register(baseTop, [0, 0], [0, baseHeight - t / 2, 0], [-Math.PI / 2, 0, 0], [0, 1, 0]);
 
   /* â”€â”€ Living-hinge perimeter wrap (FLAT strip, curved in 3D) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
-  const perimLen = arcLenOpen([...perim, perim[0]]);
-  const frontSpan = flatSpan; // developed s = 0 .. flatSpan is the FRONT span
-  const rightCap: [number, number] = [frontSpan, frontSpan + Math.PI * endR];
-  const leftCap: [number, number] = [
-    frontSpan * 2 + Math.PI * endR,
-    frontSpan * 2 + 2 * Math.PI * endR,
+  // ONE continuous rear-seamed strip. The production sheet starts the seam at
+  // X=0 on the rear wall (Z=-R), runs the rear-left straight, the left cap, the
+  // full flat front wall, the right cap and the rear-right straight back to the
+  // seam. Every 3-D chunk and every 2-D opening uses this same arc-length frame.
+  const baseWrapPath: Point2D[] = [];
+  baseWrapPath.push([0, -endR]);
+  baseWrapPath.push([-flatSpan / 2, -endR]);
+  for (const p of arcPoints(-flatSpan / 2, 0, endR, -90, -270, segs).slice(1)) baseWrapPath.push(p);
+  baseWrapPath.push([flatSpan / 2, endR]);
+  for (const p of arcPoints(flatSpan / 2, 0, endR, 90, -90, segs).slice(1)) baseWrapPath.push(p);
+  baseWrapPath.push([0, -endR]);
+  if (
+    Math.hypot(
+      baseWrapPath[baseWrapPath.length - 1][0] - baseWrapPath[0][0],
+      baseWrapPath[baseWrapPath.length - 1][1] - baseWrapPath[0][1]
+    ) < 1e-6
+  ) {
+    baseWrapPath.pop();
+  }
+  const perimLen = arcLenOpen([...baseWrapPath, baseWrapPath[0]]);
+  const frontFlatStart = flatSpan / 2 + Math.PI * endR;
+  const leftCap: [number, number] = [flatSpan / 2, flatSpan / 2 + Math.PI * endR];
+  const rightCap: [number, number] = [
+    frontFlatStart + flatSpan,
+    frontFlatStart + flatSpan + Math.PI * endR,
   ];
   const doorW = Math.min(Math.max(flatSpan - 16, 90), maxDrawerZoneW);
   const doorH = Math.max(baseHeight - 2 * t - 8, 26);
@@ -966,15 +1036,14 @@ export function ramadanCrescentGenerator(
     drawerCount === 2 ? [-(eachW + stileW) / 2, (eachW + stileW) / 2] : [0];
   const wrapHoles: Contour2D[] = [];
   const wrapOpenings: { s0: number; s1: number; y0: number; y1: number }[] = [];
-  // Drawer opening through the front flat span only. `s = 0` is the front-left
-  // tangent and `s = flatSpan` the front-right tangent, so the port is centred
-  // on the +Z straight wall and never touches the bent caps.
+  // Drawer openings sit on the centre flat front span (segment 3). Its midpoint
+  // is s = straightSpan + pi*R, and world X maps 1:1 onto s there.
   if (drawerCount > 0) {
     const y0 = t + 4;
     const y1 = t + 4 + doorH;
     openingCenters.forEach((centerX, index) => {
-      const s0 = flatSpan / 2 + centerX - eachW / 2;
-      const s1 = flatSpan / 2 + centerX + eachW / 2;
+      const s0 = frontFlatStart + flatSpan / 2 + centerX - eachW / 2;
+      const s1 = frontFlatStart + flatSpan / 2 + centerX + eachW / 2;
       const id =
         drawerCount === 2
           ? `rc-base-drawer-opening-${index + 1}`
@@ -990,13 +1059,13 @@ export function ramadanCrescentGenerator(
       wrapOpenings.push({ s0, s1, y0, y1 });
     });
   }
-  // Living-hinge slits on the two curved caps only, kept >= 5 mm clear of the
-  // cap ends (and therefore well clear of both straight walls).
+  // Living-hinge slits on the two curved caps only, kept >= 4 mm clear of the
+  // tangents and therefore well clear of both straight walls.
   const slitPitch = 3.5;
   const slitWidth = 0.9;
   let slitSeq = 0;
-  for (const [a0, a1] of [rightCap, leftCap]) {
-    for (let s = a0 + 5 + slitWidth / 2; s <= a1 - 5 - slitWidth / 2; s += slitPitch) {
+  for (const [a0, a1] of [leftCap, rightCap]) {
+    for (let s = a0 + 4 + slitWidth / 2; s <= a1 - 4 - slitWidth / 2; s += slitPitch) {
       slitSeq += 1;
       const shortSide = slitSeq % 2 === 0;
       const y0 = shortSide ? 0 : baseHeight * 0.55;
@@ -1031,31 +1100,43 @@ export function ramadanCrescentGenerator(
     ...(baseWrap.meta ?? {}),
     source,
     curvedBand3D: {
-      pathPoints: perim.map(([x, y]) => [x, y] as [number, number]),
+      pathPoints: baseWrapPath.map(([x, y]) => [x, y] as [number, number]),
       height: baseHeight,
       plane: 'xz_extrude_y',
       yBottom: 0,
       closed: true,
-      flexRanges: [rightCap, leftCap],
+      flexRanges: [leftCap, rightCap],
       slitPitch,
       slitWidth,
       openings: wrapOpenings,
-      explodeMode: 'radial_xz',
-      explodeOrigin: [0, 0],
     },
+    explodeVector: [0, 0, 0],
   };
   register(baseWrap, [perimLen / 2, baseHeight / 2], [0, 0, 0], [0, 0, 0], [0, 0, 1]);
   const apron = baseWrap;
 
   /* â”€â”€ Drawer bay (none / single / double) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const faceZ = baseDepth / 2;
-  const bayD = baseDepth - t;
+  // Clear inner bay between the two base plates: depth - 2t. The drawer itself
+  // is exactly 2.0 mm shorter than that bay, matching the production sheet.
+  const bayD = baseDepth - 2 * t;
+  const drawerOuterD = baseDepth - 2 * t - 2.0;
+  // Drawer metadata uses the shop's rear-stop datum: outerD = bayInnerD - 1.5,
+  // so bayInnerD sits 0.5 mm inside the physical clear bay. That keeps the
+  // cutting sheet's explicit 2.0 mm outer-depth shrink and a 1.5 mm rear stop
+  // simultaneously true.
+  const drawerBayD = drawerOuterD + clearances.rear;
+  const drawerSlideDistance = 0.72 * drawerOuterD;
   const drawerFronts: Record<number, Part2D | null> = { 1: null, 2: null };
+  const drawerPlaques: Part2D[] = [];
   const guideWalls: Part2D[] = [];
   let divider: Part2D | null = null;
 
   if (drawerCount > 0) {
-    const guideY = t + 4 + doorH / 2;
+    // The guide walls run the full clear height between the base plates so
+    // their top and bottom tenons are real (the drawer opening is 8 mm shorter).
+    const guideH = Math.max(20, baseHeight - 2 * t);
+    const guideY = baseHeight / 2;
     for (const [side, sx] of [
       ['left', -1],
       ['right', 1],
@@ -1065,9 +1146,9 @@ export function ramadanCrescentGenerator(
         `Drawer Guide (${side})`,
         `Ø­Ø§Ø¬Ø² ØªÙˆØ¬ÙŠÙ‡ Ø§Ù„Ø¯Ø±Ø¬ (${side === 'left' ? 'ÙŠØ³Ø§Ø±' : 'ÙŠÙ…ÙŠÙ†'})`,
         bayD,
-        doorH,
+        guideH,
         [],
-        [bayD / 2, doorH / 2],
+        [bayD / 2, guideH / 2],
         [sx * (doorW / 2 + t / 2), guideY, 0],
         [0, Math.PI / 2, 0],
         [sx, 0, 0]
@@ -1080,9 +1161,9 @@ export function ramadanCrescentGenerator(
         'Drawer Centre Divider',
         'Ù‚Ø§Ø·Ø¹ Ø§Ù„Ø£Ø¯Ø±Ø§Ø¬ Ø§Ù„ÙˆØ³Ø·ÙŠ',
         bayD,
-        doorH,
+        guideH,
         [],
-        [bayD / 2, doorH / 2],
+        [bayD / 2, guideH / 2],
         [0, guideY, 0],
         [0, Math.PI / 2, 0],
         [0, 0, 0]
@@ -1097,25 +1178,90 @@ export function ramadanCrescentGenerator(
         tabWidth: config.tabWidth,
         outerW: eachW - 2 * clearances.side,
         outerH: doorH - clearances.top,
-        outerD: bayD - clearances.rear,
+        outerD: drawerOuterD,
         centerX,
         faceZ,
         bottomY: t + 4 + DRAWER_BOTTOM_RISE_MM,
         slideSign: 1,
         bayInnerW: eachW,
         bayInnerH: doorH,
-        bayInnerD: bayD,
+        bayInnerD: drawerBayD,
         clearances,
         handle: 'finger_notch',
         joinery: config,
         source,
       });
+      // The shared drawer builder keeps 0.70 travel for every other product;
+      // the Ramadan cutting sheet asks for 0.72. Patch only these panels.
       for (const part of drawer.parts) {
+        part.meta = { ...(part.meta ?? {}), maxSlideDistance: drawerSlideDistance };
+        part.meta.explodeVector = [0, 0, 1];
         parts.push(part);
         byId.set(part.id, part);
       }
       attachJointRecords(drawer.parts, drawer.records);
       drawerFronts[i + 1] = byId.get(`base-drawer-${i + 1}-front`) ?? null;
+
+      // Overlay plaque: same drawerId so it rides the drawer, mounted flush on
+      // the outside of the stadium wrap (Z = +R + t/2), 6 mm wider / 4 mm
+      // taller than the opening with an engraved edge motif and calligraphy.
+      const plaqueW = eachW + 6;
+      const plaqueH = doorH + 4;
+      const plaque = makePart(
+        drawerCount === 2 ? `rc-drawer-plaque-${i + 1}` : 'rc-drawer-plaque',
+        'Drawer Front Plaque',
+        'Ù„ÙˆØØ© ÙˆØ§Ø¬Ù‡Ø© Ø§Ù„Ø¯Ø±Ø¬',
+        t,
+        [roundedRectPoints(-plaqueW / 2, -plaqueH / 2, plaqueW, plaqueH, 3, 10)],
+        [],
+        { position: [0, 0, 0], rotation: [0, 0, 0], normal: [0, 0, 1] }
+      );
+      const plaqueMotifs: Contour2D[] = [];
+      for (let k = 0; k < 3; k++) {
+        plaqueMotifs.push(
+          engraveContour(
+            `rc-drawer-plaque-${i + 1}-edge-star-${k + 1}`,
+            starPoints(-plaqueW * 0.28 + k * plaqueW * 0.28, -plaqueH / 2 + 7, 3.4, 8, 0.5, 22.5)
+          )
+        );
+      }
+      const calligraphy = crescentSamples(0, 1, 12, 9.4, 6.4, 40).map(
+        ([x, y]) => [x, y + 1.5] as Point2D
+      );
+      plaqueMotifs.push(engraveContour(`rc-drawer-plaque-${i + 1}-calligraphy`, calligraphy));
+      plaqueMotifs.push(
+        engraveContour(`rc-drawer-plaque-${i + 1}-star`, starPoints(7.5, 8.5, 3.2, 5, 0.45, 90))
+      );
+      plaque.contours.push(...plaqueMotifs);
+      recomputeBounds(plaque);
+      plaque.meta = {
+        ...(plaque.meta ?? {}),
+        drawerId: `base-drawer-${i + 1}`,
+        drawerGroupId: `base-drawer-${i + 1}`,
+        drawerRole: 'plaque',
+        slideAxis: [0, 0, 1],
+        slideDirection: [0, 0, 1],
+        maxSlideDistance: drawerSlideDistance,
+        bayInnerW: eachW,
+        bayInnerH: doorH,
+        bayInnerD: drawerBayD,
+        drawerOuterW: eachW - 2 * clearances.side,
+        drawerOuterH: doorH - clearances.top,
+        drawerOuterD,
+        sideSlideClearance: clearances.side,
+        topSlideClearance: clearances.top,
+        rearStopClearance: clearances.rear,
+        explodeVector: [0, 0, 1.35],
+        source,
+      };
+      register(
+        plaque,
+        [0, 0],
+        [centerX, t + 4 + doorH / 2, faceZ + t / 2],
+        [0, 0, 0],
+        [0, 0, 1]
+      );
+      drawerPlaques.push(plaque);
     }
   }
 
@@ -1272,8 +1418,43 @@ export function ramadanCrescentGenerator(
     }
     return out;
   };
-  const outerSlots = stationSlots(outerPath, 10);
-  const innerSlots = stationSlots(innerPath, 8);
+  /** Slice an open polyline from `amount` arc-length to its far end. */
+  const sliceFromArc = (path: Point2D[], amount: number): Point2D[] => {
+    const total = arcLenOpen(path);
+    const target = Math.max(0, Math.min(total, amount));
+    if (target <= 1e-9) return path.map(([x, y]) => [x, y] as Point2D);
+    let run = 0;
+    for (let i = 1; i < path.length; i++) {
+      const len = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+      if (run + len >= target) {
+        const f = len > 1e-9 ? (target - run) / len : 0;
+        const a = path[i - 1];
+        const b = path[i];
+        const head: Point2D = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+        return [head, ...path.slice(i).map(([x, y]) => [x, y] as Point2D)];
+      }
+      run += len;
+    }
+    return [[path[path.length - 1][0], path[path.length - 1][1]]];
+  };
+
+  // Outer wrap: production sheet runs from the horn tip CLOCKWISE down to the
+  // rear shoulder, so the developed strip is the reverse of the trace used to
+  // describe the outer crescent arc.
+  const outerWrapPath = [...outerPath].reverse();
+  const outerWrapLen = arcLenOpen(outerWrapPath);
+  // The inner concave wrap stops short of the junction: it begins exactly where
+  // the horizontal motor deck begins, and keeps the sheet's inner strip below
+  // 80 % of the outer developed length.
+  const innerFullLen = arcLenOpen(innerPath);
+  const innerTargetLen = Math.min(innerFullLen, outerWrapLen * 0.79);
+  const innerWrapPath = sliceFromArc(innerPath, innerFullLen - innerTargetLen);
+  const outerSlots = stationSlots(outerWrapPath, 10);
+  const innerSlots = stationSlots(innerWrapPath, 8);
+  const motorLeftX = innerWrapPath[0][0];
+  const pedestalLeftX = Math.min(dim.xLeft, dim.junction[0]);
+  const topTabX = dim.junction[0] + 8;
+  const bottomTabXs = [dim.xLeft + 12, dim.xLeft + 28];
 
   const slotRect = (s: { x: number; y: number; tx: number; ty: number }, w: number, h: number): Point2D[] => {
     const px = -s.ty;
@@ -1321,6 +1502,18 @@ export function ramadanCrescentGenerator(
     );
     addIf('rc-pedestal-wire-hole', circlePoints(dim.lanternAxisX, pedTopY - t * 2, 5, 24));
     face.contours.push(...holes);
+    // Raised mounting ear that carries the top tenon through the motor deck.
+    const lug = [
+      [topTabX - 7, pedTopY - 10],
+      [topTabX + 7, pedTopY - 10],
+      [topTabX + 7, pedTopY + 2 * t + 2],
+      [topTabX - 7, pedTopY + 2 * t + 2],
+    ] as Point2D[];
+    addTab(
+      face,
+      back ? lug.map(([x, y]) => [-x, y] as Point2D) : lug
+    );
+    face.meta = { ...(face.meta ?? {}), explodeVector: [0, 0, back ? -1 : 1] as [number, number, number] };
     recomputeBounds(face);
     return face;
   };
@@ -1344,6 +1537,7 @@ export function ramadanCrescentGenerator(
       { position: [0, 0, 0], rotation: [0, 0, 0], normal: [0, 0, 1] }
     );
     disc.material = 'acrylic';
+    disc.meta = { ...(disc.meta ?? {}), explodeVector: [0, 0, 0.6] as [number, number, number] };
     register(disc, [0, 0], [m.x, m.y, cd2], [0, 0, 0], [0, 0, 1]);
     medallionParts.push(disc);
   }
@@ -1355,7 +1549,8 @@ export function ramadanCrescentGenerator(
     nameAr: string,
     path: Point2D[],
     slots: { x: number; y: number; tx: number; ty: number; s: number }[],
-    explodeOrigin: [number, number]
+    explodeOrigin: [number, number],
+    pinHoles = false
   ): Part2D => {
     const bandLen = arcLenOpen(path);
     const band = makePart(
@@ -1380,7 +1575,7 @@ export function ramadanCrescentGenerator(
     let seq = 0;
     const half = wrapSlitWidth / 2;
     const tabClear = slotW / 2 + 4;
-    for (let s = 5 + half; s <= bandLen - 5 - half; s += wrapSlitPitch) {
+    for (let s = 7.5 + half; s <= bandLen - 7.5 - half; s += wrapSlitPitch) {
       let blocked = false;
       for (const slot of slots) {
         if (s + half > slot.s - tabClear && s - half < slot.s + tabClear) {
@@ -1403,6 +1598,14 @@ export function ramadanCrescentGenerator(
       );
     }
     band.contours.push(...slitHoles);
+    if (pinHoles) {
+      // Two Ø2.5 alignment pins at the tip end of the outer wrap.
+      [2.5, 5.0].forEach((s, i) => {
+        band.contours.push(
+          hole(`${id}-pin-${i + 1}`, circlePoints(s, crescentDepth / 2, 1.25, 20))
+        );
+      });
+    }
     for (const slot of slots) {
       const s = slot.s;
       const tabRect: Point2D[] = [
@@ -1427,9 +1630,9 @@ export function ramadanCrescentGenerator(
         slitWidth: wrapSlitWidth,
         tabStations: slots.map((slot) => slot.s),
         slotWidth: slotW,
-        explodeMode: 'radial_xy',
         explodeOrigin,
       },
+      explodeVector: id === 'rc-wrap-outer' ? [1, 0, 0] : [0, 0, 0],
     };
     register(band, [bandLen / 2, crescentDepth / 2], [0, 0, 0], [0, 0, 0], [0, 0, 1]);
     return band;
@@ -1439,15 +1642,16 @@ export function ramadanCrescentGenerator(
     'rc-wrap-outer',
     'Crescent Outer Living-Hinge Wrap',
     'Ø´Ø±ÙŠØ· Ø§Ù„Ù‡Ù„Ø§Ù„ Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ Ø§Ù„Ù…Ø±Ù†',
-    outerPath,
+    outerWrapPath,
     outerSlots,
-    [dim.cxOut, dim.cyOut]
+    [dim.cxOut, dim.cyOut],
+    true
   );
   const wrapInner = buildWrap(
     'rc-wrap-inner',
     'Crescent Inner Concave Wrap',
     'Ø´Ø±ÙŠØ· Ø§Ù„Ù‡Ù„Ø§Ù„ Ø§Ù„Ø¯Ø§Ø®Ù„ÙŠ Ø§Ù„Ù…Ù‚Ø¹Ø±',
-    innerPath,
+    innerWrapPath,
     innerSlots,
     [dim.cxIn, dim.cyIn]
   );
@@ -1468,6 +1672,10 @@ export function ramadanCrescentGenerator(
     [-Math.PI / 2, 0, 0],
     [0, 1, 0]
   );
+  topDeck.meta = { ...(topDeck.meta ?? {}), explodeVector: [0, 0, 0] as [number, number, number] };
+  // Inset the pedestal cheek/caps just enough that the 12 mm edge tenons land
+  // fully inside the motor deck instead of notching its boundary.
+  const leftEndX = motorLeftX + 9;
   const leftEnd = panelPart(
     'rc-pedestal-left-end',
     'Pedestal Left End',
@@ -1476,40 +1684,65 @@ export function ramadanCrescentGenerator(
     Math.max(12, pedTopY - baseHeight),
     [],
     [crescentDepth / 2, (pedTopY - baseHeight) / 2],
-    [deckLeft, (pedTopY + baseHeight) / 2, 0],
+    [leftEndX, (pedTopY + baseHeight) / 2, 0],
     [0, -Math.PI / 2, 0],
     [-1, 0, 0]
   );
+  leftEnd.meta = { ...(leftEnd.meta ?? {}), explodeVector: [-1, 0, 0] as [number, number, number] };
 
-  const collarW = Math.max(120, deckW + 16);
-  const crestProfile = (): Point2D[] => {
-    const pts: Point2D[] = [];
-    const n = 60;
-    for (let i = 0; i <= n; i++) {
-      const u = i / n;
-      const x = -collarW / 2 + u * collarW;
-      const y = 8 + Math.sin(u * Math.PI) * 12 + (u < 0.55 ? 16 * u : 0);
-      pts.push([x, y]);
-    }
-    // Keep the crest's lower edge above the drawer travel envelope: the
-    // smallest preset otherwise hangs ~1 mm into the open drawer's top rail.
-    return cleanPolygon([...pts, [collarW / 2, -34], [-collarW / 2, -34]]);
+  /* â”€â”€ Dark-walnut collars: pedestal-shaped overlay with star band â”€â”€â”€â”€ */
+  const collarW = Math.max(120, deckW);
+  const collarH = Math.max(40, pedTopY - baseHeight);
+  const collarProfile = (): Point2D[] => {
+    const W = collarW;
+    const H = collarH;
+    return cleanPolygon([
+      [-W / 2, 0],
+      [W / 2, 0],
+      [W / 2, 0.52 * H],
+      [0.4 * W, 0.62 * H],
+      [0.36 * W, H], // sharp upper tail on the lantern side
+      [0.18 * W, 0.72 * H],
+      [0.02 * W, 0.66 * H],
+      [-0.14 * W, 0.84 * H], // left shoulder lobe
+      [-0.3 * W, 0.66 * H],
+      [-0.46 * W, 0.74 * H],
+      [-W / 2, 0.52 * H],
+    ]);
   };
   const buildCollar = (back: boolean): Part2D => {
     const stars: Contour2D[] = [];
-    for (let i = 0; i < 4; i++) {
-      const u = 0.14 + i * 0.23;
+    const rowY = 0.4 * collarH;
+    const rowDefs: { x: number; r: number }[] = [
+      { x: -0.28 * collarW, r: 11 },
+      { x: 0, r: 6.5 },
+      { x: 0.28 * collarW, r: 11 },
+    ];
+    rowDefs.forEach((def, i) => {
       stars.push(
         hole(
           `rc-collar-${back ? 'back' : 'front'}-star-${i + 1}`,
-          starPoints(-collarW / 2 + u * collarW, -20, 11, 8, 0.5, 22.5)
+          starPoints(def.x, rowY, def.r, 8, 0.5, 22.5)
         )
       );
-    }
-    const profile = crestProfile();
+    });
+    // Larger framed star riding the lantern-side shoulder.
+    const framedX = 0.26 * collarW;
+    const framedY = 0.69 * collarH;
+    stars.push(
+      hole(
+        `rc-collar-${back ? 'back' : 'front'}-star-4`,
+        starPoints(framedX, framedY, 12, 8, 0.5, 22.5)
+      )
+    );
+    const frame = engraveContour(
+      `rc-collar-${back ? 'back' : 'front'}-star-frame`,
+      circlePoints(framedX, framedY, 15, 40)
+    );
+    const profile = collarProfile();
     if (back) {
-      // mirror locally so the back collar reads correctly from behind
       for (const c of stars) c.points = c.points.map(([x, y]) => [-x, y] as Point2D).reverse();
+      frame.points = frame.points.map(([x, y]) => [-x, y] as Point2D);
     }
     const collar = makePart(
       back ? 'rc-collar-back' : 'rc-collar-front',
@@ -1517,18 +1750,23 @@ export function ramadanCrescentGenerator(
       'Ø·ÙˆÙ‚ Ø§Ù„Ù…Ù†ØµØ© Ø§Ù„Ø¯Ø§ÙƒÙ†',
       t,
       [back ? profile.map(([x, y]) => [-x, y] as Point2D) : profile],
-      stars,
+      [...stars, frame],
       {
         position: [0, 0, 0],
         rotation: back ? [0, Math.PI, 0] : [0, 0, 0],
         normal: back ? [0, 0, -1] : [0, 0, 1],
       }
     );
-    collar.meta = { ...(collar.meta ?? {}), source, surfaceTone: 'walnut' };
+    collar.meta = {
+      ...(collar.meta ?? {}),
+      source,
+      surfaceTone: 'walnut',
+      explodeVector: [0, 0, back ? -1.25 : 1.25] as [number, number, number],
+    };
     register(
       collar,
       [0, 0],
-      [deckCX, baseHeight + dim.pedestalH * 0.55, back ? -(cd2 + t / 2) : cd2 + t / 2],
+      [deckCX, baseHeight, back ? -(cd2 + t / 2) : cd2 + t / 2],
       back ? [0, Math.PI, 0] : [0, 0, 0],
       back ? [0, 0, -1] : [0, 0, 1]
     );
@@ -1547,23 +1785,47 @@ export function ramadanCrescentGenerator(
   }
 
   /* â”€â”€ D. TYC-50 motor, hex turntable, rear wire plate â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  const motorY = pedTopY + t / 2;
+  const motorW = Math.max(60, deckW);
+  const motorCX = deckCX;
+  const motorD = crescentDepth + 2 * t;
   const motorMount = panelPart(
     'rc-motor-mount',
     'Motor Mount Plate',
     'Ù‚Ø§Ø¹Ø¯Ø© Ø§Ù„Ù…Ø§ØªÙˆØ±',
-    44,
-    crescentDepth,
+    motorW,
+    motorD,
     [],
-    [22, crescentDepth / 2],
-    [dim.lanternAxisX, pedTopY - t * 1.7, 0],
+    [motorW / 2, motorD / 2],
+    [motorCX, motorY, 0],
     [-Math.PI / 2, 0, 0],
     [0, 1, 0]
   );
-  addHole(motorMount, circlePoints(22, crescentDepth / 2, 6, 30), 'rc-motor-shaft');
-  addHole(motorMount, circlePoints(22, crescentDepth / 2 - 28, 2, 18), 'rc-motor-m3-a');
-  addHole(motorMount, circlePoints(22, crescentDepth / 2 + 28, 2, 18), 'rc-motor-m3-b');
-  addHole(motorMount, circlePoints(8, crescentDepth / 2, 1.5, 16), 'rc-motor-reg-a');
-  addHole(motorMount, circlePoints(36, crescentDepth / 2, 1.5, 16), 'rc-motor-reg-b');
+  const motorShaftX = dim.lanternAxisX - (motorCX - motorW / 2);
+  addHole(motorMount, circlePoints(motorShaftX, motorD / 2, 6, 30), 'rc-motor-shaft');
+  const ovalSlot = (dx: number, angleDeg: number): Point2D[] => {
+    // True capsule (a 14 x 3.4 stadium): two semicircle caps joined by straight
+    // sides. roundedRectPoints clamps its corner radius 1e-6 below h/2, which
+    // would leave a 2e-6 mm straight sliver that rounds to a zero-length DXF
+    // line, so the cap is built directly from two half arcs.
+    const r = 1.7;
+    const half = 7 - r;
+    const base = cleanPolygon([
+      ...arcPoints(half, 0, r, -90, 90, 10),
+      ...arcPoints(-half, 0, r, 90, 270, 10),
+    ]);
+    const a = (angleDeg * Math.PI) / 180;
+    return base.map(
+      ([x, y]) =>
+        [
+          motorShaftX + dx + x * Math.cos(a) - y * Math.sin(a),
+          motorD / 2 + x * Math.sin(a) + y * Math.cos(a),
+        ] as Point2D
+    );
+  };
+  addHole(motorMount, ovalSlot(-28, -18), 'rc-motor-m3-a');
+  addHole(motorMount, ovalSlot(28, 18), 'rc-motor-m3-b');
+  motorMount.meta = { ...(motorMount.meta ?? {}), explodeVector: [0, 1, 0] as [number, number, number] };
 
   const hexPoints = (Rv: number): Point2D[] => {
     const pts: Point2D[] = [];
@@ -1573,7 +1835,7 @@ export function ramadanCrescentGenerator(
     }
     return cleanPolygon(pts);
   };
-  const turntableY = pedTopY + 4 + t / 2;
+  const turntableY = pedTopY + t + 3 + t / 2;
   const turntable = makePart(
     'rc-turntable-hex',
     'Hex Turntable Drive Plate',
@@ -1587,22 +1849,33 @@ export function ramadanCrescentGenerator(
     ...spinMeta,
     spinAxisWorld: [dim.lanternAxisX, 0, 0],
     spinAxisDir: [0, 1, 0],
+    explodeVector: [0, 1, 0],
   });
 
+  const wireW = 40;
+  const wireH = Math.max(36, dim.pedestalH * 0.58);
+  const wireCX = dim.cxOut - dim.ROut * 0.24;
+  const wireCY = baseHeight + dim.pedestalH * 0.48;
   const wirePlate = panelPart(
     'rc-rear-wire-plate',
     'Rear Wire & Switch Plate',
     'Ù„ÙˆØ­Ø© Ø§Ù„Ø³Ù„Ùƒ Ø§Ù„Ø®Ù„ÙÙŠØ©',
-    46,
-    Math.max(40, dim.pedestalH * 0.7),
+    wireW,
+    wireH,
     [],
-    [23, Math.max(40, dim.pedestalH * 0.7) / 2],
-    [dim.cxOut - dim.ROut * 0.22, baseHeight + dim.pedestalH * 0.62, -cd2 - t / 2],
+    [wireW / 2, wireH / 2],
+    [wireCX, wireCY, -cd2 - t / 2],
     [0, 0, 0],
     [0, 0, -1]
   );
-  addHole(wirePlate, circlePoints(23, Math.max(40, dim.pedestalH * 0.7) * 0.62, 10, 28), 'rc-wire-switch');
-  addHole(wirePlate, circlePoints(23, 6, 5, 24), 'rc-wire-cord');
+  addHole(wirePlate, circlePoints(wireW / 2, wireH * 0.6, 10, 28), 'rc-wire-switch');
+  // Semicircular cord notch on the bottom edge (r = 5), open to the outside.
+  addHole(
+    wirePlate,
+    arcPoints(wireW / 2, 0, 5, 180, 0, 20),
+    'rc-wire-cord'
+  );
+  wirePlate.meta = { ...(wirePlate.meta ?? {}), explodeVector: [1, 0, 0] as [number, number, number] };
 
   /* â”€â”€ E. Classic 3-tier hexagonal lantern in the C-cavity â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const partMinWorldY = (part: Part2D): number => {
@@ -1658,6 +1931,7 @@ export function ramadanCrescentGenerator(
       ...spinMeta,
       spinAxisWorld: [dim.lanternAxisX, 0, 0],
       spinAxisDir: [0, 1, 0],
+      explodeVector: [0, 1, 0],
     };
     parts.push(part);
     byId.set(part.id, part);
@@ -1675,9 +1949,12 @@ export function ramadanCrescentGenerator(
     world: [number, number, number],
     maleAxis: 'x' | 'y',
     femaleAxis: 'x' | 'y',
-    nominalWidth?: number
+    nominalWidth?: number,
+    maleDepth?: number,
+    femaleDepth?: number,
+    record = true
   ) => {
-    jointSpecs.push({ id, male, female, world, maleAxis, femaleAxis, nominalWidth });
+    jointSpecs.push({ id, male, female, world, maleAxis, femaleAxis, nominalWidth, maleDepth, femaleDepth, record });
   };
 
   for (const guide of guideWalls) {
@@ -1704,19 +1981,78 @@ export function ramadanCrescentGenerator(
     addJoint('rc-j-divider-bottom', divider, baseBottom, [0, t / 2, 0], 'y', 'x', jointWidth);
     addJoint('rc-j-divider-top', divider, baseTop, [0, baseHeight - t / 2, 0], 'y', 'x', jointWidth);
   }
-  addJoint('rc-j-leftend-bottom', leftEnd, baseTop, [deckLeft, baseHeight - t / 2, 0], 'x', 'x', jointWidth);
-  addJoint('rc-j-leftend-deck', leftEnd, topDeck, [deckLeft, pedTopY - t / 2, 0], 'x', 'y', jointWidth);
-  addJoint('rc-j-deck-front', topDeck, crescentFront, [dim.lanternAxisX, pedTopY - t / 2, cd2], 'y', 'y', jointWidth);
-  addJoint('rc-j-deck-back', topDeck, crescentBack, [dim.lanternAxisX, pedTopY - t / 2, -cd2], 'y', 'y', jointWidth);
-  addJoint('rc-j-face-base-front', crescentFront, baseTop, [dim.cxOut, baseHeight - t / 2, cd2], 'y', 'y', jointWidth);
-  addJoint('rc-j-face-base-back', crescentBack, baseTop, [dim.cxOut, baseHeight - t / 2, -cd2], 'y', 'y', jointWidth);
-  addJoint('rc-j-motor-front', motorMount, crescentFront, [dim.lanternAxisX, pedTopY - t * 1.7, cd2], 'y', 'y', jointWidth);
-  addJoint('rc-j-motor-back', motorMount, crescentBack, [dim.lanternAxisX, pedTopY - t * 1.7, -cd2], 'y', 'y', jointWidth);
-  // The rear wire/switch cover is a surface-mounted plate on the OUTSIDE of the
-  // back face (its mid-plane is one half-thickness behind the back panel), so it
-  // is not a co-planar finger-joint pair. It keeps its switch/cord bores and is
-  // fixed with hardware, like the living-hinge wraps.
-  void wirePlate;
+  addJoint(
+    'rc-j-leftend-bottom',
+    leftEnd,
+    baseTop,
+    [leftEndX, baseHeight - t / 2, 0],
+    'x',
+    'y',
+    jointWidth,
+    t + 4,
+    t
+  );
+  addJoint(
+    'rc-j-leftend-deck',
+    leftEnd,
+    topDeck,
+    [leftEndX, pedTopY - t / 2, 0],
+    'x',
+    'y',
+    jointWidth,
+    t + 4,
+    t
+  );
+  for (const [side, face, faceZ] of [
+    ['front', crescentFront, cd2],
+    ['back', crescentBack, -cd2],
+  ] as const) {
+    // Two bottom tenons drop from the integrated pedestal into the base top.
+    bottomTabXs.forEach((x, i) => {
+      addJoint(
+        `rc-j-face-base-${side}-${i + 1}`,
+        face,
+        baseTop,
+        [x, baseHeight - t / 2, faceZ],
+        'x',
+        'x',
+        jointWidth,
+        t + 4,
+        t
+      );
+    });
+    // One top tenon rises through the motor deck at each face plane.
+    addJoint(
+      `rc-j-face-motor-${side}`,
+      face,
+      motorMount,
+      [topTabX, motorY, faceZ],
+      'x',
+      'x',
+      jointWidth,
+      t + 8,
+      t
+    );
+    // Two registration edge tenons on the rear wire cover.
+    for (const [tag, y] of [
+      ['top', wireCY + wireH / 2],
+      ['bottom', wireCY - wireH / 2],
+    ] as const) {
+      if (side !== 'back') continue;
+      addJoint(
+        `rc-j-wire-${tag}`,
+        wirePlate,
+        crescentBack,
+        [wireCX, y, -cd2 - t / 2],
+        'x',
+        'x',
+        jointWidth,
+        t + 4,
+        t,
+        false
+      );
+    }
+  }
   // The living-hinge crescent wraps carry their own physical tab rectangles
   // (built in buildWrap) that bend into the face slot holes; they are flex
   // parts, not co-planar finger-joint panels, so they are deliberately NOT
@@ -1738,8 +2074,8 @@ export function ramadanCrescentGenerator(
         config,
         worldMatingPoint: spec.world,
         nominalWidth: spec.nominalWidth ?? jointWidth,
-        maleDepth: t,
-        femaleDepth: t,
+        maleDepth: spec.maleDepth ?? t,
+        femaleDepth: spec.femaleDepth ?? t,
         maleAxis: spec.maleAxis,
         femaleAxis: spec.femaleAxis,
       });
@@ -1752,6 +2088,10 @@ export function ramadanCrescentGenerator(
     } catch {
       /* tab does not physically overlap its panel at this configuration */
     }
+    // Contour bounds may have changed; re-seat BOTH panels so the next joint's
+    // world->local inverse is exact.
+    reseat(spec.male);
+    reseat(spec.female);
   }
 
   // Bounds changed on the male panels â†’ re-seat every base part so the body
@@ -1762,6 +2102,7 @@ export function ramadanCrescentGenerator(
   // Pass 2 â€” register the final records from the exact same world points.
   const records: JointRecord[] = [];
   for (const spec of jointSpecs) {
+    if (spec.record === false) continue;
     try {
       records.push(
         buildWorldMatingPair({
@@ -1772,8 +2113,8 @@ export function ramadanCrescentGenerator(
           config,
           worldMatingPoint: spec.world,
           nominalWidth: spec.nominalWidth ?? jointWidth,
-          maleDepth: t,
-          femaleDepth: t,
+          maleDepth: spec.maleDepth ?? t,
+          femaleDepth: spec.femaleDepth ?? t,
           maleAxis: spec.maleAxis,
           femaleAxis: spec.femaleAxis,
         }).record

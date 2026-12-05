@@ -1160,6 +1160,8 @@ interface PlacedPart {
   /** Optional radial explosion for a curved band (`explodeMode` metadata). */
   explodeMode?: 'normal' | 'radial_xz' | 'radial_xy';
   explodeOrigin?: [number, number];
+  /** Optional per-part explosion direction from the generator (3-D preview only). */
+  explodeVector?: THREE.Vector3;
   /** Interactive drawer id (groups every panel mesh of one drawer). */
   drawerId?: string;
   /** Full 100 % travel vector for meta-driven click-to-open drawers. */
@@ -1965,6 +1967,13 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
           drawerTravel,
           explodeMode: part.meta?.curvedBand3D?.explodeMode,
           explodeOrigin: part.meta?.curvedBand3D?.explodeOrigin,
+          explodeVector: part.meta?.explodeVector
+            ? new THREE.Vector3(
+                part.meta.explodeVector[0],
+                part.meta.explodeVector[1],
+                part.meta.explodeVector[2]
+              )
+            : undefined,
           // Seated orientation (restored each frame by the preview pose pass).
           // Native geometries are bounds-centred, so rotating this group about
           // its own origin is a rotation about the part's own bounds centre.
@@ -2278,6 +2287,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         spinGroupId,
         explodeMode,
         explodeOrigin,
+        explodeVector,
         baseQuat
       } = placed;
       // Meta hinge parts are positioned by their shared pivot group below.
@@ -2287,8 +2297,9 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       // the world position here (that would double the offset and orbit the
       // lantern). Explode radially about the spinner's own vertical axis.
       if (spinGroupId) {
-        const radial = 1 + sep * 0.85;
-        group.position.set(initialPos.x * radial, initialPos.y, initialPos.z * radial);
+        // Lantern + turntable lift straight up along the spin axis (never
+        // orbit sideways): the child is stored pivot-local, so +Y is world +Y.
+        group.position.set(initialPos.x, initialPos.y + explodeDist, initialPos.z);
         group.scale.set(1, 1, 1);
         return;
       }
@@ -2313,7 +2324,8 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         }
         return;
       }
-      group.position.copy(initialPos).addScaledVector(normal, explodeDist);
+      const explodeDir = explodeVector ?? normal;
+      group.position.copy(initialPos).addScaledVector(explodeDir, explodeDist);
       if (drawerId && drawerTravel) {
         // Per-drawer click state (also seeded by the global preview slider).
         const amount = drawerStateRef.current.get(drawerId)?.value ?? 0;
