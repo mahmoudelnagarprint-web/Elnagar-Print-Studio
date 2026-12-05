@@ -473,6 +473,51 @@ function PerpetualCalendarThumb() {
   );
 }
 
+function HouseBoxThumb() {
+  return (
+    <Frame>
+      {/* pitched-roof cottage: two slopes + ridge */}
+      <g stroke={ORANGE} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" fill={FILL_PANEL}>
+        <path d="M20 44 L60 22 L100 44" />
+        <path d="M24 44 L60 24 L96 44" fill="none" stroke={AMBER} strokeWidth="1.3" />
+        {/* body */}
+        <path d="M27 44 V80 H93 V44" />
+        {/* flanged base */}
+        <path d="M21 80 H99 V87 H21 Z" fill={FILL_DARK} />
+      </g>
+      {/* scalloped eave wave */}
+      <path
+        d="M20 44 q5 6 10 0 q5 6 10 0 q5 6 10 0 q5 6 10 0 q5 6 10 0 q5 6 10 0 q5 6 10 0"
+        fill="none"
+        stroke={AMBER}
+        strokeWidth="1.6"
+      />
+      {/* 4-pane windows with protruding white frames */}
+      <g stroke={SLATE} strokeWidth="1.5" fill="none">
+        {[37, 71].map((x) =>
+          [52, 66].map((y) => (
+            <g key={`${x}-${y}`}>
+              <rect x={x} y={y} width="12" height="11" rx="1.5" fill="#f5f1e8" />
+              <path d={`M${x + 6} ${y} V${y + 11} M${x} ${y + 5.5} H${x + 12}`} stroke={AMBER} strokeWidth="1.1" />
+            </g>
+          ))
+        )}
+      </g>
+      {/* arched centre door + overlay frame */}
+      <g stroke={AMBER} strokeWidth="1.8" fill={FILL_DARK}>
+        <path d="M55 80 V64 Q60 58 65 64 V80 Z" />
+      </g>
+      {/* front hasp latch staple + bracket */}
+      <g stroke={ORANGE} strokeWidth="1.6" fill="none">
+        <path d="M57 44 h6 v8 h-6 Z" fill={FILL_PANEL} />
+        <path d="M60 52 v5" stroke={AMBER} strokeWidth="2" />
+      </g>
+      {/* warm LED glow hint */}
+      <circle cx="60" cy="72" r="12" fill="#ffae42" opacity="0.16" />
+    </Frame>
+  );
+}
+
 const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   box: BoxThumb,
   dividers: DividersThumb,
@@ -494,6 +539,7 @@ const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   'ramadan-crescent': RamadanCrescentThumb,
   'kitchen-towel': KitchenTowelCaddyThumb,
   'perpetual-calendar': PerpetualCalendarThumb,
+  'house-box': HouseBoxThumb,
 };
 
 export function NativeThumb({ type }: { type: GeneratorType }) {

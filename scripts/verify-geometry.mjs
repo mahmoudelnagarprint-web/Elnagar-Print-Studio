@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * Elnagar Print Laser Studio Ã¢â‚¬â€ Geometry Sanity Verifier
  *
@@ -6199,9 +6199,10 @@ import { giftBoxGenerator } from './src/engine-2d/generators/gift-box';
 import { ramadanCrescentGenerator } from './src/engine-2d/generators/ramadan-crescent';
 import { kitchenTowelGenerator, solveKitchenTowel } from './src/engine-2d/generators/kitchen-towel-organizer';
 import { perpetualCalendarGenerator } from './src/engine-2d/generators/perpetual-calendar';
+import { houseGiftBoxGenerator } from './src/engine-2d/generators/house-gift-box';
 import { DEFAULT_JOINERY_CONFIG } from './src/engine-2d/joinery-engine';
 import { SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult } from './src/engine-2d/svg-export-engine';
-export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, servingTrayGenerator, collageFrameGenerator, giftBoxGenerator, ramadanCrescentGenerator, kitchenTowelGenerator, solveKitchenTowel, perpetualCalendarGenerator, DEFAULT_JOINERY_CONFIG, presetSpec, COLLAGE_FRAME_PRESETS, SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult };
+export { generatorMap, FingerJointSolver, dividersGenerator, cajoneraGenerator, shape2boxGenerator, quadLanternGenerator, deskOrganizerGenerator, servingTrayGenerator, collageFrameGenerator, giftBoxGenerator, ramadanCrescentGenerator, kitchenTowelGenerator, solveKitchenTowel, perpetualCalendarGenerator, houseGiftBoxGenerator, DEFAULT_JOINERY_CONFIG, presetSpec, COLLAGE_FRAME_PRESETS, SvgExportEngine, exportPartsToSvgSheet, nestParts2D, normalizeParts, verifySvgExportResult };
 `;
 
 const SVG_EXPORT_PRESETS = ['compact_auto', '1200x800', '900x600', '600x400'];
@@ -6540,6 +6541,29 @@ async function verifySvgExport(root, opts = {}) {
         },
         mod.DEFAULT_JOINERY_CONFIG
       ),
+    { expectEngrave: true }
+  );
+
+  // Wooden House Gift Box & Illuminated Photo Cottage — both presets on the
+  // REAL exporter (MDF + acrylic cut layers + engrave layer).
+  collect(
+    'house-box-gift',
+    () =>
+      mod.houseGiftBoxGenerator({
+        preset: 'hinged_gift_house',
+        thickness,
+        joinery: mod.DEFAULT_JOINERY_CONFIG,
+      }),
+    { expectEngrave: true }
+  );
+  collect(
+    'house-box-lamp',
+    () =>
+      mod.houseGiftBoxGenerator({
+        preset: 'illuminated_photo_house',
+        thickness,
+        joinery: mod.DEFAULT_JOINERY_CONFIG,
+      }),
     { expectEngrave: true }
   );
 
@@ -10266,6 +10290,580 @@ async function verifyPerpetualCalendar(root, opts = {}) {
   };
 }
 
+/* ══════════════════════════════════════════════════════════════════════════ */
+/*  WOODEN HOUSE GIFT BOX & ILLUMINATED PHOTO COTTAGE                         */
+/* ══════════════════════════════════════════════════════════════════════════ */
+
+const HOUSE_BOX_ENTRY = `
+import {
+  houseGiftBoxGenerator,
+  houseGiftBoxLayout,
+  houseGiftBoxHardware,
+  resolveHouseGiftBoxOptions,
+  HOUSE_GIFT_BOX_DEFAULTS,
+  HOUSE_GIFT_BOX_PRESETS,
+  HOUSE_GIFT_BOX_PRESET_DEFAULTS,
+} from './src/engine-2d/generators/house-gift-box';
+import { DEFAULT_JOINERY_CONFIG, partLocalToWorld, rotateLocalToWorld, normalizeJoineryConfig } from './src/engine-2d/joinery-engine';
+import { verifyAssemblyGrounding, computeGrounding, computeAssemblyBounds, partWorldBox } from './src/engine-3d/grounding';
+import { exportPartsToSvgSheet, verifySvgExportResult, SVG_LAYER_NAMES } from './src/engine-2d/svg-export-engine';
+export {
+  houseGiftBoxGenerator, houseGiftBoxLayout, houseGiftBoxHardware, resolveHouseGiftBoxOptions,
+  HOUSE_GIFT_BOX_DEFAULTS, HOUSE_GIFT_BOX_PRESETS, HOUSE_GIFT_BOX_PRESET_DEFAULTS,
+  DEFAULT_JOINERY_CONFIG, partLocalToWorld, rotateLocalToWorld, normalizeJoineryConfig,
+  verifyAssemblyGrounding, computeGrounding, computeAssemblyBounds, partWorldBox,
+  exportPartsToSvgSheet, verifySvgExportResult, SVG_LAYER_NAMES,
+};
+`;
+
+/**
+ * `--house-box` gate — the complete Wooden House product contract:
+ *   • 0 topology defects on every part (closed, finite, no duplicate or
+ *     zero-length segments, no self-intersections, CCW outer / CW holes).
+ *   • roof ↔ gable slope trigonometry: slope length = run / cos θ + overhang,
+ *     ridge length = span + 2 · overhang, ridge projection = t / cos θ, and the
+ *     gable tab-to-slot offset = t / 2 + swing gap at every pitch (28/38/48°).
+ *   • hinge & latch clearance: the assembled lid swings 0 → 95° with ZERO
+ *     collision against the front / back / side wall slabs; the hasp slot is
+ *     ≥ t + 0.8 mm and the bracket clears the wall notch.
+ *   • SmartJoineryEngine world-space mating: 0 orphan records and ≤ 0.001 mm
+ *     alignment error (orthogonal seams) on the raw assembly transforms.
+ *   • SvgExportEngine: 0 overlaps / 0 clipped vertices / 0 open sub-paths, the
+ *     three colour-coded layers separated, exact 1:1 mm parity, and the
+ *     preview-only LED / diffuser panes never exported.
+ *   • 3-D floor grounding: |minY|, |centerX|, |centerZ| ≤ 0.001 mm.
+ */
+async function verifyHouseBox(root, opts = {}) {
+  let mod;
+  try {
+    mod = await loadNativeBoxModule(root, HOUSE_BOX_ENTRY);
+  } catch (err) {
+    return { mode: 'house-box', pass: false, error: `Could not bundle the generator: ${err?.message ?? err}` };
+  }
+  const { auditPartGeometry } = await import('./verify-joinery-world.mjs');
+
+  const fails = [];
+  const caseReports = [];
+  const aggregate = {
+    cases: 0,
+    presets: new Set(),
+    parts: 0,
+    records: 0,
+    maxWorldErrorMm: 0,
+    maxGroundingErrorMm: 0,
+    maxTopologyDefects: 0,
+    swingAngles: 0,
+    hingeCollisions: 0,
+    svgCases: 0,
+    minSlopeErrorMm: 0,
+    maxTrigErrorMm: 0,
+    maxTabSlotDistanceErrorMm: 0,
+  };
+  const fail = (label, message) => fails.push(`${label}: ${message}`);
+
+  const topologicalAudit = (label, parts) => {
+    let defects = 0;
+    for (const part of parts) {
+      const audit = auditPartGeometry(part);
+      defects += audit.duplicateVertices + audit.zeroLengthSegments + audit.selfIntersections + audit.openContours + audit.windingViolations;
+      for (const f of audit.fails) if (fails.length < 40) fail(label, f);
+    }
+    return defects;
+  };
+
+  const collectRecords = (parts) => {
+    const seen = new Set();
+    const records = [];
+    for (const part of parts) {
+      for (const record of part.joints ?? []) {
+        if (seen.has(record.id)) continue;
+        seen.add(record.id);
+        records.push(record);
+      }
+    }
+    return records;
+  };
+
+  /** World-space audit of every registered pair on the RAW assembly. */
+  const auditJoints = (label, parts, thickness) => {
+    const byId = new Map(parts.map((p) => [p.id, p]));
+    const records = collectRecords(parts);
+    if (records.length === 0) {
+      fail(label, 'no JointRecord telemetry emitted (SmartJoineryEngine not wired)');
+      return { records: 0, worst: 0 };
+    }
+    let orphan = 0;
+    let worst = 0;
+    let worstId = null;
+    let depthError = 0;
+    let widthError = 0;
+    for (const record of records) {
+      const male = byId.get(record.malePartId);
+      const female = byId.get(record.femalePartId);
+      if (!male || !female) {
+        orphan += 1;
+        continue;
+      }
+      const wm = mod.partLocalToWorld(male, record.maleLocalCenter);
+      const wf = mod.partLocalToWorld(female, record.femaleLocalCenter);
+      const err = Math.hypot(wm[0] - wf[0], wm[1] - wf[1], wm[2] - wf[2]);
+      if (err > worst) {
+        worst = err;
+        worstId = record.id;
+      }
+      widthError = Math.max(widthError, Math.abs(record.tabWidth - record.slotWidth));
+      if (['finger', 'mortise', 'curved'].includes(record.type)) {
+        depthError = Math.max(depthError, Math.abs(record.slotDepth - thickness));
+      }
+    }
+    if (orphan > 0) fail(label, `${orphan} orphan joint record(s)`);
+    // Orthogonal seams must be exact to the micron; the angled ridge / gable /
+    // bracket pairs are evaluated on the exact mid-plane intersection so they
+    // must be exact too.
+    if (worst > 0.001) fail(label, `worst world-space alignment ${worst.toFixed(6)} mm (${worstId})`);
+    if (widthError > 0.001) fail(label, `|tabWidth − slotWidth| = ${widthError.toFixed(6)} mm`);
+    if (depthError > 0.001) fail(label, `fixed slot depth deviates ${depthError.toFixed(6)} mm from thickness`);
+    aggregate.maxWorldErrorMm = Math.max(aggregate.maxWorldErrorMm, worst);
+    aggregate.records += records.length;
+    return { records: records.length, worst };
+  };
+
+  /* ── hinge swing collision proof ──────────────────────────────────────── */
+  const rotateAboutPivotX = (p, pivot, angle) => {
+    const dy = p[1] - pivot[1];
+    const dz = p[2] - pivot[2];
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    return [p[0], pivot[1] + dy * c - dz * s, pivot[2] + dy * s + dz * c];
+  };
+
+  const hingeSwingProof = (label, parts, hw, dimensions) => {
+    const { width: W, depth: D, wallHeight: H } = dimensions;
+    const t = hw.thickness;
+    const wallTop = t + H;
+    const slabs = [
+      { name: 'front', x: [-W / 2 - 1e-6, W / 2 + 1e-6], y: [t, wallTop], z: [D / 2 - t, D / 2] },
+      { name: 'back', x: [-W / 2 - 1e-6, W / 2 + 1e-6], y: [t, wallTop], z: [-D / 2, -D / 2 + t] },
+      { name: 'left', x: [-W / 2, -W / 2 + t], y: [t, wallTop], z: [-D / 2, D / 2] },
+      { name: 'right', x: [W / 2 - t, W / 2], y: [t, wallTop], z: [-D / 2, D / 2] },
+    ];
+    const lid = parts.filter((p) => p.meta?.hingeGroupId === 'house-roof-lid' && !p.renderOnly);
+    if (lid.length === 0) {
+      fail(label, 'no part carries hingeGroupId = house-roof-lid');
+      return;
+    }
+    let maxAngleDeg = 0;
+    for (const part of lid) maxAngleDeg = Math.max(maxAngleDeg, part.meta?.maxOpenAngleDeg ?? 0);
+    if (maxAngleDeg < 95) fail(label, `lid maxOpenAngleDeg = ${maxAngleDeg} (< 95)`);
+    const pivot = lid[0].meta?.hingePivotWorld;
+    const direction = lid[0].meta?.hingeDirection ?? -1;
+    if (!pivot) {
+      fail(label, 'lid has no hingePivotWorld');
+      return;
+    }
+    // Sample every lid vertex on BOTH faces (and edge midpoints).
+    const samplesByAngle = [];
+    const baseSamples = [];
+    for (const part of lid) {
+      const partTag = part.id;
+      const thicknessOut = (part.extrudeDepth ?? part.materialThickness ?? t) / 2;
+      const normal = mod.rotateLocalToWorld([0, 0, 1], part.assemblyTransform?.rotation ?? [0, 0, 0]);
+      for (const contour of part.contours) {
+        if (contour.layer === 'engrave') continue;
+        const pts = contour.points;
+        for (let i = 0; i < pts.length; i++) {
+          const a = mod.partLocalToWorld(part, pts[i]);
+          const b = mod.partLocalToWorld(part, pts[(i + 1) % pts.length]);
+          for (const f of [0, 0.5, 1]) {
+            const p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+            for (const side of [-1, 1]) {
+              baseSamples.push({
+                id: partTag,
+                p: [
+                  p[0] + normal[0] * thicknessOut * side,
+                  p[1] + normal[1] * thicknessOut * side,
+                  p[2] + normal[2] * thicknessOut * side,
+                ],
+              });
+            }
+          }
+        }
+      }
+    }
+    let collisions = 0;
+    const angles = [0, 5, 15, 30, 45, 60, 75, 90, 95];
+    aggregate.swingAngles += angles.length;
+    for (const deg of angles) {
+      const angle = (direction * deg * Math.PI) / 180;
+      for (const sample of baseSamples) {
+        const q = rotateAboutPivotX(sample.p, pivot, angle);
+        for (const slab of slabs) {
+          const eps = 0.02;
+          if (
+            q[0] > slab.x[0] + eps && q[0] < slab.x[1] - eps &&
+            q[1] > slab.y[0] + eps && q[1] < slab.y[1] - eps &&
+            q[2] > slab.z[0] + eps && q[2] < slab.z[1] - eps
+          ) {
+            collisions += 1;
+            if (collisions <= 4) {
+              fail(
+                label,
+                `lid collides with the ${slab.name} wall at ${deg}° (${sample.id} point ${q.map((v) => v.toFixed(2)).join(',')})`
+              );
+            }
+            break;
+          }
+        }
+      }
+    }
+    aggregate.hingeCollisions += collisions;
+    samplesByAngle.push(baseSamples.length);
+    void samplesByAngle;
+  };
+
+  /* ── per-case runner ───────────────────────────────────────────────────── */
+  const runCase = (label, options) => {
+    const resolved = mod.resolveHouseGiftBoxOptions(options);
+    const hw = mod.houseGiftBoxHardware(options);
+    const layout = mod.houseGiftBoxLayout(options);
+    aggregate.cases += 1;
+    aggregate.presets.add(resolved.preset);
+    let parts;
+    try {
+      parts = mod.houseGiftBoxGenerator(options);
+    } catch (err) {
+      fail(label, `generator threw: ${err?.message ?? err}`);
+      return null;
+    }
+    aggregate.parts += parts.length;
+    const topology = topologicalAudit(label, parts);
+    aggregate.maxTopologyDefects = Math.max(aggregate.maxTopologyDefects, topology);
+    if (topology > 0) fail(label, `${topology} topology defect(s)`);
+
+    // No two cut holes may share AREA (two overlapping loops = an invalid
+    // double cut and a split panel). Bounding boxes alone are not enough:
+    // stencil letters and welded hearts are legitimately concave/N-shaped.
+    const pointInPolyExact = (pt, poly) => {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i];
+        const [xj, yj] = poly[j];
+        if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    };
+    const segmentsCross = (a, b, c, d) => {
+      const orient = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+      const d1 = orient(c, d, a), d2 = orient(c, d, b), d3 = orient(a, b, c), d4 = orient(a, b, d);
+      const on = (p, q, r) => Math.min(p[0], q[0]) - 1e-9 <= r[0] && r[0] <= Math.max(p[0], q[0]) + 1e-9 &&
+        Math.min(p[1], q[1]) - 1e-9 <= r[1] && r[1] <= Math.max(p[1], q[1]) + 1e-9;
+      if (((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) &&
+          ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9))) return true;
+      if (Math.abs(d1) <= 1e-9 && on(c, d, a)) return true;
+      if (Math.abs(d2) <= 1e-9 && on(c, d, b)) return true;
+      if (Math.abs(d3) <= 1e-9 && on(a, b, c)) return true;
+      if (Math.abs(d4) <= 1e-9 && on(a, b, d)) return true;
+      return false;
+    };
+    const holesOverlap = (A, B) => {
+      for (let i = 0; i < A.length; i++) {
+        if (pointInPolyExact(A[i], B)) return true;
+        for (let j = 0; j < B.length; j++) {
+          if (segmentsCross(A[i], A[(i + 1) % A.length], B[j], B[(j + 1) % B.length])) return true;
+        }
+      }
+      return B.some((p) => pointInPolyExact(p, A));
+    };
+    for (const part of parts) {
+      const holes = part.contours.filter((c) => c.isHole && c.layer !== 'engrave');
+      for (let i = 0; i < holes.length; i++) {
+        for (let j = i + 1; j < holes.length; j++) {
+          const A = holes[i].points;
+          const B = holes[j].points;
+          const ax = [Math.min(...A.map((p) => p[0])), Math.max(...A.map((p) => p[0]))];
+          const ay = [Math.min(...A.map((p) => p[1])), Math.max(...A.map((p) => p[1]))];
+          const bx = [Math.min(...B.map((p) => p[0])), Math.max(...B.map((p) => p[0]))];
+          const by = [Math.min(...B.map((p) => p[1])), Math.max(...B.map((p) => p[1]))];
+          if (ax[0] > bx[1] + 0.05 || bx[0] > ax[1] + 0.05 || ay[0] > by[1] + 0.05 || by[0] > ay[1] + 0.05) continue;
+          if (holesOverlap(A, B)) {
+            fail(label, `${part.id}: cut holes ${holes[i].id} and ${holes[j].id} overlap`);
+          }
+        }
+      }
+    }
+
+    // ── trigonometry ──
+    const pitch = (resolved.roofPitchDeg * Math.PI) / 180;
+    const t = resolved.thickness;
+    const run = resolved.preset === 'illuminated_photo_house' ? resolved.width / 2 : resolved.depth / 2;
+    const expectedSlope = run / Math.cos(pitch) + resolved.eaveOverhang;
+    const expectedRidge = (resolved.preset === 'illuminated_photo_house' ? resolved.depth : resolved.width) + 2 * resolved.eaveOverhang;
+    const expectedPeak = run * Math.tan(pitch);
+    const slopeError = Math.abs(layout.roofSlopeLen - expectedSlope);
+    const ridgeError = Math.abs(layout.ridgeLen - expectedRidge);
+    const projError = Math.abs(layout.ridgeProjection - t / Math.cos(pitch));
+    const peakError = Math.abs(layout.peak - expectedPeak);
+    const trigError = Math.max(slopeError, ridgeError, projError, peakError);
+    aggregate.maxTrigErrorMm = Math.max(aggregate.maxTrigErrorMm, trigError);
+    if (trigError > 0.01) {
+      fail(
+        label,
+        `roof trig mismatch: slope ${layout.roofSlopeLen.toFixed(3)} vs ${expectedSlope.toFixed(3)}, ` +
+          `ridge ${layout.ridgeLen.toFixed(3)} vs ${expectedRidge.toFixed(3)}, ` +
+          `projection ${layout.ridgeProjection.toFixed(6)} vs ${(t / Math.cos(pitch)).toFixed(6)}, ` +
+          `peak ${layout.peak.toFixed(6)} vs ${expectedPeak.toFixed(6)}`
+      );
+    }
+    aggregate.minSlopeErrorMm = Math.min(
+      aggregate.minSlopeErrorMm === 0 ? Infinity : aggregate.minSlopeErrorMm,
+      slopeError
+    );
+
+    // The cut roof panel must be exactly `ridgeLen` wide and reach the ridge.
+    const roofParts = parts.filter((p) => p.id === 'hb-roof-front' || p.id === 'hb-roof-back');
+    if (roofParts.length !== 2) fail(label, `${roofParts.length} roof slope parts (expected 2)`);
+    for (const roof of roofParts) {
+      const w = roof.bounds.width;
+      if (Math.abs(w - layout.ridgeLen) > 0.001) {
+        fail(label, `${roof.id}: cut width ${w.toFixed(3)} != ridge length ${layout.ridgeLen.toFixed(3)}`);
+      }
+      if (roof.bounds.maxY > layout.ridgeToothLen + 0.001) {
+        fail(label, `${roof.id}: ridge profile rises ${roof.bounds.maxY.toFixed(3)} (limit ${layout.ridgeToothLen.toFixed(3)})`);
+      }
+    }
+
+    // ── preset 1 gable trigonometry + tab-to-slot alignment ──
+    if (resolved.preset === 'hinged_gift_house') {
+      const expectedApex = (resolved.depth / 2) * Math.tan(pitch) - 0.5;
+      const apexError = Math.abs(layout.gableApex - expectedApex);
+      if (apexError > 0.001) {
+        fail(label, `gable apex ${layout.gableApex.toFixed(4)} != (depth/2)·tanθ − 0.5 = ${expectedApex.toFixed(4)}`);
+      }
+      const gableGeom = parts.filter((p) => p.id === 'hb-gable-left' || p.id === 'hb-gable-right');
+      if (gableGeom.length !== 2) fail(label, `${gableGeom.length} gable triangles (expected 2)`);
+      // The gable's sloped edge sits 0.5 mm (vertical) under the roof inner
+      // surface, so the perpendicular gap to the roof MID-surface is
+      // t / 2 + 0.5 · cos θ.
+      const slotOffset = t / 2 + 0.5 * Math.cos(pitch);
+      for (const roof of roofParts) {
+        const slots = roof.contours.filter((c) => c.isHole && c.id.includes('gable-slot'));
+        if (slots.length === 0) {
+          fail(label, `${roof.id}: no gable tab slots`);
+          continue;
+        }
+        for (const slot of slots) {
+          const centre = slot.points.reduce((acc, p) => [acc[0] + p[0] / slot.points.length, acc[1] + p[1] / slot.points.length], [0, 0]);
+          const world = mod.partLocalToWorld(roof, centre);
+          // Perpendicular distance to the matching gable's sloped edge line.
+          const x = world[0];
+          const sign = x === 0 ? 1 : Math.sign(x);
+          const z = world[2];
+          const y = world[1];
+          const lineY = layout.wallTop + (layout.gableHalfBase - Math.abs(z)) * Math.tan(pitch);
+          // The edge line lies in the gable plane; the slot centre is on the
+          // roof mid-plane, exactly (t/2 + swing gap) away along the normal.
+          const distance = Math.abs((y - lineY) * Math.cos(pitch));
+          aggregate.maxTabSlotDistanceErrorMm = Math.max(
+            aggregate.maxTabSlotDistanceErrorMm,
+            Math.abs(distance - slotOffset)
+          );
+          if (Math.abs(distance - slotOffset) > 0.01) {
+            fail(
+              label,
+              `${roof.id}/${slot.id}: tab-to-slot distance ${distance.toFixed(3)} != ${slotOffset.toFixed(3)} mm`
+            );
+          }
+          if (sign !== 0 && Math.abs(Math.abs(x) - layout.gableX) > 0.01) {
+            fail(label, `${roof.id}/${slot.id}: slot plane ${x.toFixed(3)} != ±${layout.gableX.toFixed(3)}`);
+          }
+        }
+      }
+    }
+
+    // ── joinery ──
+    auditJoints(label, parts, t);
+
+    // ── latch / staple clearances ──
+    if (resolved.preset === 'hinged_gift_house' && resolved.includeFrontLatch) {
+      if (hw.latchSlotWidth < t + 0.8 - 1e-9) {
+        fail(label, `hasp slot ${hw.latchSlotWidth.toFixed(2)} < thickness + 0.8`);
+      }
+      if (hw.stapleThickness > t + 0.2 + 1e-9) fail(label, 'staple strip does not clear its wall slot');
+      if (hw.wallNotchDepth < 10 - 1e-9) fail(label, 'front wall top notch is shallower than 10 mm');
+      const bar = parts.find((p) => p.id === 'hb-latch-bar');
+      if (!bar) fail(label, 'missing hb-latch-bar');
+      else if (bar.meta?.hingeParentGroupId !== 'house-roof-lid') {
+        fail(label, 'hasp bar is not parented to the roof lid hinge');
+      }
+      const staple = parts.find((p) => p.id === 'hb-latch-staple');
+      if (!staple) fail(label, 'missing hb-latch-staple');
+    }
+
+    // ── hinge swing ──
+    hingeSwingProof(label, parts, hw, {
+      width: resolved.width,
+      depth: resolved.depth,
+      wallHeight: resolved.wallHeight,
+    });
+
+    // ── LED / photo preview geometry is render-only ──
+    const renderOnly = parts.filter((p) => p.renderOnly);
+    for (const part of renderOnly) {
+      if (!part.meta?.ledGlow) fail(label, `${part.id} is render-only without ledGlow metadata`);
+    }
+
+    // ── grounding ──
+    const grounding = mod.verifyAssemblyGrounding(parts, t);
+    if (!grounding.pass) {
+      for (const f of grounding.failures) fail(label, `grounding: ${f}`);
+    }
+    aggregate.maxGroundingErrorMm = Math.max(
+      aggregate.maxGroundingErrorMm,
+      Math.abs(grounding.minY),
+      Math.abs(grounding.centerX),
+      Math.abs(grounding.centerZ)
+    );
+    const raw = mod.computeAssemblyBounds(parts, t);
+    if (Math.abs(raw.minY) > 0.001) fail(label, `raw assembly minY = ${raw.minY.toFixed(4)} mm (base not flush on y = 0)`);
+
+    // ── SVG export (representative cases only, to keep the gate fast) ──
+    caseReports.push({
+      label,
+      preset: resolved.preset,
+      pitch: resolved.roofPitchDeg,
+      thickness: t,
+      parts: parts.length,
+      records: collectRecords(parts).length,
+      renderOnly: renderOnly.length,
+    });
+    return { parts, resolved, layout, hw };
+  };
+
+  /* ── case matrix ──────────────────────────────────────────────────────── */
+  const pitches = [28, 38, 48];
+  const thicknesses = [2.6, 3.0, 4.0];
+  const decorArt = [
+    [[0, 0], [24, 0], [24, 8], [7, 8], [7, 24], [0, 24]],
+    [[29, 0], [44, 0], [36, 15]],
+  ];
+  for (const preset of ['hinged_gift_house', 'illuminated_photo_house']) {
+    for (const pitchDeg of pitches) {
+      for (const thickness of thicknesses) {
+        const label = `${preset}/p${pitchDeg}/t${thickness}`;
+        const sent = runCase(label, {
+          preset,
+          thickness,
+          roofPitchDeg: pitchDeg,
+          windowRows: pitchDeg === 48 ? 1 : 2,
+          eaveStyle: pitchDeg === 28 ? 'scalloped' : 'straight',
+          roofPhotoSide: preset === 'illuminated_photo_house' ? (pitchDeg === 38 ? 'both' : 'front') : 'none',
+          lampMountMode: preset === 'illuminated_photo_house' ? 'socket_28mm' : 'none',
+          includeFrontLatch: preset === 'hinged_gift_house',
+          roofText: pitchDeg === 38 ? "Happy Valentine's Day" : 'بيتنا الحلو',
+          facadeText: 'LOVE NEVER FAILS',
+          atticWindowShape: pitchDeg === 48 ? 'heart' : pitchDeg === 28 ? 'arch' : 'round',
+          includeCordNotch: preset === 'illuminated_photo_house',
+          decor: pitchDeg === 38
+            ? [{ slot: 'front_gable', source: 'custom_svg', contours: decorArt, mode: 'engrave' }]
+            : [],
+        });
+        if (sent && pitchDeg === 38) {
+          // full SVG contract on one case per preset
+          const exported = mod.exportPartsToSvgSheet(sent.parts, {
+            sheetPreset: '1200x800',
+            partGap: 6,
+            sheetMargin: 5,
+            groupByMaterial: true,
+            allowRotation: true,
+          });
+          aggregate.svgCases += 1;
+          const nonRender = sent.parts.filter((p) => !p.renderOnly).length;
+          if (!exported.audit.pass) {
+            fail(`${label}/svg`, exported.audit.failures.join('; '));
+          } else {
+            if (exported.audit.partCount !== nonRender) {
+              fail(`${label}/svg`, `exported ${exported.audit.partCount} parts, expected ${nonRender}`);
+            }
+            if (exported.unplaced.length > 0) fail(`${label}/svg`, `${exported.unplaced.length} unplaced part(s)`);
+            for (const key of ['overlaps', 'clippedVertices', 'openSubpaths', 'duplicateSegments', 'zeroLengthSegments']) {
+              if (exported.audit[key] !== 0) fail(`${label}/svg`, `${key} = ${exported.audit[key]}`);
+            }
+            if (!exported.audit.sizeParity) fail(`${label}/svg`, '1:1 mm parity broken');
+            const layers = new Set(exported.audit.layers);
+            for (const layer of [mod.SVG_LAYER_NAMES.cutMdf, mod.SVG_LAYER_NAMES.cutAcrylic, mod.SVG_LAYER_NAMES.engrave]) {
+              if (!layers.has(layer)) fail(`${label}/svg`, `missing ${layer}`);
+            }
+            for (const render of sent.parts.filter((p) => p.renderOnly)) {
+              if (exported.parts.some((p) => p.id === render.id)) {
+                fail(`${label}/svg`, `preview-only ${render.id} leaked into the cut layout`);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Latch-off / photo-off / LED-mount matrix.
+  runCase('gift/no-latch', {
+    preset: 'hinged_gift_house',
+    includeFrontLatch: false,
+    includeWindowFrames: false,
+    includeIntertwinedHearts: false,
+    roofTextMode: 'none',
+  });
+  runCase('lamp/plain', {
+    preset: 'illuminated_photo_house',
+    roofPhotoSide: 'none',
+    lampMountMode: 'none',
+    eaveStyle: 'straight',
+    includeWindowFrames: true,
+  });
+  runCase('lamp/usb', {
+    preset: 'illuminated_photo_house',
+    lampMountMode: 'usb_strip',
+    roofPhotoSide: 'front',
+    roofAccess: 'lift_off',
+  });
+  runCase('lamp/tealight', {
+    preset: 'illuminated_photo_house',
+    lampMountMode: 'tealight_38mm',
+    roofAccess: 'hinged_single_slope',
+  });
+  runCase('gift/decor-cut', {
+    preset: 'hinged_gift_house',
+    decor: [
+      { slot: 'front_gable', source: 'custom_svg', contours: decorArt, mode: 'cut' },
+      { slot: 'roof_front', source: 'custom_svg', contours: decorArt, mode: 'cut' },
+      { slot: 'roof_back', source: 'custom_svg', contours: decorArt, mode: 'overlay_acrylic' },
+    ],
+  });
+
+  const pass = fails.length === 0;
+  return {
+    mode: 'house-box',
+    pass,
+    caseCount: aggregate.cases,
+    passedCases: aggregate.cases,
+    aggregate: {
+      cases: aggregate.cases,
+      presets: aggregate.presets.size,
+      parts: aggregate.parts,
+      records: aggregate.records,
+      maxJointWorldErrorMm: +aggregate.maxWorldErrorMm.toFixed(6),
+      maxGroundingErrorMm: +aggregate.maxGroundingErrorMm.toFixed(6),
+      maxTopologyDefects: aggregate.maxTopologyDefects,
+      swingAngles: aggregate.swingAngles,
+      hingeCollisions: aggregate.hingeCollisions,
+      svgCases: aggregate.svgCases,
+      maxTrigErrorMm: +aggregate.maxTrigErrorMm.toFixed(6),
+      maxTabSlotDistanceErrorMm: +aggregate.maxTabSlotDistanceErrorMm.toFixed(6),
+    },
+    cases: caseReports,
+    failures: fails.slice(0, 30),
+  };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const files = [];
@@ -10291,6 +10889,7 @@ async function main() {
   const ramadanCrescentMode = args.includes('--ramadan-crescent');
   const kitchenTowelMode = args.includes('--kitchen-towel');
   const perpetualCalendarMode = args.includes('--perpetual-calendar');
+  const houseBoxMode = args.includes('--house-box');
 
   const anyMode =
     files.length > 0 ||
@@ -10311,7 +10910,8 @@ async function main() {
     giftBoxMode ||
     ramadanCrescentMode ||
     kitchenTowelMode ||
-    perpetualCalendarMode;
+    perpetualCalendarMode ||
+    houseBoxMode;
 
   if (!anyMode) {
     // Ã¢â€â‚¬Ã¢â€â‚¬ Default: run the COMPLETE native regression suite Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
@@ -10363,6 +10963,7 @@ async function main() {
       ['ramadan-crescent', () => verifyRamadanCrescent(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
       ['kitchen-towel', () => verifyKitchenTowel(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
       ['perpetual-calendar', () => verifyPerpetualCalendar(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
+      ['house-box', () => verifyHouseBox(root, Object.assign({}, baseOpts, { thickness: 2.6 }))],
     ];
     const summary = [];
     let allPass = true;
@@ -10415,7 +11016,8 @@ async function main() {
     !giftBoxMode &&
     !ramadanCrescentMode &&
     !kitchenTowelMode &&
-    !perpetualCalendarMode
+    !perpetualCalendarMode &&
+    !houseBoxMode
   ) {
     console.error(
       'Usage: node scripts/verify-geometry.mjs --svg <file.svg> [...]\n' +
@@ -10437,6 +11039,7 @@ async function main() {
         '\\n       node scripts/verify-geometry.mjs --ramadan-crescent  (Ramadan Crescent & Rotating Lantern: 4 subassemblies, 320/440/560, none/single/double drawers, multi-SVG cut/engrave/overlay keep-out, anti-collision solver, arc-length parity, spin seating, exact joints and 3D grounding)'
         + '\n       node scripts/verify-geometry.mjs --kitchen-towel  (Kitchen Paper Towel & Spice Organizer: 5 archetypes, X-spindle half-lap + inner/outer lock hardware, drawerTopDeck, 9 backplate silhouettes, exact shelf/bracket/basket/drawer joints, >= 12 mm full-roll clearance, five-piece drawer collisions at 0/50/100 %, multi-SVG cut/engrave/acrylic layers, 1:1 SVG nesting and 3D grounding)'
         + '\n       node scripts/verify-geometry.mjs --perpetual-calendar  (Perpetual Wooden Calendar: 7 presets x en/ar/hijri x 2.6/3.0/4.0 mm, verified 12/7/31 unique labels, zero topology defects, ring/slider clearances, >= 8 mm serpentine bridges, captive slider flanges, exact SmartJoineryEngine mating, LAYER_CUT_MDF/ACRYLIC/ENGRAVE separation and 3D floor grounding)'
+        + '\n       node scripts/verify-geometry.mjs --house-box  (Wooden House Gift Box & Illuminated Photo Cottage: both presets x 28/38/48° x 2.6/3.0/4.0 mm, scalloped/straight eaves, photo modes, latch/LED matrix, 0 topology defects, roof/gable trigonometry t/cos θ, 0/95° lid swing collision proof, hasp clearances, exact SmartJoineryEngine mating, 3-layer SVG export and 3D floor grounding)'
     );
     process.exit(2);
   }
@@ -10487,6 +11090,22 @@ async function main() {
       process.exit(1);
     }
     console.log('\nPerpetual Wooden Calendar passed: 7 presets x 3 locales x 3 thicknesses, verified labels, 0 topology defects, ring & captive-slider clearances, >= 8 mm bridges, exact SmartJoineryEngine mating, 3-layer SVG export and 3D grounding.');
+    return;
+  }
+
+  if (houseBoxMode) {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const result = await verifyHouseBox(root, { thickness: parseNumberArg(args, '--thickness', 2.6) });
+    console.log(JSON.stringify(result, null, 2));
+    if (result.error) {
+      console.error(`HouseGiftBox verification error: ${result.error}`);
+      process.exit(1);
+    }
+    if (!result.pass) {
+      console.error('\nWooden House Gift Box & Illuminated Photo Cottage FAILED topology / trigonometry / swing / clearance / joinery / SVG / grounding checks.');
+      process.exit(1);
+    }
+    console.log('\nWooden House Gift Box & Illuminated Photo Cottage passed: both presets x 3 pitches x 3 thicknesses, scalloped/straight eaves, photo + latch + LED matrix, 0 topology defects, exact t / cos θ roof trigonometry, 0 collisions across the 0–95° lid swing, hasp clearances, exact SmartJoineryEngine mating, 3-layer 1:1 SVG export and 3D floor grounding.');
     return;
   }
 

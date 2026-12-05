@@ -500,6 +500,32 @@ export function buildCaseParams(type, mod, config, overrides = {}) {
       },
     };
   }
+  if (type === 'house-box') {
+    return {
+      ...base,
+      width: 240,
+      depth: 200,
+      height: 145,
+      joinery: config ?? undefined,
+      houseBox: {
+        preset: 'hinged_gift_house',
+        roofPitchDeg: 38,
+        baseOverhang: 10,
+        eaveOverhang: 10,
+        windowRows: 2,
+        atticWindowShape: 'round',
+        includeWindowFrames: true,
+        includeFrontLatch: true,
+        includeIntertwinedHearts: true,
+        roofTextMode: 'both',
+        roofPhotoSide: 'none',
+        eaveStyle: 'straight',
+        roofAccess: 'hinged_full',
+        lampMountMode: 'none',
+        decor: [],
+      },
+    };
+  }
   return base;
 }
 
@@ -665,6 +691,7 @@ const SUITE_CASES = [
   { type: 'ramadan-crescent', label: 'ramadan-crescent', tolerance: 0.001 },
   { type: 'kitchen-towel', label: 'kitchen-towel', tolerance: 0.001 },
   { type: 'perpetual-calendar', label: 'perpetual-calendar', tolerance: 0.001 },
+  { type: 'house-box', label: 'house-box', tolerance: 0.001 },
 ];
 
 /** 3D world-space physical mating gate over every covered generator. */
@@ -965,7 +992,7 @@ export async function verifyJoineryMatrix(root, opts = {}) {
   const base = mod.joinery.DEFAULT_JOINERY_CONFIG;
   const results = [];
   const fails = [];
-  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame', 'gift-box', 'ramadan-crescent', 'kitchen-towel', 'perpetual-calendar'];
+  const generators = ['box', 'dividers', 'cajonera', 'shape2box', 'quad-lantern', 'serving-tray', 'desk-organizer', 'collage-frame', 'gift-box', 'ramadan-crescent', 'kitchen-towel', 'perpetual-calendar', 'house-box'];
 
   for (const type of generators) {
     const signatures = new Map();

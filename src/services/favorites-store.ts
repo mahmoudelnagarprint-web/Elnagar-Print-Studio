@@ -69,7 +69,15 @@ export const DEFAULT_FAVORITE_GENERATOR_TYPES = [
   'shape2box',
   'collage-frame',
   'perpetual-calendar',
+  'house-box',
 ] as const;
+
+/**
+ * One-time marker: existing profiles seeded before the house-box generator was
+ * added still get it in «المفضلة ★» on the next launch, without resurrecting
+ * any star the user removed afterwards.
+ */
+const HOUSE_BOX_SEEDED_KEY = 'elnagar_studio_favorites_house_box_seeded_v1';
 
 /** Matches the Boxes.py `NotesHolder` generator (and `NoteHolder` variants). */
 export const NOTES_HOLDER_PATTERN = /notes?holder/i;
@@ -309,6 +317,14 @@ export function migrateFavorites(
     const pruned = canonical.filter((id) => valid.has(id));
     if (pruned.length !== canonical.length) {
       return { favorites: persist(pruned), changed: true, seeded: false };
+    }
+    // The house-box generator was added after the first seed: fold it in once
+    // so it appears immediately in the favourites rail for existing profiles.
+    if (!readFlag(HOUSE_BOX_SEEDED_KEY)) {
+      writeFlag(HOUSE_BOX_SEEDED_KEY);
+      if (valid.has('native:house-box') && !pruned.includes('native:house-box')) {
+        return { favorites: persist(['native:house-box', ...pruned]), changed: true, seeded: false };
+      }
     }
     // The Python engine may only become available on a later launch; fold its
     // `NotesHolder` in once, without ever re-adding a removed star.

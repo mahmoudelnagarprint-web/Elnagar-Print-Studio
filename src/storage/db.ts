@@ -5,7 +5,7 @@
 
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 
-export type GeneratorType = 'box' | 'dividers' | 'letters' | 'sliding' | 'eye_hinge' | 'rounded' | 'cajonera' | 'trapezoidal' | 'hexagonal' | 'integrated_hinge' | 'flex_box' | 'shape2box' | 'quad-lantern' | 'collage-frame' | 'serving-tray' | 'desk-organizer' | 'gift-box' | 'ramadan-crescent' | 'kitchen-towel' | 'perpetual-calendar';
+export type GeneratorType = 'box' | 'dividers' | 'letters' | 'sliding' | 'eye_hinge' | 'rounded' | 'cajonera' | 'trapezoidal' | 'hexagonal' | 'integrated_hinge' | 'flex_box' | 'shape2box' | 'quad-lantern' | 'collage-frame' | 'serving-tray' | 'desk-organizer' | 'gift-box' | 'ramadan-crescent' | 'kitchen-towel' | 'perpetual-calendar' | 'house-box';
 
 export interface SavedProject {
   id: string;

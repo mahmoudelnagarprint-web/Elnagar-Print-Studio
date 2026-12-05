@@ -49,6 +49,10 @@ import {
   perpetualCalendarGenerator,
   type PerpetualCalendarOptions
 } from '../engine-2d/generators/perpetual-calendar';
+import {
+  houseGiftBoxGenerator,
+  type HouseGiftBoxOptions
+} from '../engine-2d/generators/house-gift-box';
 
 export type GeneratorType =
   | 'box'
@@ -70,7 +74,8 @@ export type GeneratorType =
   | 'gift-box'
   | 'ramadan-crescent'
   | 'kitchen-towel'
-  | 'perpetual-calendar';
+  | 'perpetual-calendar'
+  | 'house-box';
 
 export interface GeneratorParams {
   width: number;
@@ -144,6 +149,12 @@ export interface GeneratorParams {
    * passed through the global parameter, joinery from the shared engine block.
    */
   perpetualCalendar?: Omit<PerpetualCalendarOptions, 'thickness' | 'joinery'>;
+  /**
+   * HouseGiftBox only: the complete cottage / lamp spec (preset, dimensions,
+   * roof pitch, windows, latch, LED mount, roof photo, decor). Thickness and
+   * the live joinery block are passed through the global parameters.
+   */
+  houseBox?: Omit<HouseGiftBoxOptions, 'thickness' | 'joinery'>;
 }
 
 export type GeneratorFn = (params: GeneratorParams) => Part2D[];
@@ -294,6 +305,12 @@ export const generatorMap: Record<GeneratorType, GeneratorFn> = {
       thickness: params.thickness,
       ...(params.joinery ? { joinery: params.joinery } : {}),
     }),
+  'house-box': (params) =>
+    houseGiftBoxGenerator({
+      ...(params.houseBox ?? {}),
+      thickness: params.thickness,
+      ...(params.joinery ? { joinery: params.joinery } : {}),
+    }),
 };
 
 export const generatorLabels: Record<GeneratorType, { en: string; ar: string }> = {
@@ -340,5 +357,9 @@ export const generatorLabels: Record<GeneratorType, { en: string; ar: string }> 
   'perpetual-calendar': {
     en: '📅 Perpetual Wooden Calendar',
     ar: 'مولد التقويم الخشبي الدائم'
+  },
+  'house-box': {
+    en: '🏠 Wooden House Gift Box & Lamp',
+    ar: 'مولد بوكس وأباجورة البيت الخشبي'
   },
 };

@@ -208,6 +208,19 @@ const NATIVE_META: Record<GeneratorType, {
       'قاعدة', 'درج', 'زخرفة', 'نقش', 'أكريليك', 'مخصص',
     ],
   },
+  'house-box': {
+    category: 'hinged',
+    descEn: 'Wooden house gift box & illuminated photo cottage: hinged gable roof (0–95°), swinging front hasp latch, flanged through-mortise base, protruding white acrylic window frames, scalloped eaves, roof photo window with retention bezel and warm LED preview',
+    descAr: 'بوكس هدايا البيت وأباجورة الكوخ المضيئة: سقف جملوني مفصلي (٠–٩٥°)، قفل أمامي خشبي متأرجح، قاعدة مدرجة بألسنة عبرية، إطارات نوافذ أكريليك بيضاء بارزة، حواف سقف مموجة، نافذة صورة على السقف مع برواز تثبيت ومعاينة إضاءة دافئة',
+    keywords: [
+      'house', 'cottage', 'village', 'gift', 'box', 'lamp', 'night', 'light', 'led',
+      'roof', 'gable', 'hinge', 'latch', 'hasp', 'window', 'door', 'photo', 'frame',
+      'acrylic', 'scalloped', 'stencil', 'heart', 'valentine', 'svg',
+      'بيت', 'كوخ', 'بوكس', 'هدية', 'أباجورة', 'إضاءة', 'سقف', 'جملون', 'مفصلي',
+      'قفل', 'شباك', 'نافذة', 'باب', 'صورة', 'برواز', 'أكريليك', 'موجة', 'قلب',
+      'فالنتين', 'زخرفة',
+    ],
+  },
   'perpetual-calendar': {
     category: 'organizers',
     descEn: 'Perpetual wooden calendar: 7 commercial presets, English / Arabic / Hijri label sets, an interactive 3D date picker, movable acrylic rings and captive sliders, and an uploaded SVG logo zone',

@@ -101,7 +101,25 @@ export interface Viewer3DProps {
    * `parts` array, export, DXF, nesting or grounding.
    */
   partMoves?: Record<string, PartPreviewMove> | null;
+  /**
+   * VISUAL-ONLY warm LED preview (wooden house lamp). Draws a subtle amber
+   * `PointLight` plus translucent diffuser panes in every window / photo hole
+   * of a part carrying `meta.ledGlow`. Never exported to SVG / DXF / nesting.
+   */
+  showLedPreview?: boolean;
+  /** 3-D preview finish preset (wood + overlay colours only). */
+  finishScheme?: 'rose_white' | 'black_white' | 'natural_walnut';
 }
+
+/** Preview finish palettes (visual only — never part of the cut layout). */
+const FINISH_PALETTES: Record<
+  'rose_white' | 'black_white' | 'natural_walnut',
+  { wood: number; acrylic: number }
+> = {
+  rose_white: { wood: 0xf0a9bd, acrylic: 0xfcf8f3 },
+  black_white: { wood: 0x22232a, acrylic: 0xf4f4f2 },
+  natural_walnut: { wood: 0xc49567, acrylic: 0xf0e2cb },
+};
 
 /* ── Preview pose channel (module-scope per-frame temporaries) ───────────── */
 
@@ -382,7 +400,51 @@ function buildCurvedRibbon(part: Part2D, thickness: number, selected: boolean): 
   const group = new THREE.Group();
   group.name = part.id;
   group.userData.partId = part.id;
-  const pts = spec.pathPoints;
+  const src = spec.pathPoints;
+  const pts: [number, number][] = src.map(([x, y]) => [x, y]);
+  // Closed bands (the stadium perimeter wrap) need an explicit final segment
+  // back to the first point; the 2D path deliberately omits the duplicate.
+  if (spec.closed && pts.length > 2) {
+    const [fx, fy] = pts[0];
+    const [lx, ly] = pts[pts.length - 1];
+    if (Math.hypot(lx - fx, ly - fy) > 1e-6) pts.push([fx, fy]);
+  }
+  const openings = (spec.openings ?? [])
+    .map((o) => ({
+      s0: Math.max(0, Math.min(o.s0, o.s1)),
+      s1: Math.max(o.s0, o.s1),
+      y0: Math.max(0, Math.min(o.y0, o.y1)),
+      y1: Math.min(h, Math.max(o.y0, o.y1)),
+    }))
+    .filter((o) => o.s1 - o.s0 > 1e-6 && o.y1 - o.y0 > 1e-6);
+  const yBase = spec.plane === 'xz_extrude_y' ? spec.yBottom ?? 0 : (spec.zCenter ?? 0) - h / 2;
+  const addChunk = (
+    sx: number,
+    sz: number,
+    ex: number,
+    ez: number,
+    y0: number,
+    y1: number,
+    segLen: number
+  ) => {
+    if (segLen < 1e-4 || y1 - y0 < 1e-4) return;
+    const dx = ex - sx;
+    const dz = ez - sz;
+    let mesh: THREE.Mesh;
+    if (spec.plane === 'xz_extrude_y') {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(segLen, y1 - y0, thickness), mat);
+      mesh.position.set((sx + ex) / 2, yBase + (y0 + y1) / 2, (sz + ez) / 2);
+      mesh.rotation.y = -Math.atan2(dz, dx);
+    } else {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(segLen, thickness, y1 - y0), mat);
+      mesh.position.set((sx + ex) / 2, (sz + ez) / 2, yBase + (y0 + y1) / 2);
+      mesh.rotation.z = Math.atan2(dz, dx);
+    }
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  let runS = 0;
   for (let i = 1; i < pts.length; i++) {
     const [x0, z0] = pts[i - 1];
     const [x1, z1] = pts[i];
@@ -390,19 +452,43 @@ function buildCurvedRibbon(part: Part2D, thickness: number, selected: boolean): 
     const dz = z1 - z0;
     const len = Math.hypot(dx, dz);
     if (len < 1e-4) continue;
-    let mesh: THREE.Mesh;
-    if (spec.plane === 'xz_extrude_y') {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(len + 0.03, h, thickness), mat);
-      mesh.position.set((x0 + x1) / 2, (spec.yBottom ?? 0) + h / 2, (z0 + z1) / 2);
-      mesh.rotation.y = -Math.atan2(dz, dx);
-    } else {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(len + 0.03, thickness, h), mat);
-      mesh.position.set((x0 + x1) / 2, (z0 + z1) / 2, spec.zCenter ?? 0);
-      mesh.rotation.z = Math.atan2(dz, dx);
+    const segStart = runS;
+    const segEnd = runS + len;
+    runS = segEnd;
+    // Split this segment wherever an opening starts or ends, so holes land on
+    // exact s-boundaries instead of rattling between coarse path samples.
+    const cuts = [segStart, segEnd];
+    for (const o of openings) {
+      if (o.s0 > segStart && o.s0 < segEnd) cuts.push(o.s0);
+      if (o.s1 > segStart && o.s1 < segEnd) cuts.push(o.s1);
     }
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
+    cuts.sort((a, b) => a - b);
+    const uniq: number[] = [];
+    for (const c of cuts) if (!uniq.length || c - uniq[uniq.length - 1] > 1e-6) uniq.push(c);
+    if (uniq.length < 2) uniq.push(segEnd);
+    for (let c = 1; c < uniq.length; c++) {
+      const sA = uniq[c - 1];
+      const sB = uniq[c];
+      if (sB - sA < 1e-4) continue;
+      const midS = (sA + sB) / 2;
+      const fA = (sA - segStart) / len;
+      const fB = (sB - segStart) / len;
+      const ax = x0 + dx * fA;
+      const az = z0 + dz * fA;
+      const bx = x0 + dx * fB;
+      const bz = z0 + dz * fB;
+      const subLen = sB - sA;
+      const blocked = openings
+        .filter((o) => midS > o.s0 && midS < o.s1)
+        .map((o) => [o.y0, o.y1] as [number, number])
+        .sort((a, b) => a[0] - b[0]);
+      let cursor = 0;
+      for (const [by0, by1] of blocked) {
+        if (by0 > cursor + 1e-6) addChunk(ax, az, bx, bz, cursor, by0, subLen);
+        cursor = Math.max(cursor, by1);
+      }
+      if (cursor < h - 1e-6) addChunk(ax, az, bx, bz, cursor, h, subLen);
+    }
   }
   return group;
 }
@@ -495,6 +581,8 @@ export function part2DToMesh(
   mesh.name = part.id;
   mesh.userData.partId = part.id;
   mesh.userData.baseColor = defaultColor;
+  mesh.userData.isAcrylic = isAcrylic;
+  mesh.userData.isRenderOnly = Boolean(part.renderOnly);
   // Drawer hit-testing: every mesh of one drawer shares its drawerId, so a
   // click on any panel (front, handle, side, bottom) toggles the whole drawer.
   if (part.meta?.drawerId) mesh.userData.drawerId = part.meta.drawerId;
@@ -1082,7 +1170,9 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   interactiveDrawers = true,
   showcaseOpening = 0,
   paperRoll = null,
-  partMoves = null
+  partMoves = null,
+  showLedPreview = false,
+  finishScheme = 'natural_walnut'
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -1481,6 +1571,14 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     spinGroupsRef.current.forEach((group) => group.pivot.removeFromParent());
     spinGroupsRef.current.clear();
     spinTimeRef.current = 0;
+    // Drop the previous model's preview-only LED light (it lives directly on
+    // the assembly root, not in the mesh map, so it needs its own cleanup).
+    const rootForCleanup = assemblyRootRef.current;
+    if (rootForCleanup) {
+      for (const child of [...rootForCleanup.children]) {
+        if (child.userData?.isLedLight) child.removeFromParent();
+      }
+    }
 
     if (rawGroupRef.current) {
       scene.remove(rawGroupRef.current);
@@ -1572,6 +1670,51 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       if (!builtMesh) return;
       const mesh: THREE.Object3D = builtMesh;
 
+      // ── VISUAL-ONLY warm LED diffuser panes (wooden house lamp) ───────────
+      // Every real window / photo hole in a `ledGlow` part gets a faint amber
+      // plane. These planes are generated on the fly and NEVER exported.
+      if (showLedPreview && part.meta?.ledGlow) {
+        const b = part.bounds;
+        const cx = (b.minX + b.maxX) / 2;
+        const cy = (b.minY + b.maxY) / 2;
+        const paneMat = new THREE.MeshBasicMaterial({
+          color: 0xffae42,
+          transparent: true,
+          opacity: 0.24,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        const ledGroup = new THREE.Group();
+        ledGroup.name = `${part.id}-led-panes`;
+        for (const contour of part.contours) {
+          if (contour.layer === 'engrave' || !contour.isHole || contour.points.length < 3) continue;
+          const shape = new THREE.Shape(
+            contour.points.map(([x, y]) => new THREE.Vector2(x - cx, y - cy))
+          );
+          const pane = new THREE.Mesh(new THREE.ShapeGeometry(shape), paneMat);
+          pane.userData.isLedPane = true;
+          pane.renderOrder = 3;
+          ledGroup.add(pane);
+        }
+        if (ledGroup.children.length > 0) mesh.add(ledGroup);
+      }
+      // The preview-only photo pane glows warm instead of staying plain glass.
+      if (showLedPreview && part.renderOnly && part.meta?.ledGlow) {
+        mesh.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (m instanceof THREE.MeshStandardMaterial) {
+              m.color.setHex(0xffd7a8);
+              m.emissive = new THREE.Color(0xffae42);
+              m.emissiveIntensity = 1.1;
+              m.opacity = 0.55;
+            }
+          }
+        });
+      }
+
       const exact = faceTransform(part.id, W, D, H, t);
       const position: [number, number, number] =
         exact?.position ?? part.assemblyTransform?.position ?? [0, 0, 0];
@@ -1627,13 +1770,31 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         if (!hingeGroup) {
           const pivot = new THREE.Group();
           pivot.name = `${metaHingeId}-pivot`;
-          pivot.position.set(metaPivot[0], metaPivot[1], metaPivot[2]);
-          assemblyRoot.add(pivot);
+          // Optional NESTED hinge (e.g. the hasp bar rides the roof lid): the
+          // child pivot is parented to the parent hinge's pivot with a relative
+          // offset, so it follows the primary rotation and adds its own.
+          const parentId = part.meta?.hingeParentGroupId;
+          const parentGroup = parentId ? hingeGroupsRef.current.get(parentId) : undefined;
+          if (parentGroup) {
+            pivot.position.set(
+              metaPivot[0] - parentGroup.pivot.position.x,
+              metaPivot[1] - parentGroup.pivot.position.y,
+              metaPivot[2] - parentGroup.pivot.position.z
+            );
+            parentGroup.pivot.add(pivot);
+          } else {
+            pivot.position.set(metaPivot[0], metaPivot[1], metaPivot[2]);
+            assemblyRoot.add(pivot);
+          }
           const show = THREE.MathUtils.clamp(showcaseRef.current, 0, 1);
           const seedTarget =
-            metaHingeId === 'top-lid'
-              ? THREE.MathUtils.clamp(show / 0.35, 0, 1)
-              : THREE.MathUtils.clamp((show - 0.2) / 0.45, 0, 1);
+            metaHingeId === 'house-latch'
+              ? THREE.MathUtils.clamp(show / 0.2, 0, 1)
+              : metaHingeId === 'house-roof-lid'
+                ? THREE.MathUtils.clamp((show - 0.15) / 0.85, 0, 1)
+                : metaHingeId === 'top-lid'
+                  ? THREE.MathUtils.clamp(show / 0.35, 0, 1)
+                  : THREE.MathUtils.clamp((show - 0.2) / 0.45, 0, 1);
           hingeGroup = {
             pivot,
             axis: new THREE.Vector3(metaAxis[0], metaAxis[1], metaAxis[2]).normalize(),
@@ -1682,15 +1843,18 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
           spinGroupsRef.current.set(metaSpinId, spinGroup);
         }
         mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
-        mesh.position.set(
+        // Children are stored PIVOT-LOCAL so the spinner rotates in place.
+        // The pivot itself already sits at the ungrounded world axis.
+        const localPos = new THREE.Vector3(
           initialPos.x - pivotArr[0],
           initialPos.y - pivotArr[1],
           initialPos.z - pivotArr[2]
         );
+        mesh.position.copy(localPos);
         spinGroup.pivot.add(mesh);
         meshesMapRef.current.set(part.id, {
           group: mesh,
-          initialPos,
+          initialPos: localPos,
           normal,
           spinGroupId: metaSpinId,
         });
@@ -1775,6 +1939,20 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     grid.position.y = plan.y;
     scene.add(grid);
     gridRef.current = grid;
+
+    // ── VISUAL-ONLY warm interior LED glow (house lamp preview) ─────────────
+    if (showLedPreview) {
+      const ledLight = new THREE.PointLight(
+        0xffae42,
+        Math.max(1.4, 2.4),
+        Math.max(grounding.bounds.width, grounding.bounds.depth, grounding.bounds.height) * 2.4,
+        1.6
+      );
+      ledLight.name = 'house-led-light';
+      ledLight.userData.isLedLight = true;
+      ledLight.position.set(0, H * 0.6, 0);
+      assemblyRoot.add(ledLight);
+    }
 
     // ── VISUAL-ONLY paper-towel reference cylinder ──────────────────────────
     // Everything (outer roll, cardboard core, both end rings) is built inside
@@ -1971,7 +2149,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
 
     // Selection is handled by the lightweight recolour effect below; it must
     // never be a dependency here or picking a part would rebuild every mesh.
-  }, [parts, rawSvg, boxDimensions, materialThickness, showLid, showJoinery, showJointGuides, syncJointGuides, paperRoll]);
+  }, [parts, rawSvg, boxDimensions, materialThickness, showLid, showJoinery, showJointGuides, syncJointGuides, paperRoll, showLedPreview]);
 
   // Recolour only, on selection changes.
   useEffect(() => {
@@ -1979,6 +2157,23 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
       applySelection(entry.group, partId === selectedPartId);
     });
   }, [selectedPartId, parts]);
+
+  // 3-D FINISH PRESETS (visual only): wood body + acrylic overlay colours.
+  useEffect(() => {
+    const palette = FINISH_PALETTES[finishScheme] ?? FINISH_PALETTES.natural_walnut;
+    meshesMapRef.current.forEach((entry) => {
+      entry.group.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        if (obj.userData.isLedPane) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+          if (obj.userData.isAcrylic) m.color.setHex(palette.acrylic);
+          else if (!obj.userData.isRenderOnly) m.color.setHex(palette.wood);
+        }
+      });
+    });
+  }, [finishScheme, parts, showLedPreview]);
 
   // ── Authoritative transform pass (called from the rAF loop every frame) ────
   const applyTransforms = useCallback(() => {
@@ -2008,10 +2203,21 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
         drawerId,
         drawerTravel,
         hingeGroupId,
+        spinGroupId,
         baseQuat
       } = placed;
       // Meta hinge parts are positioned by their shared pivot group below.
       if (hingeGroupId) return;
+      // Continuous spinners (turntable + lantern) live in a pivot group placed
+      // at the axis. Their stored position is PIVOT-LOCAL, so never re-apply
+      // the world position here (that would double the offset and orbit the
+      // lantern). Explode radially about the spinner's own vertical axis.
+      if (spinGroupId) {
+        const radial = 1 + sep * 0.85;
+        group.position.set(initialPos.x * radial, initialPos.y, initialPos.z * radial);
+        group.scale.set(1, 1, 1);
+        return;
+      }
       if (shellRadius !== undefined) {
         // Wrapped hinge shell: expand radially outward about the centred origin.
         const s = 1 + explodeDist / Math.max(40, shellRadius);
@@ -2116,9 +2322,13 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     });
     hingeGroupsRef.current.forEach((group, id) => {
       group.target =
-        id === 'top-lid'
-          ? THREE.MathUtils.clamp(t / 0.35, 0, 1)
-          : THREE.MathUtils.clamp((t - 0.2) / 0.45, 0, 1);
+        id === 'house-latch'
+          ? THREE.MathUtils.clamp(t / 0.2, 0, 1)
+          : id === 'house-roof-lid'
+            ? THREE.MathUtils.clamp((t - 0.15) / 0.85, 0, 1)
+            : id === 'top-lid'
+              ? THREE.MathUtils.clamp(t / 0.35, 0, 1)
+              : THREE.MathUtils.clamp((t - 0.2) / 0.45, 0, 1);
     });
   }, [showcaseOpening]);
 

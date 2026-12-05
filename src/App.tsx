@@ -87,6 +87,11 @@ import {
   type PerpetualCalendarPreview,
   type CalendarPartMove,
 } from './engine-2d/generators/perpetual-calendar';
+import { HouseGiftBoxPanel } from './ui/components/HouseGiftBoxPanel';
+import {
+  HOUSE_GIFT_BOX_DEFAULTS,
+  type HouseGiftBoxUiState,
+} from './engine-2d/generators/house-gift-box';
 import { GIFT_BOX_DEFAULTS } from './engine-2d/generators/gift-box';
 import { computeAssemblyBounds } from './engine-3d/grounding';
 import { useEngineGeneratorSession, type CatalogRestoreRequest } from './ui/hooks/useEngineGeneratorSession';
@@ -300,6 +305,11 @@ export default function App() {
   // PerpetualCalendar (7 commercial presets, en/ar/hijri, movable rings & sliders).
   const [perpetualCalendar, setPerpetualCalendar] =
     useState<PerpetualCalendarUiState>(PERPETUAL_CALENDAR_UI_DEFAULTS);
+
+  // HouseGiftBox (hinged gable roof gift box / illuminated photo cottage lamp).
+  const [houseBox, setHouseBox] = useState<HouseGiftBoxUiState>(HOUSE_GIFT_BOX_DEFAULTS);
+  // MASTER OPENING 0-100 %: latch 0–20 %, roof lid 15–100 % (3-D preview only).
+  const [houseShowcase, setHouseShowcase] = useState<number>(0);
   // LIVE 3D DATE PREVIEW — kept OUT of the generator params so changing the date
   // animates the rings/sliders without regenerating geometry or re-grounding.
   const [calendarPreview, setCalendarPreview] = useState<PerpetualCalendarPreview>({
@@ -463,6 +473,7 @@ export default function App() {
       ...(generatorType === 'ramadan-crescent' ? { ramadanCrescent } : {}),
       ...(generatorType === 'kitchen-towel' ? { kitchenTowel } : {}),
       ...(generatorType === 'perpetual-calendar' ? { perpetualCalendar } : {}),
+      ...(generatorType === 'house-box' ? { houseBox } : {}),
     };
     return (generatorMap[generatorType] ?? generatorMap.box)(genParams).map((part) =>
       // Beam compensation comes from the LIVE joinery calibration (kerf =
@@ -470,7 +481,7 @@ export default function App() {
       // `DEFAULT_JOINERY_CONFIG` already encodes (0.000 mm → pass bypassed).
       KerfCompensator.compensatePart(part, { kerfMm: joinery.kerf })
     );
-  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, drawerClearanceMm, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame, giftBox, ramadanCrescent, kitchenTowel, perpetualCalendar]);
+  }, [rawEngineParts, generatorType, width, depth, height, thickness, fingerWidth, fingerCount, clearance, joinery, drawerClearanceMm, hasLid, kerf, gridRows, gridCols, letterText, loadedFont, s2bShape, s2bMode, s2bRimWidth, s2bMaxSides, s2bHingePitch, quadLantern, servingTray, deskOrganizer, collageFrame, giftBox, ramadanCrescent, kitchenTowel, perpetualCalendar, houseBox]);
 
 
   const [generatedParts, setGeneratedParts] = useState<Part2D[]>(() => {
@@ -702,6 +713,18 @@ export default function App() {
         height: Math.max(b.height, 120),
       };
     }
+    // HouseGiftBox frames the real cottage assembly (roof lid included).
+    if (!engineActive && generatorType === 'house-box') {
+      if (generatedParts.length === 0) {
+        return { width: (houseBox.width ?? 240) + 40, depth: (houseBox.depth ?? 200) + 40, height: (houseBox.wallHeight ?? 145) + 80 };
+      }
+      const b = computeAssemblyBounds(generatedParts, thickness);
+      return {
+        width: Math.max(b.width, 120) + 24,
+        depth: Math.max(b.depth, 120) + 24,
+        height: Math.max(b.height, 120) + 24,
+      };
+    }
     // PerpetualCalendar frames the real generated assembly (desk or wall).
     if (!engineActive && generatorType === 'perpetual-calendar') {
       if (generatedParts.length === 0) {
@@ -743,7 +766,7 @@ export default function App() {
       depth: Math.max(maxY - minY, 40),
       height: Math.max(thickness, 10),
     };
-  }, [engineActive, engineRawSvg, generatedParts, width, depth, height, thickness, generatorType, quadLantern, servingTray, deskOrganizer, ramadanCrescent, kitchenTowel, perpetualCalendar]);
+  }, [engineActive, engineRawSvg, generatedParts, width, depth, height, thickness, generatorType, quadLantern, servingTray, deskOrganizer, ramadanCrescent, kitchenTowel, perpetualCalendar, houseBox]);
 
   // Export handlers
   // Python-engine projects export the engine's own machine-ready files:
@@ -865,6 +888,8 @@ export default function App() {
     setKitchenTowel(KITCHEN_TOWEL_UI_DEFAULTS);
     setPerpetualCalendar(PERPETUAL_CALENDAR_UI_DEFAULTS);
     setCalendarPreview({ month: 1, day: 1, weekday: 0 });
+    setHouseBox(HOUSE_GIFT_BOX_DEFAULTS);
+    setHouseShowcase(0);
     setRawEngineParts(null);
     setEngineRawSvg(null);
     setEngineGeneratorName(null);
@@ -1394,6 +1419,20 @@ export default function App() {
               />
             )}
 
+            {/* 0j. WOODEN HOUSE GIFT BOX & ILLUMINATED PHOTO COTTAGE */}
+            {!engineActive && generatorType === 'house-box' && (
+              <HouseGiftBoxPanel
+                lang={lang}
+                value={houseBox}
+                onChange={(patch) => setHouseBox((prev) => ({ ...prev, ...patch }))}
+                thickness={thickness}
+                woodCount={generatedParts.filter((p) => !p.renderOnly && p.material !== 'acrylic').length}
+                acrylicCount={generatedParts.filter((p) => !p.renderOnly && p.material === 'acrylic').length}
+                showcase={houseShowcase}
+                onShowcaseChange={setHouseShowcase}
+              />
+            )}
+
             {/* 1. DIMENSIONS COLLAPSIBLE (native generators only) */}
             {!engineActive &&
               generatorType !== 'quad-lantern' &&
@@ -1403,7 +1442,8 @@ export default function App() {
               generatorType !== 'gift-box' &&
               generatorType !== 'ramadan-crescent' &&
               generatorType !== 'kitchen-towel' &&
-              generatorType !== 'perpetual-calendar' && (
+              generatorType !== 'perpetual-calendar' &&
+              generatorType !== 'house-box' && (
             <div className="bg-[#161b24] rounded-xl border border-[#232c3b] overflow-hidden">
               <button
                 onClick={() => setDimOpen(!dimOpen)}
@@ -1942,7 +1982,15 @@ export default function App() {
               separation={separation}
               lidOpening={lidOpening}
               drawerPreview={generatorType === 'desk-organizer' ? deskOrganizer.drawerPreview ?? 0 : 0}
-              showcaseOpening={generatorType === 'gift-box' ? giftShowcase : 0}
+              showcaseOpening={
+                generatorType === 'gift-box'
+                  ? giftShowcase
+                  : generatorType === 'house-box'
+                    ? houseShowcase / 100
+                    : 0
+              }
+              showLedPreview={generatorType === 'house-box' ? Boolean(houseBox.showLedPreview) : false}
+              finishScheme={generatorType === 'house-box' ? houseBox.finishScheme : undefined}
               selectedPartId={selectedPartId}
               onSelectPart={setSelectedPartId}
               showLid={engineActive ? true : hasLid}

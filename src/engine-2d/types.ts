@@ -154,6 +154,19 @@ export interface PartMeta {
   /** +1 / −1: sign of the rotation about `hingeAxis` when opening. */
   hingeDirection?: 1 | -1;
   /**
+   * OPTIONAL nested hinge: this hinge group is parented to another hinge
+   * group's pivot, so a secondary mechanism (the house's hasp bar on the roof
+   * lid) follows the primary rotation before applying its own. The viewer
+   * attaches the child pivot inside the parent pivot with a relative offset.
+   */
+  hingeParentGroupId?: string;
+  /**
+   * VISUAL-ONLY warm LED marker (preset 2 & the toggleable preset 1 preview).
+   * The 3-D viewer draws translucent amber diffuser panes in the part's window
+   * holes and a subtle point light. Never exported to SVG / DXF / nesting.
+   */
+  ledGlow?: boolean;
+  /**
    * Continuous turntable group. Every part sharing this id is parented to ONE
    * vertical-axis pivot in the 3D viewer and spins at `spinRpm` (default 6 RPM).
    */
@@ -184,6 +197,29 @@ export interface PartMeta {
     flexRanges?: [number, number][];
     /** Living-hinge slit pitch in mm (for the stripe rendering). */
     slitPitch?: number;
+    /** Kerf slit width in mm (default 0.9) used by the 3D stripe renderer. */
+    slitWidth?: number;
+    /** True when the bend path is a closed loop (last point joins the first). */
+    closed?: boolean;
+    /**
+     * Real 3D cut-outs in DEVELOPED band coordinates: `s` is the arc-length
+     * from the path start (mm) and `y` is measured up from the band bottom.
+     * The 3D ribbon renderer removes exactly these patches, so a drawer port
+     * becomes a real hole rather than a painted-on decal.
+     */
+    openings?: { s0: number; s1: number; y0: number; y1: number }[];
+    /**
+     * How the preview explodes this band. `normal` slides it off its face
+     * normal; `radial_xz` / `radial_xy` scale it outward about `explodeOrigin`
+     * so a wrap never flies off toward -X.
+     */
+    explodeMode?: 'normal' | 'radial_xz' | 'radial_xy';
+    /** Centre for radial explosion (world XZ for radial_xz, XY for radial_xy). */
+    explodeOrigin?: [number, number];
+    /** Exact tab stations along the developed band (mm from the path start). */
+    tabStations?: number[];
+    /** Shared tab / slot width in mm, so the parity gate can prove 1:1. */
+    slotWidth?: number;
     /** Optional wood tone tag: 'walnut' renders dark in the 3D preview. */
     woodTone?: 'walnut' | 'oak' | null;
   };
