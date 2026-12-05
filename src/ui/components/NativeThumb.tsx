@@ -359,7 +359,7 @@ function RamadanCrescentThumb() {
 }
 
 
-function KitchenTowelThumb() {
+function KitchenTowelWallThumb() {
   return (
     <Frame>
       {/* wall cutting-board backplate with hanging hole */}
@@ -398,6 +398,35 @@ function KitchenTowelThumb() {
   );
 }
 
+
+function KitchenTowelCaddyThumb() {
+  return (
+    <Frame>
+      {/* open-top divided crate */}
+      <g stroke={ORANGE} strokeWidth="2" strokeLinejoin="round" fill={FILL_PANEL}>
+        <path d="M26 46 L26 82 L94 82 L94 46 L88 40 L32 40 Z" />
+        <path d="M26 52 H94 M26 66 H94 M26 76 H94" fill="none" stroke={FILL_DARK} strokeWidth="3" />
+        {/* centre divider */}
+        <path d="M60 46 V82" fill="none" stroke={ORANGE} strokeWidth="1.8" />
+        {/* tapered arms + spindle cradle */}
+        <path d="M26 46 L34 30 M94 46 L86 30" fill="none" stroke={ORANGE} strokeWidth="2" />
+        <path d="M34 30 Q36 25 41 25 L51 25" fill="none" stroke={AMBER} strokeWidth="2" />
+        <path d="M86 30 Q84 25 79 25 L69 25" fill="none" stroke={AMBER} strokeWidth="2" />
+      </g>
+      {/* paper roll */}
+      <g>
+        <rect x="41" y="24" width="38" height="18" rx="8" fill="#e8e0cf" stroke={SLATE} strokeWidth="1.2" opacity="0.85" />
+        <ellipse cx="60" cy="24" rx="19" ry="4" fill="none" stroke={AMBER} strokeWidth="1.3" />
+      </g>
+      {/* front plaques */}
+      <g stroke={AMBER} strokeWidth="1.6" fill="none">
+        <rect x="32" y="54" width="22" height="11" rx="2" />
+        <rect x="66" y="54" width="22" height="11" rx="2" />
+      </g>
+    </Frame>
+  );
+}
+
 const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   box: BoxThumb,
   dividers: DividersThumb,
@@ -417,7 +446,7 @@ const THUMBS: Partial<Record<GeneratorType, () => React.JSX.Element>> = {
   'collage-frame': CollageFrameThumb,
   'gift-box': GiftBoxThumb,
   'ramadan-crescent': RamadanCrescentThumb,
-  'kitchen-towel': KitchenTowelThumb,
+  'kitchen-towel': KitchenTowelCaddyThumb,
 };
 
 export function NativeThumb({ type }: { type: GeneratorType }) {

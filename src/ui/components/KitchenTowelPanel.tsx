@@ -28,21 +28,32 @@ import {
 } from 'lucide-react';
 import { NumberField } from './NumberField';
 import {
+  KITCHEN_BACKPLATE_SHAPES,
+  KITCHEN_CORBEL_STYLES,
   KITCHEN_DECOR_PRESETS,
   KITCHEN_DECOR_SLOTS,
+  KITCHEN_LOCK_STYLES,
   KITCHEN_TOWEL_DEFAULTS,
   KITCHEN_TOWEL_PRESETS,
+  KITCHEN_WALL_MOUNTS,
+  kitchenBackplateIssue,
   solveKitchenTowel,
+  type KitchenBackplateShapeId,
   type KitchenBasketFrontStyle,
+  type KitchenCaddyPlaqueMode,
+  type KitchenCorbelStyle,
   type KitchenDecorEntry,
   type KitchenDecorMode,
   type KitchenDecorSlotId,
   type KitchenDecorSource,
   type KitchenDrawerKnobStyle,
+  type KitchenDrawerTopStyle,
   type KitchenKnobPosition,
   type KitchenShelfStyle,
+  type KitchenSpindleLockStyle,
   type KitchenTowelOptions,
   type KitchenTowelPresetId,
+  type KitchenWallMount,
 } from '../../engine-2d/generators/kitchen-towel-organizer';
 import { parseDecorFile } from '../../engine-2d/multi-svg-decor';
 import { vectorizeText } from '../../engine-2d/text-vectorizer';
@@ -95,8 +106,19 @@ const KNOB_STYLES: { id: KitchenDrawerKnobStyle; ar: string; en: string }[] = [
 ];
 
 const KNOB_POSITIONS: { id: KitchenKnobPosition; ar: string; en: string }[] = [
-  { id: 'top_left', ar: 'أعلى اليسار', en: 'Top left' },
-  { id: 'center', ar: 'المنتصف', en: 'Center' },
+  { id: 'top_left', ar: 'أعلى الوسط (متماثل)', en: 'Upper centre' },
+  { id: 'center', ar: 'المنتصف', en: 'Centre' },
+];
+
+const DRAWER_TOP_STYLES: { id: KitchenDrawerTopStyle; ar: string; en: string }[] = [
+  { id: 'flat', ar: 'سقف مسطح', en: 'Flat deck' },
+  { id: 'back_lip', ar: 'حافة خلفية', en: 'Back lip' },
+  { id: 'side_lips', ar: 'حافتان جانبيتان', en: 'Side lips' },
+];
+
+const CADDY_PLAQUE_MODES: { id: KitchenCaddyPlaqueMode; ar: string; en: string }[] = [
+  { id: 'overlay', ar: 'لوحات بارزة', en: 'Overlay plaques' },
+  { id: 'engrave', ar: 'نقش مباشر', en: 'Direct engrave' },
 ];
 
 const SLOT_LABELS = new Map(KITCHEN_DECOR_SLOTS.map((s) => [s.id, s.name]));
@@ -211,7 +233,9 @@ export function KitchenTowelPanel({
   const [uploading, setUploading] = useState(false);
   const [textDraft, setTextDraft] = useState('BON APPETIT');
   const [fontId, setFontId] = useState('bold_classic');
+  const [silhouetteError, setSilhouetteError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const silhouetteRef = useRef<HTMLInputElement | null>(null);
 
   const decor = useMemo(() => value.decor ?? [], [value.decor]);
   const preset = value.preset ?? 'wall_cutting_board';
@@ -280,6 +304,32 @@ export function KitchenTowelPanel({
     }
   };
 
+  const handleSilhouetteFile = async (file: File | null) => {
+    if (!file) return;
+    setSilhouetteError(null);
+    try {
+      const parsed = await parseDecorFile(file, { targetWidthMm: 260, simplification: 0.25 });
+      if (!parsed.contours.length) {
+        setSilhouetteError(ar ? 'لا يوجد مسار مغلق في الملف.' : 'No closed outline was found.');
+        return;
+      }
+      const patch = {
+        backplateShape: 'custom_svg' as KitchenBackplateShapeId,
+        backplateCustomContours: parsed.contours,
+      };
+      const issue = kitchenBackplateIssue({ ...value, ...patch, thickness });
+      setSilhouetteError(issue);
+      onChange(patch);
+    } catch {
+      setSilhouetteError(ar ? 'تعذّر قراءة ملف الشكل.' : 'Could not read the silhouette file.');
+    }
+  };
+
+  const backplateIssue =
+    preset.startsWith('wall') && value.backplateShape === 'custom_svg'
+      ? kitchenBackplateIssue({ ...value, thickness })
+      : null;
+
   const handleText = () => {
     setUploadError(null);
     const res = vectorizeText({
@@ -314,6 +364,9 @@ export function KitchenTowelPanel({
       ...(id === 'counter_aframe_drawers' ? { drawerCols: 2 } : {}),
       ...(id === 'wall_crest_basket'
         ? { basketFrontStyle: 'slotted_vintage' as KitchenBasketFrontStyle }
+        : {}),
+      ...(id === 'counter_open_caddy'
+        ? { caddyCompartments: 2, crateSlots: 2, caddyTopClearance: 100 }
         : {}),
     });
     setActiveSlot(
@@ -519,6 +572,80 @@ export function KitchenTowelPanel({
               </Section>
             )}
 
+            {preset.startsWith('wall') && (
+              <Section
+                title={ar ? 'شكل اللوح الخلفي الجداري' : 'Wall backplate shape'}
+                icon={<Layers3 size={12} />}
+              >
+                <div className="grid grid-cols-3 gap-1">
+                  {KITCHEN_BACKPLATE_SHAPES.map((shape) => (
+                    <button
+                      key={shape.id}
+                      onClick={() =>
+                        onChange({
+                          backplateShape: shape.id,
+                          ...(shape.id === 'custom_svg'
+                            ? { backplateCustomContours: value.backplateCustomContours ?? [] }
+                            : {}),
+                        })
+                      }
+                      className={`px-1 py-1 rounded-md text-[8.5px] font-bold border transition cursor-pointer ${
+                        (value.backplateShape ?? 'cutting_board') === shape.id
+                          ? 'bg-orange-500/20 border-orange-500/50 text-orange-300'
+                          : 'bg-[#151b26] border-[#2b3547] text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {ar ? shape.name.ar : shape.name.en}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={() => silhouetteRef.current?.click()}
+                  className="px-2 py-1 rounded-md bg-[#151b26] border border-[#2b3547] text-[9.5px] font-bold text-slate-300 flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Upload size={11} /> {ar ? 'رفع شكل SVG مخصص للخلفية' : 'Upload custom SVG silhouette'}
+                </button>
+                <input
+                  ref={silhouetteRef}
+                  type="file"
+                  accept=".svg,image/svg+xml"
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleSilhouetteFile(e.target.files?.[0] ?? null);
+                    e.target.value = '';
+                  }}
+                />
+                {(silhouetteError || backplateIssue) && (
+                  <span className="text-[9.5px] leading-snug text-amber-400">
+                    {silhouetteError || backplateIssue}
+                  </span>
+                )}
+                <span className="text-[10.5px] text-slate-400 mt-1">
+                  {ar ? 'فتحات التعليق الجداري' : 'Wall mounting holes'}
+                </span>
+                <Segmented
+                  options={KITCHEN_WALL_MOUNTS.map((m) => ({ id: m.id, ar: m.name.ar, en: m.name.en }))}
+                  value={value.wallMount ?? 'hanging_hole'}
+                  onChange={(v) => onChange({ wallMount: v as KitchenWallMount })}
+                  lang={lang}
+                />
+                {preset === 'wall_cutting_board' && (
+                  <>
+                    <span className="text-[10.5px] text-slate-400 mt-1">
+                      {ar ? 'شكل كوابيل الرف' : 'Shelf corbel style'}
+                    </span>
+                    <Segmented
+                      options={KITCHEN_CORBEL_STYLES.map((c) => ({ id: c.id, ar: c.name.ar, en: c.name.en }))}
+                      value={value.corbelStyle ?? 'classic_curved'}
+                      onChange={(v) => onChange({ corbelStyle: v as KitchenCorbelStyle })}
+                      lang={lang}
+                      cols={3}
+                    />
+                  </>
+                )}
+              </Section>
+            )}
+
             {preset === 'counter_vertical_tower' && (
               <Section title={ar ? 'برج الأدراج' : 'Drawer tower'} icon={<Layers3 size={12} />}>
                 <SliderRow
@@ -577,6 +704,59 @@ export function KitchenTowelPanel({
                     className="accent-orange-500"
                   />
                 </label>
+                <span className="text-[10.5px] text-slate-400 mt-1">
+                  {ar ? 'سقف الأدراج (drawerTopDeck)' : 'Drawer top deck'}
+                </span>
+                <Segmented
+                  options={DRAWER_TOP_STYLES.map((d) => ({ id: d.id, ar: d.ar, en: d.en }))}
+                  value={value.drawerTopStyle ?? 'flat'}
+                  onChange={(v) => onChange({ drawerTopStyle: v as KitchenDrawerTopStyle })}
+                  lang={lang}
+                  cols={3}
+                />
+              </Section>
+            )}
+
+            {preset === 'counter_open_caddy' && (
+              <Section
+                title={ar ? 'الصندوق المفتوح المقسّم' : 'Open-top divided caddy'}
+                icon={<Boxes size={12} />}
+              >
+                <SliderRow
+                  label={ar ? 'عدد الخانات المفتوحة' : 'Open compartments'}
+                  value={value.caddyCompartments ?? 2}
+                  min={1}
+                  max={3}
+                  step={1}
+                  onChange={(v) => onChange({ caddyCompartments: Math.round(v) })}
+                  unit=""
+                />
+                <SliderRow
+                  label={ar ? 'شقوق الصناديق الجانبية' : 'Crate slots / side'}
+                  value={value.crateSlots ?? 2}
+                  min={0}
+                  max={3}
+                  step={1}
+                  onChange={(v) => onChange({ crateSlots: Math.round(v) })}
+                  unit=""
+                />
+                <SliderRow
+                  label={ar ? 'الخلوص العلوي تحت الرول' : 'Clearance under the roll'}
+                  value={value.caddyTopClearance ?? 100}
+                  min={90}
+                  max={110}
+                  step={5}
+                  onChange={(v) => onChange({ caddyTopClearance: v })}
+                />
+                <span className="text-[10.5px] text-slate-400 mt-1">
+                  {ar ? 'لوحات الواجهة الأمامية' : 'Front plaques'}
+                </span>
+                <Segmented
+                  options={CADDY_PLAQUE_MODES.map((m) => ({ id: m.id, ar: m.ar, en: m.en }))}
+                  value={value.caddyPlaqueMode ?? 'overlay'}
+                  onChange={(v) => onChange({ caddyPlaqueMode: v as KitchenCaddyPlaqueMode })}
+                  lang={lang}
+                />
               </Section>
             )}
 
@@ -596,6 +776,27 @@ export function KitchenTowelPanel({
                 />
               </Section>
             )}
+
+            <Section
+              title={ar ? 'نمط قفل العمود الدوّار' : 'Spindle lock style'}
+              icon={<Package size={12} />}
+            >
+              <div className="grid grid-cols-3 gap-1">
+                {KITCHEN_LOCK_STYLES.map((lock) => (
+                  <button
+                    key={lock.id}
+                    onClick={() => onChange({ spindleLockStyle: lock.id as KitchenSpindleLockStyle })}
+                    className={`px-1 py-1 rounded-md text-[8.5px] font-bold border transition cursor-pointer ${
+                      (value.spindleLockStyle ?? 'd_lock') === lock.id
+                        ? 'bg-orange-500/20 border-orange-500/50 text-orange-300'
+                        : 'bg-[#151b26] border-[#2b3547] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {ar ? lock.name.ar : lock.name.en}
+                  </button>
+                ))}
+              </div>
+            </Section>
 
             <Section title={ar ? 'تأكيد الخلوص الآمن' : 'Safety clearance'} icon={<ShieldCheck size={12} />}>
               <div className="flex items-center justify-between text-[10.5px]">

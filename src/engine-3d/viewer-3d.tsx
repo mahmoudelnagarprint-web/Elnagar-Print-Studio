@@ -1608,44 +1608,67 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     gridRef.current = grid;
 
     // ── VISUAL-ONLY paper-towel reference cylinder ──────────────────────────
-    // Meta-driven, translucent, and completely outside every export path.
+    // Everything (outer roll, cardboard core, both end rings) is built inside
+    // ONE group centred exactly on the X-spindle. Rotating the GROUP — instead
+    // of the cylinder mesh with world-space children — is what removes the old
+    // floating horizontal rings for the X-axis previews.
     if (paperRoll && paperRoll.diameter > 0 && paperRoll.length > 0) {
-      const geo = new THREE.CylinderGeometry(
-        paperRoll.diameter / 2,
-        paperRoll.diameter / 2,
-        paperRoll.length,
-        56,
-        1,
-        false
+      const outerR = paperRoll.diameter / 2;
+      const coreR = Math.max(8, Math.min(outerR * 0.34, 22.5));
+      const len = paperRoll.length;
+      const rollGroup = new THREE.Group();
+      rollGroup.name = 'paper-roll-preview';
+      rollGroup.position.set(paperRoll.center[0], paperRoll.center[1], paperRoll.center[2]);
+      if (paperRoll.axis === 'x') rollGroup.rotation.z = Math.PI / 2;
+
+      const rollMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(outerR, outerR, len, 56, 1, false),
+        new THREE.MeshStandardMaterial({
+          color: 0xf2e7d5,
+          roughness: 0.85,
+          metalness: 0.0,
+          transparent: true,
+          opacity: 0.32,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
       );
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xf2e7d5,
-        roughness: 0.85,
-        metalness: 0.0,
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      const rollMesh = new THREE.Mesh(geo, mat);
-      rollMesh.name = 'paper-roll-preview';
-      rollMesh.position.set(paperRoll.center[0], paperRoll.center[1], paperRoll.center[2]);
-      if (paperRoll.axis === 'x') rollMesh.rotation.z = Math.PI / 2;
       rollMesh.renderOrder = 2;
-      assemblyRoot.add(rollMesh);
-      const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(paperRoll.diameter / 2, Math.max(0.25, t * 0.22), 8, 56),
-        new THREE.MeshStandardMaterial({ color: 0xd9b98a, roughness: 0.7, metalness: 0.05 })
+      rollGroup.add(rollMesh);
+
+      const coreMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(coreR, coreR, len + 0.4, 36, 1, false),
+        new THREE.MeshStandardMaterial({
+          color: 0xb08b5e,
+          roughness: 0.95,
+          transparent: true,
+          opacity: 0.55,
+        })
       );
-      rim.position.set(paperRoll.center[0], paperRoll.center[1], paperRoll.center[2]);
-      if (paperRoll.axis === 'x') {
-        rim.rotation.y = Math.PI / 2;
-        rim.position.x += paperRoll.length / 2;
-      } else {
-        rim.rotation.x = Math.PI / 2;
-        rim.position.y += paperRoll.length / 2;
+      rollGroup.add(coreMesh);
+
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0xd9b98a,
+        roughness: 0.72,
+        metalness: 0.04,
+      });
+      for (const yEnd of [-len / 2, len / 2]) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(outerR, Math.max(0.35, t * 0.22), 8, 64),
+          ringMat
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = yEnd;
+        rollGroup.add(ring);
+        const coreRing = new THREE.Mesh(
+          new THREE.TorusGeometry(coreR, Math.max(0.25, t * 0.16), 8, 44),
+          ringMat
+        );
+        coreRing.rotation.x = Math.PI / 2;
+        coreRing.position.y = yEnd;
+        rollGroup.add(coreRing);
       }
-      rollMesh.add(rim);
+      assemblyRoot.add(rollGroup);
     }
 
     // ── Per-drawer interactive state ────────────────────────────────────────

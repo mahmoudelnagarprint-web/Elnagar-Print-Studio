@@ -874,18 +874,20 @@ export default function App() {
       {/* 1. TOP APP BAR (Header) */}
       <header className="h-14 bg-[#141a23] border-b border-[#212a36] px-4 flex items-center justify-between shrink-0 z-30 shadow-md">
         {/* Brand & Title */}
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-orange-500/20">
+        <div className="flex items-center gap-3 min-w-0 shrink">
+          <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-orange-500/20">
             <Box size={20} className="stroke-[2.5]" />
           </div>
-          <div>
-            <h1 className="text-base font-black tracking-wide bg-gradient-to-r from-orange-400 to-amber-200 bg-clip-text text-transparent flex items-center gap-2">
-              {t.appTitle}
-              <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/30">
+          <div className="min-w-0">
+            <h1 className="text-base leading-tight font-black tracking-wide bg-gradient-to-r from-orange-400 to-amber-200 bg-clip-text text-transparent flex items-center gap-2 whitespace-nowrap">
+              <span className="truncate">{t.appTitle}</span>
+              <span className="shrink-0 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/30">
                 PRO CNC
               </span>
             </h1>
-            <p className="text-[10px] text-slate-400 leading-none">{t.appSubtitle}</p>
+            <p className="text-[10px] text-slate-400 leading-tight mt-0.5 truncate whitespace-nowrap">
+              {t.appSubtitle}
+            </p>
           </div>
         </div>
 
@@ -1210,12 +1212,12 @@ export default function App() {
         {activeTab !== 'catalog' && (
         <aside className="w-80 bg-[#12161f] border-e border-[#1e2633] flex flex-col min-h-0 shrink-0 overflow-y-auto">
           {/* Sidebar Header */}
-          <div className="p-3 border-b border-[#1e2633] bg-[#161c27] flex items-center justify-between">
-            <span className="text-xs font-bold text-orange-400 flex items-center gap-1.5">
-              <Sliders size={14} />
-              {t.properties}
+          <div className="p-3 border-b border-[#1e2633] bg-[#161c27] flex items-center justify-between gap-2 min-w-0">
+            <span className="text-xs font-bold text-orange-400 flex items-center gap-1.5 min-w-0">
+              <Sliders size={14} className="shrink-0" />
+              <span className="truncate">{t.properties}</span>
             </span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <span className="shrink-0 text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
               OFFLINE READY
             </span>
           </div>

@@ -71,7 +71,8 @@ export type KitchenTowelPresetId =
   | 'wall_cutting_board'
   | 'wall_crest_basket'
   | 'counter_vertical_tower'
-  | 'counter_aframe_drawers';
+  | 'counter_aframe_drawers'
+  | 'counter_open_caddy';
 
 export type KitchenShelfStyle = 'solid' | 'fretwork';
 export type KitchenBasketFrontStyle = 'slotted_vintage' | 'solid_engraved' | 'arch_cutout';
@@ -79,6 +80,25 @@ export type KitchenDrawerKnobStyle = 'layered_circle' | 'finger_notch';
 export type KitchenKnobPosition = 'top_left' | 'center';
 export type KitchenDecorMode = 'cut' | 'engrave' | 'overlay_acrylic';
 export type KitchenDecorSource = 'preset' | 'custom_svg' | 'custom_image';
+
+/** Lock hardware fitted on the wooden X-spindle. */
+export type KitchenSpindleLockStyle = 'd_lock' | 'collar_wedge' | 'c_clip';
+/** Nine parametric wall-backplate silhouettes + a user SVG silhouette. */
+export type KitchenBackplateShapeId =
+  | 'cutting_board'
+  | 'paddle_round'
+  | 'ornamental_crown'
+  | 'arch'
+  | 'rounded_rect'
+  | 'kitchen_house'
+  | 'chamfered_hex'
+  | 'scalloped_frame'
+  | 'chef_hat'
+  | 'custom_svg';
+export type KitchenWallMount = 'hanging_hole' | 'keyhole' | 'screw_5mm' | 'none';
+export type KitchenCorbelStyle = 'classic_curved' | 'mitered_triangle' | 'arched';
+export type KitchenDrawerTopStyle = 'flat' | 'back_lip' | 'side_lips';
+export type KitchenCaddyPlaqueMode = 'overlay' | 'engrave';
 
 export type KitchenDecorSlotId =
   | 'backplate_text'
@@ -91,7 +111,10 @@ export type KitchenDecorSlotId =
   | 'drawer_3'
   | 'side_left'
   | 'side_right'
-  | 'top_plate';
+  | 'top_plate'
+  | 'compartment_1'
+  | 'compartment_2'
+  | 'compartment_3';
 
 export interface KitchenDecorEntry {
   slot: KitchenDecorSlotId;
@@ -111,7 +134,7 @@ export interface KitchenDecorEntry {
 
 export interface KitchenDecorSlotMeta {
   id: KitchenDecorSlotId;
-  group: 'backplate' | 'shelf' | 'basket' | 'drawers' | 'tray' | 'sides' | 'top';
+  group: 'backplate' | 'shelf' | 'basket' | 'drawers' | 'tray' | 'sides' | 'top' | 'compartments';
   name: { en: string; ar: string };
 }
 
@@ -127,6 +150,9 @@ export const KITCHEN_DECOR_SLOTS: readonly KitchenDecorSlotMeta[] = [
   { id: 'side_left', group: 'sides', name: { en: 'Left side', ar: 'الجانب الأيسر' } },
   { id: 'side_right', group: 'sides', name: { en: 'Right side', ar: 'الجانب الأيمن' } },
   { id: 'top_plate', group: 'top', name: { en: 'Top deck', ar: 'السطح العلوي' } },
+  { id: 'compartment_1', group: 'compartments', name: { en: 'Open compartment 1 plaque', ar: 'لوحة الخانة المفتوحة ١' } },
+  { id: 'compartment_2', group: 'compartments', name: { en: 'Open compartment 2 plaque', ar: 'لوحة الخانة المفتوحة ٢' } },
+  { id: 'compartment_3', group: 'compartments', name: { en: 'Open compartment 3 plaque', ar: 'لوحة الخانة المفتوحة ٣' } },
 ] as const;
 
 export interface KitchenDecorPreset {
@@ -170,6 +196,11 @@ export const KITCHEN_TOWEL_PRESETS: readonly KitchenTowelPresetMeta[] = [
     name: { en: 'Counter A-frame + twin drawers', ar: 'كاونتر مرتفع + درجان' },
     short: { en: 'A-frame', ar: 'إطار A' },
   },
+  {
+    id: 'counter_open_caddy',
+    name: { en: 'Open-top divided counter caddy', ar: 'كاونتر بصندوق مفتوح مقسّم' },
+    short: { en: 'Open caddy', ar: 'صندوق مفتوح' },
+  },
 ] as const;
 
 export interface KitchenTowelOptions {
@@ -187,8 +218,16 @@ export interface KitchenTowelOptions {
   /* Wall archetypes */
   backplateWidth?: number;
   backplateHeight?: number;
+  /** Parametric wall silhouette (nine presets + custom SVG). */
+  backplateShape?: KitchenBackplateShapeId;
+  /** Parsed custom SVG silhouette loops (upright, normalised by the caller). */
+  backplateCustomContours?: Point2D[][];
+  /** Wall mounting hole family. */
+  wallMount?: KitchenWallMount;
   shelfDepth?: number;
   shelfStyle?: KitchenShelfStyle;
+  corbelStyle?: KitchenCorbelStyle;
+  /** Legacy aliases (kept for saved projects). */
   includeKeyholeSlots?: boolean;
   includeHangingHole?: boolean;
 
@@ -205,8 +244,21 @@ export interface KitchenTowelOptions {
   drawerKnobStyle?: KitchenDrawerKnobStyle;
   drawerKnobPosition?: KitchenKnobPosition;
   drawerLabels?: string[];
+  /** Deck directly above the drawer bay (drawerTopDeck). */
+  drawerTopStyle?: KitchenDrawerTopStyle;
   trayRailHeight?: number;
   includeTrayDivider?: boolean;
+
+  /* Open-top divided caddy (fifth archetype) */
+  caddyCompartments?: number;
+  /** Horizontal crate slots per side wall (0–3). */
+  crateSlots?: number;
+  /** Vertical gap between the open caddy rim and the roll underside (90–110). */
+  caddyTopClearance?: number;
+  caddyPlaqueMode?: KitchenCaddyPlaqueMode;
+
+  /* X-spindle lock hardware */
+  spindleLockStyle?: KitchenSpindleLockStyle;
 
   joinery?: Partial<JoineryConfig> | null;
   decor?: KitchenDecorEntry[];
@@ -221,8 +273,12 @@ export const KITCHEN_TOWEL_DEFAULTS: Omit<KitchenTowelOptions, 'thickness' | 'jo
   showPaperRollPreview: true,
   backplateWidth: undefined,
   backplateHeight: undefined,
+  backplateShape: 'cutting_board',
+  backplateCustomContours: [],
+  wallMount: 'hanging_hole',
   shelfDepth: 100,
   shelfStyle: 'solid',
+  corbelStyle: 'classic_curved',
   includeKeyholeSlots: true,
   includeHangingHole: true,
   basketDepth: 100,
@@ -235,17 +291,58 @@ export const KITCHEN_TOWEL_DEFAULTS: Omit<KitchenTowelOptions, 'thickness' | 'jo
   drawerKnobStyle: 'layered_circle',
   drawerKnobPosition: 'top_left',
   drawerLabels: [],
+  drawerTopStyle: 'flat',
   trayRailHeight: 36,
   includeTrayDivider: true,
+  caddyCompartments: 2,
+  crateSlots: 2,
+  caddyTopClearance: 100,
+  caddyPlaqueMode: 'overlay',
+  spindleLockStyle: 'd_lock',
   decor: [],
 };
+
+export const KITCHEN_LOCK_STYLES: readonly { id: KitchenSpindleLockStyle; name: { en: string; ar: string } }[] = [
+  { id: 'd_lock', name: { en: 'Semicircular D-lock', ar: 'قرص نصف دائري D' } },
+  { id: 'collar_wedge', name: { en: 'Collar + wedge pin', ar: 'حلقة + خابور تثبيت' } },
+  { id: 'c_clip', name: { en: 'C-clip snap ring', ar: 'حلقة مشقوقة C' } },
+] as const;
+
+export const KITCHEN_BACKPLATE_SHAPES: readonly {
+  id: KitchenBackplateShapeId;
+  name: { en: string; ar: string };
+}[] = [
+  { id: 'cutting_board', name: { en: 'Classic cutting board', ar: 'بلانشة كلاسيكية بمقبض' } },
+  { id: 'paddle_round', name: { en: 'Round paddle', ar: 'بلانشة دائرية / مضرب' } },
+  { id: 'ornamental_crown', name: { en: 'Ornamental crown', ar: 'تاج زخرفي كلاسيكي' } },
+  { id: 'arch', name: { en: 'Arch / half-round', ar: 'قوس علوي' } },
+  { id: 'rounded_rect', name: { en: 'Rounded rectangle', ar: 'مستطيل بزوايا مستديرة' } },
+  { id: 'kitchen_house', name: { en: 'Kitchen house roof', ar: 'شكل منزل / مطبخ' } },
+  { id: 'chamfered_hex', name: { en: 'Chamfered hex', ar: 'سداسي / حواف مشطوفة' } },
+  { id: 'scalloped_frame', name: { en: 'Scalloped frame', ar: 'إطار متموج / سحابة' } },
+  { id: 'chef_hat', name: { en: 'Chef hat', ar: 'قبعة شيف' } },
+  { id: 'custom_svg', name: { en: 'Custom SVG silhouette', ar: 'شكل SVG مخصص' } },
+] as const;
+
+export const KITCHEN_WALL_MOUNTS: readonly { id: KitchenWallMount; name: { en: string; ar: string } }[] = [
+  { id: 'hanging_hole', name: { en: 'Top circular hanging hole', ar: 'فتحة دائرية علوية' } },
+  { id: 'keyhole', name: { en: 'Two hidden keyholes', ar: 'فتحتان Keyhole مخفيتان' } },
+  { id: 'screw_5mm', name: { en: 'Two 5 mm screw holes', ar: 'فتحتان مسمار 5 مم' } },
+  { id: 'none', name: { en: 'No wall holes', ar: 'بدون فتحات' } },
+] as const;
+
+export const KITCHEN_CORBEL_STYLES: readonly { id: KitchenCorbelStyle; name: { en: string; ar: string } }[] = [
+  { id: 'classic_curved', name: { en: 'Classic curved', ar: 'منحني كلاسيكي' } },
+  { id: 'mitered_triangle', name: { en: 'Mitered triangle', ar: 'مثلث مشطوف' } },
+  { id: 'arched', name: { en: 'Arched', ar: 'مقوّس' } },
+] as const;
 
 export const KITCHEN_MIN_RADIAL_CLEARANCE_MM = 12;
 export const KITCHEN_DRAWER_TOP_CLEARANCE_MM = 1.5;
 
-/* ────────────────────────────────────────────────────────────────────────── */
-/*  Layout solver — the ONE source of truth for every dimension              */
-/* ────────────────────────────────────────────────────────────────────────── */
+const TAU = Math.PI * 2;
+const clamp = (v: number, lo: number, hi: number) =>
+  Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo;
 
 export interface KitchenTowelRollPreview {
   center: [number, number, number];
@@ -260,6 +357,7 @@ export interface KitchenTowelClearances {
   basketFloorMm: number;
   dividerWallMm: number;
   trayDeckMm: number;
+  caddyRimMm: number;
   minMm: number;
 }
 
@@ -274,22 +372,30 @@ export interface KitchenTowelSolve {
   depth: number;
   height: number;
   roll: KitchenTowelRollPreview;
+  /** World Y of the lowest point of the full roll. */
+  rollBottomY: number;
+  spindleAxis: 'x' | 'y';
   spindleLength: number;
   armProjection: number;
+  /** |X| of the left/right arm (or A-frame side) centre. */
+  armCenterX: number;
+  innerWasherX: number;
+  outerCollarX: number;
+  sideArmRadius: number;
+  /** Top of the drawer / open-caddy box. */
+  boxTop: number;
   shelfDepth: number;
   shelfHeight: number;
   basketFloorHeight: number;
   drawerCount: number;
   drawerCols: number;
+  caddyCompartments: number;
+  caddyPlaqueHeight: number;
   bayInnerW: number;
   bayInnerH: number;
   bayInnerD: number;
   clearances: KitchenTowelClearances;
 }
-
-const TAU = Math.PI * 2;
-const clamp = (v: number, lo: number, hi: number) =>
-  Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo;
 
 export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTowelSolve {
   const preset = options.preset ?? 'wall_cutting_board';
@@ -298,6 +404,9 @@ export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTow
   const Dr = clamp(options.rollMaxDiameter ?? 130, 100, 155);
   const SW = clamp(options.spindleDiameter ?? 28, 22, 34);
   const clear = KITCHEN_MIN_RADIAL_CLEARANCE_MM;
+  const caddyClear = clamp(options.caddyTopClearance ?? 100, 90, 110);
+  const lockStyle = options.spindleLockStyle ?? 'd_lock';
+  void lockStyle;
 
   if (preset === 'wall_cutting_board' || preset === 'wall_crest_basket') {
     const W = clamp(options.backplateWidth ?? L + 60, L + 30, 460);
@@ -309,30 +418,30 @@ export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTow
     const armTop = rollY + SW / 2 + 10;
     const cradleX = rollZ - t / 2;
     const armProjection = Math.max(Dr / 2 + 22, cradleX + SW / 2 + 12);
-    const spindleLength = 2 * (armX + t / 2);
+    const outerCollarX = armX + t;
+    const innerWasherX = Math.max(L / 2 + 2, armX - t - 1);
+    const spindleLength = 2 * (outerCollarX + t / 2 + 2);
     const shelfDepth = clamp(options.shelfDepth ?? 100, 85, 130);
 
     const basketFloorHeight = rollY + Dr / 2 + 20;
-    const basketDepth = clamp(options.basketDepth ?? 100, 80, 140);
+    const basketDepth = clamp(options.basketDepth ?? options.shelfDepth ?? 100, 80, 140);
     const shelfHeight = Hb - 82;
     const clearances: KitchenTowelClearances = {
-      // Radial distance from the full roll surface to the backplate front face.
       backplateMm: rollZ - Dr / 2 - t / 2,
-      // Clearance to the overhead shelf (preset 1) / basket floor (preset 2).
       shelfMm:
         preset === 'wall_cutting_board' ? shelfHeight - (rollY + Dr / 2) : Infinity,
       basketFloorMm:
         preset === 'wall_crest_basket' ? basketFloorHeight - (rollY + Dr / 2) : Infinity,
       dividerWallMm: Infinity,
       trayDeckMm: Infinity,
+      caddyRimMm: Infinity,
       minMm: 0,
     };
-    const lateral = Math.min(
+    clearances.minMm = Math.min(
       clearances.backplateMm,
       clearances.shelfMm,
       clearances.basketFloorMm
     );
-    clearances.minMm = lateral;
 
     return {
       preset,
@@ -342,20 +451,24 @@ export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTow
       spindleDiameter: SW,
       width: W,
       depth: Math.max(armProjection, shelfDepth + t / 2, basketDepth + t / 2),
-      height: preset === 'wall_crest_basket' ? Math.max(Hb, basketFloorHeight + 120) : Hb,
-      roll: {
-        center: [0, rollY, rollZ],
-        axis: 'x',
-        diameter: Dr,
-        length: L,
-      },
+      height: Math.max(Hb, basketFloorHeight + 130),
+      roll: { center: [0, rollY, rollZ], axis: 'x', diameter: Dr, length: L },
+      rollBottomY: rollY - Dr / 2,
+      spindleAxis: 'x',
       spindleLength,
       armProjection,
+      armCenterX: armX,
+      innerWasherX,
+      outerCollarX,
+      sideArmRadius: 0,
+      boxTop: 0,
       shelfDepth,
       shelfHeight,
       basketFloorHeight,
       drawerCount: 0,
       drawerCols: 0,
+      caddyCompartments: 0,
+      caddyPlaqueHeight: 0,
       bayInnerW: 0,
       bayInnerH: 0,
       bayInnerD: 0,
@@ -369,7 +482,9 @@ export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTow
     const wingR = Dr / 2 + 16;
     const dividerX = cabinetW;
     const xRoll = dividerX + t / 2 + clear + Dr / 2;
-    const topY = t + clear + L + clear; // underside of the top deck
+    // Vertical roll: seated 4 mm above the base plate, 12 mm below the top.
+    const rollBottomY = t + 4;
+    const topY = rollBottomY + L + clear;
     const height = topY + 2 * t;
     const drawerCount = Math.round(clamp(options.drawerCount ?? 2, 1, 3));
     const bayInnerW = cabinetW - 1.5 * t;
@@ -379,9 +494,9 @@ export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTow
       backplateMm: Infinity,
       shelfMm: Infinity,
       basketFloorMm: Infinity,
-      // Distance from the full-roll surface to the divider wall face.
       dividerWallMm: xRoll - Dr / 2 - (dividerX + t / 2),
       trayDeckMm: Infinity,
+      caddyRimMm: Infinity,
       minMm: 0,
     };
     clearances.minMm = clearances.dividerWallMm;
@@ -394,22 +509,79 @@ export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTow
       width: xRoll + wingR,
       depth: DT,
       height,
-      roll: {
-        center: [xRoll, t + clear + L / 2, 0],
-        axis: 'y',
-        diameter: Dr,
-        length: L,
-      },
+      roll: { center: [xRoll, rollBottomY + L / 2, 0], axis: 'y', diameter: Dr, length: L },
+      rollBottomY,
+      spindleAxis: 'y',
       spindleLength: topY + 2 * t,
       armProjection: 0,
+      armCenterX: 0,
+      innerWasherX: 0,
+      outerCollarX: 0,
+      sideArmRadius: 0,
+      boxTop: 0,
       shelfDepth: 0,
       shelfHeight: topY,
       basketFloorHeight: 0,
       drawerCount,
       drawerCols: 1,
+      caddyCompartments: 0,
+      caddyPlaqueHeight: 0,
       bayInnerW,
       bayInnerH,
       bayInnerD,
+      clearances,
+    };
+  }
+
+  if (preset === 'counter_open_caddy') {
+    const W = clamp(options.backplateWidth ?? L + 60, L + 30, 420);
+    const D = 240;
+    const boxTop = 130;
+    const rollZ = 0;
+    const sideArmRadius = 58;
+    const rollY = boxTop + caddyClear + Dr / 2;
+    const compartments = Math.round(clamp(options.caddyCompartments ?? 2, 1, 3));
+    const armCenterX = W / 2 - t / 2;
+    const outerCollarX = W / 2 + t / 2;
+    const innerWasherX = Math.max(L / 2 + 2, armCenterX - t - 1);
+    const clearances: KitchenTowelClearances = {
+      backplateMm: Infinity,
+      shelfMm: Infinity,
+      basketFloorMm: Infinity,
+      dividerWallMm: Infinity,
+      trayDeckMm: Infinity,
+      caddyRimMm: caddyClear,
+      minMm: caddyClear,
+    };
+    return {
+      preset,
+      thickness: t,
+      rollLength: L,
+      rollMaxDiameter: Dr,
+      spindleDiameter: SW,
+      width: W,
+      depth: D,
+      height: rollY + sideArmRadius,
+      roll: { center: [0, rollY, rollZ], axis: 'x', diameter: Dr, length: L },
+      rollBottomY: rollY - Dr / 2,
+      spindleAxis: 'x',
+      spindleLength: W + 2 * t + 4,
+      armProjection: 0,
+      armCenterX,
+      innerWasherX,
+      outerCollarX,
+      sideArmRadius,
+      boxTop,
+      shelfDepth: 0,
+      shelfHeight: boxTop,
+      basketFloorHeight: 0,
+      drawerCount: 0,
+      drawerCols: 0,
+      caddyCompartments: compartments,
+      caddyPlaqueHeight: Math.max(30, boxTop - t - 28),
+      bayInnerW: 0,
+      bayInnerH: 0,
+      bayInnerD: 0,
       clearances,
     };
   }
@@ -420,8 +592,11 @@ export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTow
   const deckY = 126;
   const deckTop = deckY + t;
   const rollZ = -10;
-  const rollY = deckTop + clear + Dr / 2 + 53; // ≥ Dr/2 + 65 above the deck
-  const towerTop = Math.max(325, rollY + SW / 2 + 30);
+  const sideArmRadius = 58;
+  const rollY = deckTop + clear + Dr / 2 + 53;
+  const armCenterX = W / 2 - t / 2;
+  const outerCollarX = W / 2 + t / 2;
+  const innerWasherX = Math.max(L / 2 + 2, armCenterX - t - 1);
   const drawerCols = (options.drawerCols ?? 2) === 1 ? 1 : 2;
   const bayW = drawerCols === 2 ? (W - 3 * t) / 2 : W - 2 * t;
   const bayInnerH = deckY - t;
@@ -433,6 +608,7 @@ export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTow
     basketFloorMm: Infinity,
     dividerWallMm: Infinity,
     trayDeckMm: clearanceToDeck,
+    caddyRimMm: Infinity,
     minMm: clearanceToDeck,
   };
   return {
@@ -443,20 +619,24 @@ export function solveKitchenTowel(options: KitchenTowelOptions = {}): KitchenTow
     spindleDiameter: SW,
     width: W,
     depth: D,
-    height: towerTop,
-    roll: {
-      center: [0, rollY, rollZ],
-      axis: 'x',
-      diameter: Dr,
-      length: L,
-    },
-    spindleLength: W - t,
+    height: rollY + sideArmRadius,
+    roll: { center: [0, rollY, rollZ], axis: 'x', diameter: Dr, length: L },
+    rollBottomY: rollY - Dr / 2,
+    spindleAxis: 'x',
+    spindleLength: W + 2 * t + 4,
     armProjection: 0,
+    armCenterX,
+    innerWasherX,
+    outerCollarX,
+    sideArmRadius,
+    boxTop: deckY,
     shelfDepth: 0,
     shelfHeight: deckTop,
     basketFloorHeight: 0,
     drawerCount: 1,
     drawerCols,
+    caddyCompartments: 0,
+    caddyPlaqueHeight: 0,
     bayInnerW: bayW,
     bayInnerH,
     bayInnerD,
@@ -546,6 +726,316 @@ function quadCurve(
     ]);
   }
   return out;
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Wall backplate silhouettes                                                */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+function pointInPolygon(p: Point2D, poly: Point2D[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0];
+    const yi = poly[i][1];
+    const xj = poly[j][0];
+    const yj = poly[j][1];
+    const hit = yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi || 1e-12) + xi;
+    if (hit) inside = !inside;
+  }
+  return inside;
+}
+
+function distanceToSegment(p: Point2D, a: Point2D, b: Point2D): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 1e-12 ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2, 0, 1) : 0;
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+function distanceToBoundary(p: Point2D, poly: Point2D[]): number {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    best = Math.min(best, distanceToSegment(p, poly[i], poly[(i + 1) % poly.length]));
+  }
+  return best;
+}
+
+function largestLoop(contours: Point2D[][]): Point2D[] | null {
+  let best: Point2D[] | null = null;
+  let bestArea = 0;
+  for (const loop of contours) {
+    if (!loop || loop.length < 3) continue;
+    const area = Math.abs(signedArea(loop));
+    if (area > bestArea) {
+      bestArea = area;
+      best = loop;
+    }
+  }
+  return best;
+}
+
+function fitSilhouette(
+  loop: Point2D[],
+  maxW: number,
+  maxH: number,
+  cx = 0,
+  cy = 0
+): Point2D[] {
+  const b = boundsOf(loop);
+  const bw = Math.max(b.width, 1e-6);
+  const bh = Math.max(b.height, 1e-6);
+  const scale = Math.min(maxW / bw, maxH / bh);
+  const ox = (b.minX + b.maxX) / 2;
+  const oy = (b.minY + b.maxY) / 2;
+  return loop.map(([x, y]) => [cx + (x - ox) * scale, cy + (y - oy) * scale] as Point2D);
+}
+
+export interface KitchenBackplateShapeResult {
+  outer: Point2D[];
+  holes: Contour2D[];
+  warning?: string;
+}
+
+/** Required joint-station points in the backplate's local (x, y) mm. */
+export function kitchenBackplateStations(
+  options: KitchenTowelOptions = {}
+): { points: Point2D[]; xHalf: number; topY: number } {
+  const solve = solveKitchenTowel(options);
+  const t = solve.thickness;
+  const W = solve.width;
+  const armX = solve.armCenterX;
+  const rollY = solve.roll.center[1];
+  const SW = solve.spindleDiameter;
+  const points: Point2D[] = [];
+  const armBottom = 12;
+  const armTop = rollY + SW / 2 + 10;
+  const armH = Math.max(60, armTop - armBottom);
+  for (const sign of [-1, 1]) {
+    points.push([sign * armX, armBottom + armH * 0.32]);
+    points.push([sign * armX, armBottom + armH * 0.72]);
+  }
+  if (options.preset === 'wall_cutting_board' || !options.preset) {
+    const shelfY = solve.shelfHeight;
+    points.push([-W * 0.3, shelfY + t / 2], [W * 0.3, shelfY + t / 2]);
+    points.push([-(W / 2 - 78), shelfY - 31], [W / 2 - 78, shelfY - 31]);
+    points.push([-(W / 2 - 78), shelfY + t / 2], [W / 2 - 78, shelfY + t / 2]);
+  } else {
+    const floorY = solve.basketFloorHeight;
+    const BW = W - 40;
+    const backH = 90;
+    points.push([-BW * 0.3, floorY + t / 2], [BW * 0.3, floorY + t / 2]);
+    points.push([-BW * 0.28, floorY + t / 2], [BW * 0.28, floorY + t / 2]);
+    points.push([-BW / 2, floorY + t + backH * 0.5], [BW / 2, floorY + t + backH * 0.5]);
+  }
+  const xHalf = Math.max(...points.map((p) => Math.abs(p[0])));
+  const topY = Math.max(...points.map((p) => p[1]));
+  return { points, xHalf, topY };
+}
+
+/** True when every joint station is ≥ margin mm inside the silhouette. */
+export function backplateContainsStations(
+  outer: Point2D[],
+  points: Point2D[],
+  margin = 12
+): boolean {
+  return points.every(
+    (p) => pointInPolygon(p, outer) && distanceToBoundary(p, outer) >= margin - 1e-6
+  );
+}
+
+function topInsideY(outer: Point2D[], x: number, radius: number, margin = 4): number {
+  const b = boundsOf(outer);
+  const step = 0.5;
+  for (let y = b.maxY - margin - radius; y > b.minY + radius; y -= step) {
+    const p: Point2D = [x, y];
+    if (pointInPolygon(p, outer) && distanceToBoundary(p, outer) >= radius + margin) return y;
+  }
+  return b.maxY;
+}
+
+/**
+ * Build one of the nine parametric wall silhouettes (or a fitted custom SVG
+ * outer loop). The wide lower body always contains every joint station with a
+ * ≥ 12 mm keep-in; the upper lobe carries the style identity and the wall
+ * mounting holes.
+ */
+export function buildKitchenBackplateShape(
+  options: KitchenTowelOptions = {},
+  solveArg?: KitchenTowelSolve
+): KitchenBackplateShapeResult {
+  const solve = solveArg ?? solveKitchenTowel(options);
+  const t = solve.thickness;
+  const W = solve.width;
+  const Hb = solve.height;
+  const preset = solve.preset;
+  const shapeId = options.backplateShape ?? 'cutting_board';
+  const stations = kitchenBackplateStations(options);
+  const bodyTop = Math.max(stations.topY + 14, 220);
+  const targetH = Math.max(Hb, bodyTop + 40);
+  const cornerR = Math.min(22, W * 0.09);
+  const body = roundedRectPoints(-W / 2, 0, W, bodyTop, cornerR, 14);
+  const bodyTopY = bodyTop;
+  const lobeH = Math.max(36, targetH - bodyTopY);
+
+  const classicShape = (): Point2D[] => {
+    const domeR = Math.min(52, Math.max(38, lobeH * 0.62));
+    return unionRects([
+      body,
+      circlePoints(0, bodyTopY + Math.max(0, domeR - lobeH * 0.15), domeR, 64),
+    ]);
+  };
+
+  let outer: Point2D[];
+  let warning: string | undefined;
+
+  switch (shapeId) {
+    case 'rounded_rect':
+      outer = roundedRectPoints(-W / 2, 0, W, targetH, 24, 16);
+      break;
+    case 'paddle_round': {
+      const r = Math.min(W * 0.43, bodyTopY + lobeH - 4);
+      outer = unionRects([body, circlePoints(0, bodyTopY, r, 72)]);
+      break;
+    }
+    case 'ornamental_crown': {
+      const rTop = Math.min(W * 0.3, lobeH + 10);
+      outer = unionRects([
+        body,
+        circlePoints(0, bodyTopY - 4, rTop, 64),
+        circlePoints(-W * 0.31, bodyTopY - 16, Math.min(W * 0.16, 44), 48),
+        circlePoints(W * 0.31, bodyTopY - 16, Math.min(W * 0.16, 44), 48),
+      ]);
+      break;
+    }
+    case 'arch': {
+      const ry = Math.max(36, lobeH);
+      const arch: Point2D[] = [];
+      for (let i = 0; i <= 48; i++) {
+        const a = (Math.PI * i) / 48;
+        arch.push([(W / 2) * Math.cos(a), bodyTopY + ry * Math.sin(a)]);
+      }
+      outer = unionRects([body, arch]);
+      break;
+    }
+    case 'kitchen_house': {
+      const roof: Point2D[] = [
+        [-W / 2 - 4, bodyTopY - Math.min(24, bodyTopY * 0.2)],
+        [0, bodyTopY + lobeH],
+        [W / 2 + 4, bodyTopY - Math.min(24, bodyTopY * 0.2)],
+      ];
+      outer = unionRects([body, toCcw(roof)]);
+      break;
+    }
+    case 'chamfered_hex': {
+      const hex: Point2D[] = [
+        [-W / 2, bodyTopY],
+        [-W * 0.3, bodyTopY + lobeH],
+        [W * 0.3, bodyTopY + lobeH],
+        [W / 2, bodyTopY],
+      ];
+      outer = unionRects([body, hex]);
+      break;
+    }
+    case 'scalloped_frame': {
+      const r = Math.min(W * 0.17, 52);
+      outer = unionRects([
+        body,
+        circlePoints(-W * 0.3, bodyTopY - 2, r, 48),
+        circlePoints(0, bodyTopY + 12, r * 1.08, 56),
+        circlePoints(W * 0.3, bodyTopY - 2, r, 48),
+      ]);
+      break;
+    }
+    case 'chef_hat': {
+      const r = Math.min(W * 0.17, 50);
+      outer = unionRects([
+        body,
+        circlePoints(-W * 0.22, bodyTopY + 14, r, 48),
+        circlePoints(0, bodyTopY + 46, r * 1.12, 56),
+        circlePoints(W * 0.22, bodyTopY + 14, r, 48),
+      ]);
+      break;
+    }
+    case 'custom_svg': {
+      const loops = options.backplateCustomContours ?? [];
+      const loop = largestLoop(loops);
+      if (!loop) {
+        outer = classicShape();
+        warning = 'custom SVG has no closed outer loop — classic cutting board used';
+      } else {
+        // Fit the imported loop so its bounding box genuinely ENCLOSES the
+        // internal safe area: required width = all joint stations + 12 mm on
+        // each side. The silhouette may end up larger than the nominal plate.
+        const reqMinX = -stations.xHalf - 12;
+        const reqMaxX = stations.xHalf + 12;
+        const reqMinY = 12;
+        const reqMaxY = stations.topY + 12;
+        const reqW = reqMaxX - reqMinX;
+        const reqH = reqMaxY - reqMinY;
+        const lb = boundsOf(loop);
+        const lbw = Math.max(lb.width, 1e-6);
+        const lbh = Math.max(lb.height, 1e-6);
+        const scale = Math.max(reqW / lbw, reqH / lbh);
+        const lox = (lb.minX + lb.maxX) / 2;
+        const loy = (lb.minY + lb.maxY) / 2;
+        const cy = (reqMinY + reqMaxY) / 2;
+        const fitted = loop.map(
+          ([x, y]) => [0 + (x - lox) * scale, cy + (y - loy) * scale] as Point2D
+        );
+        if (backplateContainsStations(fitted, stations.points, 12)) {
+          outer = fitted;
+        } else {
+          outer = classicShape();
+          warning =
+            'custom SVG silhouette is too narrow at the joint heights to enclose every station with 12 mm clearance — classic board used';
+        }
+      }
+      break;
+    }
+    case 'cutting_board':
+    default:
+      outer = classicShape();
+      break;
+  }
+
+  const holes: Contour2D[] = [];
+  const mount = options.wallMount ?? 'hanging_hole';
+  if (mount !== 'none') {
+    if (mount === 'hanging_hole') {
+      const y = topInsideY(outer, 0, 7, 3);
+      holes.push(hole('kt-backplate-hang', circlePoints(0, y, 7, 36)));
+    } else if (mount === 'keyhole') {
+      for (const sign of [-1, 1] as const) {
+        const x = sign * W * 0.27;
+        const y = topInsideY(outer, x, 5, 3);
+        holes.push(hole(`kt-backplate-keyhole-${sign < 0 ? 'l' : 'r'}`, keyholePolygon(x, y, 4.2)));
+      }
+    } else {
+      for (const sign of [-1, 1] as const) {
+        const x = sign * W * 0.27;
+        const y = topInsideY(outer, x, 2.5, 3);
+        holes.push(hole(`kt-backplate-screw-${sign < 0 ? 'l' : 'r'}`, circlePoints(x, y, 2.5, 24)));
+      }
+    }
+  }
+  void preset;
+  void t;
+
+  return { outer, holes, ...(warning ? { warning } : {}) };
+}
+
+/** UI pre-flight: null when the selected silhouette is safe, else a message. */
+export function kitchenBackplateIssue(options: KitchenTowelOptions = {}): string | null {
+  const solve = solveKitchenTowel(options);
+  if (solve.preset !== 'wall_cutting_board' && solve.preset !== 'wall_crest_basket') return null;
+  const shape = buildKitchenBackplateShape(options, solve);
+  if (shape.warning) return shape.warning;
+  const stations = kitchenBackplateStations(options);
+  if (!backplateContainsStations(shape.outer, stations.points, 12)) {
+    return 'the silhouette leaves a joint station closer than 12 mm to the outer edge';
+  }
+  return null;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -839,40 +1329,199 @@ export function kitchenTowelGenerator(
     });
   };
 
-  /* ── shared roll hardware ─────────────────────────────────────────────── */
+  /* ── shared roll hardware (washers + locking collars) ─────────────────── */
   const SW = solve.spindleDiameter;
   const dropGap = 0.8;
-  const capR = SW / 2 + 10;
-  const makeSpindleCaps = (
-    capXs: [number, number] | null,
-    capY: number,
-    capZ: number,
-    vertical: boolean
-  ) => {
-    if (!capXs) return;
-    const plus = plusPolygon(0, 0, SW + dropGap, t + dropGap);
+  const collarR = SW / 2 + 12;
+  const washerR = SW / 2 + 8;
+  const lockStyle = options.spindleLockStyle ?? 'd_lock';
+  const plusHole = () => plusPolygon(0, 0, SW + dropGap, t + dropGap);
+
+  /** Style-specific outer loop of one locking collar / D-lock / C-clip. */
+  const lockOuterLoop = (r: number): Point2D[] => {
+    const disc = circlePoints(0, 0, r, 56);
+    if (lockStyle === 'c_clip') {
+      // Radial snap slot that stops just outside the spindle plus-hole.
+      return subtractRects(disc, [rectPts(r * 0.64, -3.6, r * 0.42, 7.2)]);
+    }
+    if (lockStyle === 'collar_wedge') {
+      // Top rectangular recess that receives the vertical wooden wedge pin.
+      return subtractRects(disc, [rectPts(-3.6, r - 15, 7.2, 20)]);
+    }
+    // D-lock: semicircular handle lobe welded to the ring.
+    return unionRects([
+      disc,
+      rectPts(-r * 0.55, -r * 1.05, r * 1.1, r * 1.05),
+    ]);
+  };
+
+  const makeHorizontalHardware = (stripA: Part2D): void => {
+    const rollY = solve.roll.center[1];
+    const rollZ = solve.roll.center[2];
     for (const side of ['l', 'r'] as const) {
-      const x = side === 'l' ? capXs[0] : capXs[1];
-      const p = makePart(
-        `kt-spindle-cap-${side}`,
-        `Spindle End Lock Disc (${side})`,
-        `قرص تثبيت طرف العمود (${side === 'l' ? 'يسار' : 'يمين'})`,
+      const sign = side === 'l' ? -1 : 1;
+      const label = side === 'l' ? 'left' : 'right';
+      const labelAr = side === 'l' ? 'يسار' : 'يمين';
+      const washer = makePart(
+        `kt-washer-inner-${side}`,
+        `Inner Spacer Washer (${label})`,
+        `حلقة فاصلة داخلية (${labelAr})`,
         t,
-        [circlePoints(0, 0, capR, 48)],
-        [hole(`kt-spindle-cap-${side}-slot`, plus)],
-        {
-          position: [0, 0, 0],
-          rotation: vertical ? [-Math.PI / 2, 0, 0] : [0, Math.PI / 2, 0],
-          normal: vertical ? [0, 1, 0] : [1, 0, 0],
-        }
+        [circlePoints(0, 0, washerR, 48)],
+        [hole(`kt-washer-inner-${side}-slot`, plusHole())],
+        { position: [0, 0, 0], rotation: [0, Math.PI / 2, 0], normal: [sign, 0, 0] }
       );
-      p.material = 'overlay';
+      washer.material = 'mdf';
       register(
-        p,
+        washer,
         [0, 0],
-        vertical ? [x, capY, capZ] : [x, capY, capZ],
-        vertical ? [-Math.PI / 2, 0, 0] : [0, Math.PI / 2, 0],
-        vertical ? [0, 1, 0] : [side === 'l' ? -1 : 1, 0, 0]
+        [sign * solve.innerWasherX, rollY, rollZ],
+        [0, Math.PI / 2, 0],
+        [sign, 0, 0]
+      );
+      addJoint(
+        `kt-j-washer-inner-${side}`,
+        stripA,
+        washer,
+        [sign * solve.innerWasherX, rollY, rollZ],
+        'x',
+        'x',
+        t,
+        'mortise',
+        t,
+        t,
+        true
+      );
+
+      const collar = makePart(
+        `kt-lock-collar-${side}`,
+        `Outer Locking Collar (${label})`,
+        `حلقة قفل خارجية (${labelAr})`,
+        t,
+        [lockOuterLoop(collarR)],
+        [hole(`kt-lock-collar-${side}-slot`, plusHole())],
+        { position: [0, 0, 0], rotation: [0, Math.PI / 2, 0], normal: [sign, 0, 0] }
+      );
+      collar.material = 'overlay';
+      register(
+        collar,
+        [0, 0],
+        [sign * solve.outerCollarX, rollY, rollZ],
+        [0, Math.PI / 2, 0],
+        [sign, 0, 0]
+      );
+      addJoint(
+        `kt-j-lock-collar-${side}`,
+        stripA,
+        collar,
+        [sign * solve.outerCollarX, rollY, rollZ],
+        'x',
+        'x',
+        t,
+        'mortise',
+        t,
+        t,
+        true
+      );
+
+      if (lockStyle === 'collar_wedge') {
+        const wedge = makePart(
+          `kt-lock-wedge-${side}`,
+          `Wooden Wedge Pin (${label})`,
+          `خابور تثبيت خشبي (${labelAr})`,
+          t,
+          [rectPts(-4, -13, 8, 26)],
+          [],
+          { position: [0, 0, 0], rotation: [0, Math.PI / 2, 0], normal: [sign, 0, 0] }
+        );
+        wedge.material = 'overlay';
+        register(
+          wedge,
+          [0, 0],
+          [sign * (solve.outerCollarX + t / 2 + 1), rollY + collarR * 0.55, rollZ],
+          [0, Math.PI / 2, 0],
+          [sign, 0, 0]
+        );
+      }
+    }
+  };
+
+  const makeVerticalHardware = (stripA: Part2D, xRoll: number, topY: number): void => {
+    const bottomWasher = makePart(
+      'kt-washer-inner-bottom',
+      'Bottom Support Washer',
+      'قرص ارتكاز سفلي',
+      t,
+      [circlePoints(0, 0, washerR, 48)],
+      [hole('kt-washer-inner-bottom-slot', plusHole())],
+      { position: [0, 0, 0], rotation: [-Math.PI / 2, 0, 0], normal: [0, 1, 0] }
+    );
+    bottomWasher.material = 'mdf';
+    const bottomY = clamp(solve.rollBottomY - 2, t + t / 2, t + 4);
+    register(
+      bottomWasher,
+      [0, 0],
+      [xRoll, bottomY, 0],
+      [-Math.PI / 2, 0, 0],
+      [0, 1, 0]
+    );
+    addJoint(
+      'kt-j-washer-inner-bottom',
+      stripA,
+      bottomWasher,
+      [xRoll, bottomY, 0],
+      'x',
+      'x',
+      t,
+      'mortise',
+      t,
+      t,
+      true
+    );
+
+    const topLock = makePart(
+      'kt-spindle-top-cap',
+      `Top Locking Collar (${lockStyle})`,
+      'قرص قفل علوي',
+      t,
+      [lockOuterLoop(collarR)],
+      [hole('kt-spindle-top-cap-slot', plusHole())],
+      { position: [0, 0, 0], rotation: [-Math.PI / 2, 0, 0], normal: [0, 1, 0] }
+    );
+    topLock.material = 'overlay';
+    const lockY = topY + 1.5 * t;
+    register(topLock, [0, 0], [xRoll, lockY, 0], [-Math.PI / 2, 0, 0], [0, 1, 0]);
+    addJoint(
+      'kt-j-finial',
+      stripA,
+      topLock,
+      [xRoll, lockY, 0],
+      'x',
+      'x',
+      t,
+      'mortise',
+      t,
+      t,
+      true
+    );
+
+    if (lockStyle === 'collar_wedge') {
+      const wedge = makePart(
+        'kt-lock-wedge-top',
+        'Top Wedge Pin',
+        'خابور تثبيت علوي',
+        t,
+        [rectPts(-4, -13, 8, 26)],
+        [],
+        { position: [0, 0, 0], rotation: [-Math.PI / 2, 0, 0], normal: [0, 1, 0] }
+      );
+      wedge.material = 'overlay';
+      register(
+        wedge,
+        [0, 0],
+        [xRoll + collarR * 0.55, topY + 2 * t + t / 2, 0],
+        [-Math.PI / 2, 0, 0],
+        [0, 1, 0]
       );
     }
   };
@@ -886,6 +1535,8 @@ export function kitchenTowelGenerator(
   let topPlate: Part2D | null = null;
   let sideLeft: Part2D | null = null;
   let sideRight: Part2D | null = null;
+  let caddyFront: Part2D | null = null;
+  const caddyPlaques: Record<number, Part2D | null> = {};
 
   if (preset === 'wall_cutting_board' || preset === 'wall_crest_basket') {
     const L = solve.rollLength;
@@ -903,41 +1554,30 @@ export function kitchenTowelGenerator(
     const notchW = SW + dropGap;
     const notchBottom = rollY - SW / 2 - 3 - armBottom;
 
-    /* backplate silhouette */
-    let backOuter: Point2D[];
-    if (preset === 'wall_cutting_board') {
-      const domeR = Math.min(46, W * 0.18);
-      backOuter = unionRects([
-        roundedRectPoints(-W / 2, 0, W, Hb - 30, Math.min(22, W * 0.08), 12),
-        circlePoints(0, Hb - domeR, domeR, 64),
-      ]);
-    } else {
-      const domeR = Math.min(72, W * 0.28);
-      backOuter = unionRects([
-        roundedRectPoints(-W / 2, 0, W, Hb - 48, Math.min(26, W * 0.08), 12),
-        circlePoints(0, Hb - domeR, domeR, 64),
-        circlePoints(-W * 0.35, Hb - 62, 26, 40),
-        circlePoints(W * 0.35, Hb - 62, 26, 40),
-      ]);
-    }
-    const holes: Contour2D[] = [];
-    if (options.includeHangingHole !== false) {
-      holes.push(hole('kt-backplate-hang', circlePoints(0, Hb - 38, 7, 32)));
-    }
-    if (options.includeKeyholeSlots !== false) {
-      holes.push(hole('kt-backplate-keyhole-l', keyholePolygon(-W * 0.29, Hb - 72, 4.2)));
-      holes.push(hole('kt-backplate-keyhole-r', keyholePolygon(W * 0.29, Hb - 72, 4.2)));
-    }
+    /* backplate silhouette — one of the nine parametric shapes or custom SVG */
+    const shapeResult = buildKitchenBackplateShape({ ...options, preset }, solve);
+    const backOuter = shapeResult.outer;
+    const backBounds = boundsOf(backOuter);
+    const backCenterY = (backBounds.minY + backBounds.maxY) / 2;
     const backplate = makePart(
       'kt-backplate',
-      'Backplate',
+      `Backplate (${options.backplateShape ?? 'cutting_board'})`,
       'اللوح الخلفي',
       t,
       [backOuter],
-      holes,
+      shapeResult.holes,
       { position: [0, 0, 0], rotation: [0, 0, 0], normal: [0, 0, 1] }
     );
-    mainPart = register(backplate, [0, Hb / 2], [0, Hb / 2, 0], [0, 0, 0], [0, 0, 1]);
+    if (shapeResult.warning) {
+      (backplate as Part2D & { designWarning?: string }).designWarning = shapeResult.warning;
+    }
+    mainPart = register(
+      backplate,
+      [0, backCenterY],
+      [0, backCenterY, 0],
+      [0, 0, 0],
+      [0, 0, 1]
+    );
 
     /* support arms */
     for (const side of ['l', 'r'] as const) {
@@ -1049,13 +1689,31 @@ export function kitchenTowelGenerator(
       const bracketX = W / 2 - 78;
       for (const side of ['l', 'r'] as const) {
         const sign = side === 'l' ? -1 : 1;
-        const top: Point2D = [bracketD, bracketH];
-        const curve = quadCurve([0, 0], [bracketD * 1.15, bracketH * 0.12], top, 20);
-        const outline = cleanPolygon([
-          [0, bracketH],
-          [0, 0],
-          ...curve,
-        ]);
+        const style = options.corbelStyle ?? 'classic_curved';
+        let outline: Point2D[];
+        if (style === 'mitered_triangle') {
+          outline = cleanPolygon([
+            [0, bracketH],
+            [0, 0],
+            [bracketD * 0.66, 0],
+            [bracketD, bracketH * 0.38],
+          ]);
+        } else if (style === 'arched') {
+          outline = cleanPolygon([
+            [0, bracketH],
+            [0, bracketH * 0.36],
+            ...quadCurve([0, bracketH * 0.36], [bracketD * 0.52, -bracketH * 0.1], [bracketD, bracketH * 0.58], 20),
+            [bracketD, bracketH],
+          ]);
+        } else {
+          const top: Point2D = [bracketD, bracketH];
+          const curve = quadCurve([0, 0], [bracketD * 1.15, bracketH * 0.12], top, 20);
+          outline = cleanPolygon([
+            [0, bracketH],
+            [0, 0],
+            ...curve,
+          ]);
+        }
         const bracket = makePart(
           `kt-bracket-${side}`,
           `Curved Corbel (${side})`,
@@ -1292,42 +1950,7 @@ export function kitchenTowelGenerator(
       [Math.PI / 2, 0, 0],
       [0, 0, 1]
     );
-    makeSpindleCaps(
-      [-(L / 2 + 5), L / 2 + 5],
-      rollY,
-      rollZ,
-      false
-    );
-
-    // Caps are already registered individually; add the two cap fit records.
-    const capL = byId.get('kt-spindle-cap-l')!;
-    const capR = byId.get('kt-spindle-cap-r')!;
-    addJoint(
-      'kt-j-cap-l',
-      stripA,
-      capL,
-      [-(L / 2 + 5), rollY, rollZ],
-      'x',
-      'x',
-      t,
-      'mortise',
-      t,
-      t,
-      true
-    );
-    addJoint(
-      'kt-j-cap-r',
-      stripA,
-      capR,
-      [L / 2 + 5, rollY, rollZ],
-      'x',
-      'x',
-      t,
-      'mortise',
-      t,
-      t,
-      true
-    );
+    makeHorizontalHardware(stripA);
 
     // X-spindle half-lap telemetry records (both engagement directions).
     addJoint(
@@ -1545,42 +2168,7 @@ export function kitchenTowelGenerator(
     addJoint('kt-j-spindle-top-a', stripA, top, [xRoll, topY + t2 / 2, 0], 'x', 'x', t2, 'mortise', t2, t2, true);
     addJoint('kt-j-spindle-top-b', stripB, top, [xRoll, topY + t2 / 2, 0], 'y', 'y', t2, 'mortise', t2, t2, true);
 
-    /* semicircular removable locking finial on the top deck */
-    const finR = SW / 2 + 12;
-    const finOuter = unionRects([
-      circlePoints(0, 0, finR, 48),
-      rectPts(-finR * 0.55, -finR * 1.1, finR * 1.1, finR * 1.1),
-    ]);
-    const finial = makePart(
-      'kt-spindle-top-cap',
-      'Semicircular Locking Finial',
-      'مقبض القفل نصف الدائري',
-      t2,
-      [finOuter],
-      [hole('kt-spindle-top-cap-slot', plusPolygon(0, 0, SW + dropGap, t2 + dropGap))],
-      { position: [0, 0, 0], rotation: [-Math.PI / 2, 0, 0], normal: [0, 1, 0] }
-    );
-    finial.material = 'overlay';
-    register(
-      finial,
-      [0, 0],
-      [xRoll, topY + 1.5 * t2, 0],
-      [-Math.PI / 2, 0, 0],
-      [0, 1, 0]
-    );
-    addJoint(
-      'kt-j-finial',
-      stripA,
-      finial,
-      [xRoll, topY + 1.5 * t2, 0],
-      'x',
-      'x',
-      t2,
-      'mortise',
-      t2,
-      t2,
-      true
-    );
+    makeVerticalHardware(stripA, xRoll, topY);
 
     addJoint(
       'kt-j-spindle-half-lap-a',
@@ -1607,6 +2195,229 @@ export function kitchenTowelGenerator(
       SW / 2
     );
     void H;
+  } else if (preset === 'counter_open_caddy') {
+    /* ── counter_open_caddy: open-top divided counter caddy ─────────────── */
+    const W = solve.width;
+    const D = solve.depth;
+    const boxTop = solve.boxTop;
+    const rollY = solve.roll.center[1];
+    const rollZ = solve.roll.center[2];
+    const armR = solve.sideArmRadius;
+    const sideX = W / 2 - t / 2;
+    const capTopY = rollY + armR;
+    const notchW = SW + dropGap;
+    const notchBottom = rollY - SW / 2 - 3;
+    const notchLocalX = D / 2 + rollZ;
+    const crateCount = Math.round(clamp(options.crateSlots ?? 2, 0, 3));
+
+    const sideProfile: Point2D[] = [
+      [0, 0],
+      [D, 0],
+      [D, boxTop],
+      [notchLocalX + armR, rollY],
+      ...arcPoints(notchLocalX, rollY, armR, 0, 180, 40),
+      [notchLocalX - armR, rollY],
+      [0, boxTop],
+    ];
+    const sideOutline = subtractRects(sideProfile, [
+      rectPts(notchLocalX - notchW / 2, notchBottom, notchW, capTopY - notchBottom + 4),
+    ]);
+
+    for (const side of ['l', 'r'] as const) {
+      const sign = side === 'l' ? -1 : 1;
+      const slots: Contour2D[] = [];
+      const slotW = Math.min(D * 0.48, 120);
+      const slotH = 11;
+      for (let i = 0; i < crateCount; i++) {
+        const y = 34 + i * ((boxTop - 72) / Math.max(1, crateCount - 1 || 1));
+        slots.push(
+          hole(
+            `kt-crate-side-${side}-slot-${i}`,
+            roundedRectPoints(notchLocalX - slotW / 2, y, slotW, slotH, 4, 6)
+          )
+        );
+      }
+      const p = makePart(
+        `kt-caddy-side-${side}`,
+        `Integrated Crate Side (${side})`,
+        `جانب الصندوق المتكامل (${side === 'l' ? 'يسار' : 'يمين'})`,
+        t,
+        [sideOutline],
+        slots,
+        { position: [0, 0, 0], rotation: [0, -Math.PI / 2, 0], normal: [sign, 0, 0] }
+      );
+      register(
+        p,
+        [0, 0],
+        [sign * sideX, 0, -D / 2],
+        [0, -Math.PI / 2, 0],
+        [sign, 0, 0]
+      );
+      if (side === 'l') sideLeft = p;
+      else sideRight = p;
+    }
+
+    const base = makePart(
+      'kt-base',
+      'Open Caddy Base Plate',
+      'قاعدة الصندوق المفتوح',
+      t,
+      [rectPts(0, 0, W - 2 * t, D - 2 * t)],
+      [],
+      { position: [0, 0, 0], rotation: [-Math.PI / 2, 0, 0], normal: [0, 1, 0] }
+    );
+    mainPart = register(base, [(W - 2 * t) / 2, (D - 2 * t) / 2], [0, t / 2, 0], [-Math.PI / 2, 0, 0], [0, 1, 0]);
+
+    const wallH = boxTop - t;
+    const zFront = D / 2 - t / 2;
+    const zBack = -D / 2 + t / 2;
+    const frontWall = makePart(
+      'kt-caddy-front',
+      'Open Caddy Front Wall',
+      'الجدار الأمامي للصندوق المفتوح',
+      t,
+      [rectPts(0, 0, W - 2 * t, wallH)],
+      [],
+      { position: [0, 0, 0], rotation: [0, 0, 0], normal: [0, 0, 1] }
+    );
+    caddyFront = register(
+      frontWall,
+      [(W - 2 * t) / 2, wallH / 2],
+      [0, t + wallH / 2, zFront],
+      [0, 0, 0],
+      [0, 0, 1]
+    );
+    const backWall = makePart(
+      'kt-caddy-back',
+      'Open Caddy Back Wall',
+      'الجدار الخلفي للصندوق المفتوح',
+      t,
+      [rectPts(0, 0, W - 2 * t, wallH)],
+      [],
+      { position: [0, 0, 0], rotation: [0, 0, 0], normal: [0, 0, -1] }
+    );
+    register(
+      backWall,
+      [(W - 2 * t) / 2, wallH / 2],
+      [0, t + wallH / 2, zBack],
+      [0, 0, 0],
+      [0, 0, -1]
+    );
+
+    addJoint('kt-j-caddy-base-l', base, sideLeft!, [-sideX, t / 2, 0], 'y', 'x', joinW);
+    addJoint('kt-j-caddy-base-r', base, sideRight!, [sideX, t / 2, 0], 'y', 'x', joinW);
+    addJoint('kt-j-caddy-front-base', frontWall, base, [0, t / 2, zFront], 'x', 'x', joinW);
+    addJoint('kt-j-caddy-back-base', backWall, base, [0, t / 2, zBack], 'x', 'x', joinW);
+    addJoint('kt-j-caddy-front-l', frontWall, sideLeft!, [-sideX, t + wallH / 2, zFront], 'y', 'y', joinW);
+    addJoint('kt-j-caddy-front-r', frontWall, sideRight!, [sideX, t + wallH / 2, zFront], 'y', 'y', joinW);
+    addJoint('kt-j-caddy-back-l', backWall, sideLeft!, [-sideX, t + wallH / 2, zBack], 'y', 'y', joinW);
+    addJoint('kt-j-caddy-back-r', backWall, sideRight!, [sideX, t + wallH / 2, zBack], 'y', 'y', joinW);
+
+    const compartments = solve.caddyCompartments;
+    const innerW = W - 2 * t;
+    const compW = innerW / compartments;
+    const xInnerLeft = -(W / 2 - t);
+    for (let i = 1; i < compartments; i++) {
+      const xDiv = xInnerLeft + i * compW;
+      const divider = makePart(
+        `kt-caddy-divider-${i}`,
+        `Compartment Divider ${i}`,
+        `فاصل الخانات ${i}`,
+        t,
+        [rectPts(0, 0, D - 2 * t, wallH)],
+        [],
+        { position: [0, 0, 0], rotation: [0, -Math.PI / 2, 0], normal: [1, 0, 0] }
+      );
+      register(
+        divider,
+        [0, 0],
+        [xDiv, t, -D / 2 + t],
+        [0, -Math.PI / 2, 0],
+        [1, 0, 0]
+      );
+      addJoint(`kt-j-caddy-divider-${i}-base`, divider, base, [xDiv, t / 2, 0], 'x', 'y', joinW);
+      addJoint(`kt-j-caddy-divider-${i}-front`, divider, frontWall, [xDiv, t + wallH / 2, zFront], 'y', 'y', joinW);
+      addJoint(`kt-j-caddy-divider-${i}-back`, divider, backWall, [xDiv, t + wallH / 2, zBack], 'y', 'y', joinW);
+    }
+
+    const plaqueMode = options.caddyPlaqueMode ?? 'overlay';
+    const plaqueH = solve.caddyPlaqueHeight;
+    for (let i = 1; i <= compartments; i++) {
+      const cx = xInnerLeft + (i - 0.5) * compW;
+      if (plaqueMode === 'overlay') {
+        const pw = Math.max(30, compW - 18);
+        const plaque = makePart(
+          `kt-caddy-plaque-${i}`,
+          `Front Overlay Plaque ${i}`,
+          `لوحة الواجهة الأمامية ${i}`,
+          t,
+          [rectPts(0, 0, pw, plaqueH)],
+          [],
+          { position: [0, 0, 0], rotation: [0, 0, 0], normal: [0, 0, 1] }
+        );
+        plaque.material = 'overlay';
+        caddyPlaques[i] = register(
+          plaque,
+          [pw / 2, plaqueH / 2],
+          [cx, t + (boxTop - t) / 2, D / 2 + t / 2],
+          [0, 0, 0],
+          [0, 0, 1]
+        );
+      }
+    }
+
+    /* horizontal X-spindle with washers + outer locking collars */
+    const spindleLen = solve.spindleLength;
+    const halfLapA = buildHalfLapJoint({
+      length: spindleLen,
+      height: SW,
+      config,
+      slotPositions: [spindleLen / 2],
+      slotFromTop: true,
+      partId: 'kt-spindle-a',
+    });
+    const halfLapB = buildHalfLapJoint({
+      length: spindleLen,
+      height: SW,
+      config,
+      slotPositions: [spindleLen / 2],
+      slotFromTop: false,
+      partId: 'kt-spindle-b',
+    });
+    const stripAOutline = subtractRects(
+      rectPts(0, 0, spindleLen, SW),
+      halfLapA.cuts.map((r) => rectPts(r.x, r.y, r.w, r.h))
+    );
+    const stripBOutline = subtractRects(
+      rectPts(0, 0, spindleLen, SW),
+      halfLapB.cuts.map((r) => rectPts(r.x, r.y, r.w, r.h))
+    );
+    const stripA = makePart(
+      'kt-spindle-a',
+      'Caddy X-Spindle Strip A',
+      'شريط العمود الصليبي A',
+      t,
+      [stripAOutline],
+      [],
+      { position: [0, 0, 0], rotation: [0, 0, 0], normal: [0, 1, 0] }
+    );
+    const stripB = makePart(
+      'kt-spindle-b',
+      'Caddy X-Spindle Strip B',
+      'شريط العمود الصليبي B',
+      t,
+      [stripBOutline],
+      [],
+      { position: [0, 0, 0], rotation: [Math.PI / 2, 0, 0], normal: [0, 0, 1] }
+    );
+    register(stripA, [spindleLen / 2, SW / 2], [0, rollY, rollZ], [0, 0, 0], [0, 1, 0]);
+    register(stripB, [spindleLen / 2, SW / 2], [0, rollY, rollZ], [Math.PI / 2, 0, 0], [0, 0, 1]);
+    makeHorizontalHardware(stripA);
+    addJoint('kt-j-spindle-side-l', stripA, sideLeft!, [-sideX, rollY, rollZ], 'x', 'y', SW + dropGap, 'mortise', t, t, true);
+    addJoint('kt-j-spindle-side-r', stripA, sideRight!, [sideX, rollY, rollZ], 'x', 'y', SW + dropGap, 'mortise', t, t, true);
+    addJoint('kt-j-spindle-half-lap-a', stripA, stripB, [0, rollY, rollZ], 'x', 'x', t, 'half_lap', SW / 2, SW / 2);
+    addJoint('kt-j-spindle-half-lap-b', stripB, stripA, [0, rollY, rollZ], 'x', 'x', t, 'half_lap', SW / 2, SW / 2);
+    void compW;
   } else {
     /* ── counter_aframe_drawers ─────────────────────────────────────────── */
     const W = solve.width;
@@ -1618,21 +2429,24 @@ export function kitchenTowelGenerator(
     const towerTop = solve.height;
     const sideX = W / 2 - t / 2;
 
+    // Tapered A-frame: the wide lower cabinet rises with a smooth inward slope
+    // into a semicircular head centred exactly on the X-spindle axis.
+    const armR = solve.sideArmRadius > 0 ? solve.sideArmRadius : 58;
+    const notchLocalX = rollZ + D / 2;
+    const capTopY = rollY + armR;
     const profile: Point2D[] = [
       [0, 0],
       [D, 0],
       [D, deckY],
-      [165, deckY],
-      [165, towerTop],
-      [55, towerTop],
-      [55, deckY],
+      [notchLocalX + armR, rollY],
+      ...arcPoints(notchLocalX, rollY, armR, 0, 180, 40),
+      [notchLocalX - armR, rollY],
       [0, deckY],
     ];
     const notchW = SW + dropGap;
     const notchBottom = rollY - SW / 2 - 3;
-    const notchLocalX = rollZ + D / 2;
     const cutProfile = subtractRects(profile, [
-      rectPts(notchLocalX - notchW / 2, notchBottom, notchW, towerTop - notchBottom + 4),
+      rectPts(notchLocalX - notchW / 2, notchBottom, notchW, capTopY - notchBottom + 4),
     ]);
 
     for (const side of ['l', 'r'] as const) {
@@ -1686,9 +2500,9 @@ export function kitchenTowelGenerator(
     );
 
     const deck = makePart(
-      'kt-deck',
-      'Middle Spice Deck',
-      'السطح الأوسط للتوابل',
+      'kt-drawer-top-deck',
+      'Drawer Top Deck / Spice Tray Floor',
+      'سقف الأدراج / أرضية صينية التوابل',
       t,
       [rectPts(0, 0, W - 2 * t, D - 2 * t)],
       [],
@@ -1783,6 +2597,59 @@ export function kitchenTowelGenerator(
       addJoint('kt-j-tray-divider-front', td, trayFrontPart, [0, deckTop + tdH / 2, railZ], 'y', 'y', joinW);
     }
 
+    /* optional raised deck lip (flat / back rail / two side rails) */
+    const lipStyle = options.drawerTopStyle ?? 'flat';
+    const lipH = 18;
+    if (lipStyle === 'back_lip' || lipStyle === 'side_lips') {
+      const lipPanel = (
+        id: string,
+        name: string,
+        nameAr: string,
+        len: number,
+        anchor: Point2D,
+        desired: [number, number, number],
+        rotation: [number, number, number],
+        normal: [number, number, number]
+      ) => {
+        const p = makePart(id, name, nameAr, t, [rectPts(0, 0, len, lipH)], [], {
+          position: [0, 0, 0],
+          rotation,
+          normal,
+        });
+        return register(p, anchor, desired, rotation, normal);
+      };
+      if (lipStyle === 'back_lip') {
+        const zLip = -D / 2 + t / 2;
+        const lip = lipPanel(
+          'kt-deck-lip-back',
+          'Drawer Deck Back Lip',
+          'حافة خلفية لسقف الأدراج',
+          W - 2 * t,
+          [(W - 2 * t) / 2, lipH / 2],
+          [0, deckTop + lipH / 2, zLip],
+          [0, 0, 0],
+          [0, 0, -1]
+        );
+        addJoint('kt-j-deck-lip-back', lip, deck, [0, deckTop, zLip], 'x', 'x', joinW);
+      } else {
+        for (const side of ['l', 'r'] as const) {
+          const sign = side === 'l' ? -1 : 1;
+          const xLip = sign * (W / 2 - t / 2);
+          const lip = lipPanel(
+            `kt-deck-lip-${side}`,
+            `Drawer Deck Side Lip (${side})`,
+            'حافة جانبية لسقف الأدراج',
+            D - 2 * t,
+            [0, 0],
+            [xLip, deckTop, -D / 2 + t],
+            [0, -Math.PI / 2, 0],
+            [sign, 0, 0]
+          );
+          addJoint(`kt-j-deck-lip-${side}`, lip, deck, [xLip, deckTop, 0], 'x', 'y', joinW);
+        }
+      }
+    }
+
     /* top horizontal X-spindle cradled by the twin towers */
     const spindleLen = solve.spindleLength;
     const halfLapA = buildHalfLapJoint({
@@ -1829,7 +2696,7 @@ export function kitchenTowelGenerator(
     );
     register(stripA, [spindleLen / 2, SW / 2], [0, rollY, rollZ], [0, 0, 0], [0, 1, 0]);
     register(stripB, [spindleLen / 2, SW / 2], [0, rollY, rollZ], [Math.PI / 2, 0, 0], [0, 0, 1]);
-    makeSpindleCaps([-(solve.rollLength / 2 + 5), solve.rollLength / 2 + 5], rollY, rollZ, false);
+    makeHorizontalHardware(stripA);
 
     addJoint('kt-j-spindle-side-l', stripA, sideLeft!, [-sideX, rollY, rollZ], 'x', 'y', SW + dropGap, 'mortise', t, t, true);
     addJoint('kt-j-spindle-side-r', stripA, sideRight!, [sideX, rollY, rollZ], 'x', 'y', SW + dropGap, 'mortise', t, t, true);
@@ -1880,10 +2747,11 @@ export function kitchenTowelGenerator(
     if (front && spec.knobStyle === 'layered_circle') {
       const W = spec.bayW - 2 * spec.clearances.side;
       const H = spec.bayH - spec.clearances.top;
-      const kx =
-        spec.centerX + (spec.knobPosition === 'top_left' ? -W / 2 + 18 : 0);
+      // The knob is centred on ITS OWN drawer front (localX = 0): the old
+      // fixed left-edge offset threw the pull toward the divider on twin bays.
+      const kx = spec.centerX;
       const ky =
-        spec.bottomY + (spec.knobPosition === 'top_left' ? H * 0.72 : H * 0.45);
+        spec.bottomY + (spec.knobPosition === 'top_left' ? H * 0.68 : H * 0.48);
       const baseMeta = front.meta ?? {};
       const knobBase = makePart(
         `${spec.drawerId}-knob-base`,
@@ -2001,6 +2869,8 @@ export function kitchenTowelGenerator(
     sideLeft,
     sideRight,
     drawerFronts,
+    caddyFront,
+    caddyPlaques,
   });
 
   /* ── exact 3D floor grounding + centring ─────────────────────────────── */
@@ -2081,6 +2951,8 @@ function applyKitchenDecor(args: {
   sideLeft: Part2D | null;
   sideRight: Part2D | null;
   drawerFronts: Record<number, Part2D | null>;
+  caddyFront: Part2D | null;
+  caddyPlaques: Record<number, Part2D | null>;
 }): void {
   const { options, parts, byId, t, source } = args;
   const result = {
@@ -2091,6 +2963,7 @@ function applyKitchenDecor(args: {
     topPlate: args.topPlate,
     sideLeft: args.sideLeft,
     sideRight: args.sideRight,
+    caddyFront: args.caddyFront,
   } as const;
 
   const hostsForSlot = (slot: KitchenDecorSlotId): Part2D[] => {
@@ -2116,9 +2989,35 @@ function applyKitchenDecor(args: {
         return args.drawerFronts[2] ? [args.drawerFronts[2]!] : [];
       case 'drawer_3':
         return args.drawerFronts[3] ? [args.drawerFronts[3]!] : [];
+      case 'compartment_1':
+      case 'compartment_2':
+      case 'compartment_3': {
+        const idx = Number(slot.slice('compartment_'.length));
+        if (args.caddyPlaques[idx]) return [args.caddyPlaques[idx]!];
+        return result.caddyFront ? [result.caddyFront] : [];
+      }
       default:
         return [];
     }
+  };
+
+  /** Compartment-local engrave window when the caddy uses engrave mode. */
+  const compartmentRegion = (
+    slot: KitchenDecorSlotId,
+    host: Part2D
+  ): { minX: number; minY: number; maxX: number; maxY: number } | null => {
+    if (!slot.startsWith('compartment_')) return null;
+    if (args.caddyPlaques[Number(slot.slice('compartment_'.length))]) return null;
+    if (host.id !== 'kt-caddy-front') return null;
+    const count = Math.max(1, Math.round(options.caddyCompartments ?? 2));
+    const idx = Number(slot.slice('compartment_'.length)) - 1;
+    const compW = host.bounds.width / count;
+    return {
+      minX: host.bounds.minX + idx * compW + 8,
+      minY: host.bounds.minY + 8,
+      maxX: host.bounds.minX + (idx + 1) * compW - 8,
+      maxY: host.bounds.maxY - 8,
+    };
   };
 
   const reservedBounds = (host: Part2D) =>
@@ -2130,12 +3029,13 @@ function applyKitchenDecor(args: {
   const fitToHost = (
     host: Part2D,
     art: Point2D[][],
-    entry: KitchenDecorEntry
+    entry: KitchenDecorEntry,
+    region?: { minX: number; minY: number; maxX: number; maxY: number } | null
   ): Point2D[][] | null => {
     const margin = Math.max(4, entry.keepOutMm ?? 4);
-    const b = host.bounds;
-    const availableW = Math.max(4, b.width - 2 * margin);
-    const availableH = Math.max(4, b.height - 2 * margin);
+    const b = region ?? host.bounds;
+    const availableW = Math.max(4, b.maxX - b.minX - 2 * margin);
+    const availableH = Math.max(4, b.maxY - b.minY - 2 * margin);
     const reserved = reservedBounds(host);
     const cx0 = (b.minX + b.maxX) / 2 + (entry.offsetX ?? 0);
     const cy0 = (b.minY + b.maxY) / 2 + (entry.offsetY ?? 0);
@@ -2206,7 +3106,7 @@ function applyKitchenDecor(args: {
     const art = artworkFor(entry);
     if (art.length === 0) return;
     for (const host of hosts) {
-      const fitted = fitToHost(host, art, entry);
+      const fitted = fitToHost(host, art, entry, compartmentRegion(entry.slot, host));
       if (!fitted) continue;
       if (entry.mode === 'overlay_acrylic') {
         const fb = contourBounds(fitted);
@@ -2298,6 +3198,14 @@ function applyKitchenDecor(args: {
         apply({ slot, source: 'preset', presetId: 'spice_rosette', mode: 'engrave', offsetY: -4 });
       }
     }
+  } else if (preset === 'counter_open_caddy') {
+    const count = Math.max(1, Math.round(options.caddyCompartments ?? 2));
+    for (let i = 1; i <= count; i++) {
+      const slot = `compartment_${i}` as KitchenDecorSlotId;
+      if (!touched.has(slot) && hostsForSlot(slot).length > 0) {
+        apply({ slot, source: 'preset', presetId: 'apron_monogram', mode: 'engrave' });
+      }
+    }
   } else {
     if (!touched.has('tray_front') && result.trayFront) {
       apply({ slot: 'tray_front', source: 'preset', presetId: 'olive_flourish', mode: 'engrave' });
@@ -2329,15 +3237,21 @@ export function kitchenTowelDecorSlotHostIds(slot: KitchenDecorSlotId): string[]
     case 'top_plate':
       return ['kt-top'];
     case 'side_left':
-      return ['kt-side-l', 'kt-wall-left', 'kt-arm-l', 'kt-basket-side-l'];
+      return ['kt-side-l', 'kt-wall-left', 'kt-arm-l', 'kt-basket-side-l', 'kt-caddy-side-l'];
     case 'side_right':
-      return ['kt-side-r', 'kt-wall-divider', 'kt-arm-r', 'kt-basket-side-r'];
+      return ['kt-side-r', 'kt-wall-divider', 'kt-arm-r', 'kt-basket-side-r', 'kt-caddy-side-r'];
     case 'drawer_1':
       return ['kt-drawer-1-front'];
     case 'drawer_2':
       return ['kt-drawer-2-front'];
     case 'drawer_3':
       return ['kt-drawer-3-front'];
+    case 'compartment_1':
+      return ['kt-caddy-plaque-1', 'kt-caddy-front'];
+    case 'compartment_2':
+      return ['kt-caddy-plaque-2', 'kt-caddy-front'];
+    case 'compartment_3':
+      return ['kt-caddy-plaque-3', 'kt-caddy-front'];
     default:
       return [];
   }

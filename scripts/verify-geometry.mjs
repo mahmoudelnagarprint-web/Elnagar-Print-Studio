@@ -6514,6 +6514,20 @@ async function verifySvgExport(root, opts = {}) {
     { expectEngrave: true }
   );
   collect(
+    'kitchen-towel-open-caddy',
+    () =>
+      mod.kitchenTowelGenerator(
+        {
+          ...kitchenBase,
+          preset: 'counter_open_caddy',
+          caddyCompartments: 3,
+          crateSlots: 3,
+        },
+        mod.DEFAULT_JOINERY_CONFIG
+      ),
+    { expectEngrave: true }
+  );
+  collect(
     'kitchen-towel-aframe-cut',
     () =>
       mod.kitchenTowelGenerator(
@@ -7355,6 +7369,7 @@ async function verifyDrawersAndGrounding(root, opts = {}) {
     'wall_crest_basket',
     'counter_vertical_tower',
     'counter_aframe_drawers',
+    'counter_open_caddy',
   ]) {
     groundingCases.push([
       `kitchen-towel/${kitchenPreset}`,
@@ -8409,6 +8424,14 @@ import {
   KITCHEN_TOWEL_DEFAULTS,
   kitchenTowelDecorSlotHostIds,
   kitchenTowelPresetArtwork,
+  buildKitchenBackplateShape,
+  kitchenBackplateStations,
+  backplateContainsStations,
+  kitchenBackplateIssue,
+  KITCHEN_BACKPLATE_SHAPES,
+  KITCHEN_LOCK_STYLES,
+  KITCHEN_WALL_MOUNTS,
+  KITCHEN_CORBEL_STYLES,
 } from './src/engine-2d/generators/kitchen-towel-organizer';
 import { DEFAULT_JOINERY_CONFIG, partLocalToWorld } from './src/engine-2d/joinery-engine';
 import { verifyAssemblyGrounding, computeGrounding } from './src/engine-3d/grounding';
@@ -8417,6 +8440,9 @@ export {
   kitchenTowelGenerator, solveKitchenTowel, KITCHEN_DECOR_SLOTS,
   KITCHEN_DECOR_PRESETS, KITCHEN_TOWEL_PRESETS, KITCHEN_TOWEL_DEFAULTS,
   kitchenTowelDecorSlotHostIds, kitchenTowelPresetArtwork,
+  buildKitchenBackplateShape, kitchenBackplateStations,
+  backplateContainsStations, kitchenBackplateIssue, KITCHEN_BACKPLATE_SHAPES,
+  KITCHEN_LOCK_STYLES, KITCHEN_WALL_MOUNTS, KITCHEN_CORBEL_STYLES,
   DEFAULT_JOINERY_CONFIG, partLocalToWorld, verifyAssemblyGrounding,
   computeGrounding, exportPartsToSvgSheet, verifySvgExportResult,
 };
@@ -8424,18 +8450,18 @@ export {
 
 /**
  * `--kitchen-towel` gate: the complete Kitchen Paper Towel & Spice Organizer
- * product contract across all four commercial archetypes:
- *   • 0 topology defects (closed, finite, CCW outer / CW holes, no self-cross)
- *   • 100 % registered SmartJoineryEngine joints (0 orphans, ≤ 0.001 mm world
+ * product contract across all five commercial archetypes:
+ *   Ã¢â‚¬Â¢ 0 topology defects (closed, finite, CCW outer / CW holes, no self-cross)
+ *   Ã¢â‚¬Â¢ 100 % registered SmartJoineryEngine joints (0 orphans, Ã¢â€°Â¤ 0.001 mm world
  *     error, tabWidth === slotWidth, slot depth === thickness)
- *   • the full-roll radial clearance proof (≥ 12 mm to every neighbour)
- *   • the vertical X-spindle (half-lap) and the horizontal X-spindle
- *   • five-piece drawers: exact 1.0 / 1.5 / 1.5 mm envelopes, 0 collisions at
+ *   Ã¢â‚¬Â¢ the full-roll radial clearance proof (Ã¢â€°Â¥ 12 mm to every neighbour)
+ *   Ã¢â‚¬Â¢ the vertical X-spindle (half-lap) and the horizontal X-spindle
+ *   Ã¢â‚¬Â¢ five-piece drawers: exact 1.0 / 1.5 / 1.5 mm envelopes, 0 collisions at
  *     0 / 50 / 100 % open travel, independent drawerId metadata
- *   • multi-SVG cut / engrave / acrylic-overlay decoration with a joint
+ *   Ã¢â‚¬Â¢ multi-SVG cut / engrave / acrylic-overlay decoration with a joint
  *     keep-out, and the visual-only 3D roll preview never leaving meta
- *   • SvgExportEngine: 0 overlaps, 0 clipping, layers, 1:1 mm parity
- *   • exact 3D floor grounding (minY = centerX = centerZ = 0)
+ *   Ã¢â‚¬Â¢ SvgExportEngine: 0 overlaps, 0 clipping, layers, 1:1 mm parity
+ *   Ã¢â‚¬Â¢ exact 3D floor grounding (minY = centerX = centerZ = 0)
  */
 async function verifyKitchenTowel(root, opts = {}) {
   let mod;
@@ -8572,7 +8598,7 @@ async function verifyKitchenTowel(root, opts = {}) {
       }
       if (!(distance > 0)) fails.push(`${label}/${drawerId}: maxSlideDistance is not positive.`);
       if (Math.abs(distance - meta.drawerOuterD * 0.7) > 1e-6) {
-        fails.push(`${label}/${drawerId}: maxSlideDistance is not 0.70 × outer depth.`);
+        fails.push(`${label}/${drawerId}: maxSlideDistance is not 0.70 Ãƒâ€” outer depth.`);
       }
       const widthClear = meta.bayInnerW - meta.drawerOuterW;
       const heightClear = meta.bayInnerH - meta.drawerOuterH;
@@ -8585,13 +8611,29 @@ async function verifyKitchenTowel(root, opts = {}) {
       if (heightClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: height clearance < 1.0 mm.`);
       if (depthClear < 1.0 - 1e-6) fails.push(`${label}/${drawerId}: depth clearance < 1.0 mm.`);
       if (Math.abs(meta.sideSlideClearance * 2 - widthClear) > 1e-6) {
-        fails.push(`${label}/${drawerId}: width clearance != 2 × sideSlideClearance.`);
+        fails.push(`${label}/${drawerId}: width clearance != 2 Ãƒâ€” sideSlideClearance.`);
       }
       if (Math.abs(meta.topSlideClearance - heightClear) > 1e-6) {
         fails.push(`${label}/${drawerId}: height clearance != topSlideClearance.`);
       }
       if (Math.abs(meta.rearStopClearance - depthClear) > 1e-6) {
         fails.push(`${label}/${drawerId}: depth clearance != rearStopClearance.`);
+      }
+
+      // Two-tier knobs must be centred on THEIR OWN drawer front, never thrown
+      // toward the left edge by a fixed offset.
+      const frontPanel = panels.find((p) => p.meta?.drawerRole === 'front');
+      for (const knob of panels.filter((p) => p.id.endsWith('-knob-base'))) {
+        if (!frontPanel) break;
+        const kw = mod.partLocalToWorld(knob, [0, 0]);
+        const fw = frontPanel.assemblyTransform?.position ?? [0, 0, 0];
+        if (Math.abs(kw[0] - fw[0]) > 1e-6) {
+          fails.push(`${label}/${drawerId}: knob x ${kw[0].toFixed(3)} is not centred on front x ${fw[0].toFixed(3)}.`);
+        }
+        const halfH = (frontPanel.bounds?.height ?? 0) / 2;
+        if (kw[1] < fw[1] - halfH - 1e-6 || kw[1] > fw[1] + halfH + 1e-6) {
+          fails.push(`${label}/${drawerId}: knob y escapes its own drawer front.`);
+        }
       }
 
       const panelIds = new Set(panels.map((p) => p.id));
@@ -8671,6 +8713,75 @@ async function verifyKitchenTowel(root, opts = {}) {
     }
   };
 
+  const lockAudit = (label, parts, solver, patch) => {
+    const t = solver.thickness;
+    const byId = new Map(parts.map((p) => [p.id, p]));
+    const vertical = solver.spindleAxis === 'y';
+    const required = vertical
+      ? ['kt-washer-inner-bottom', 'kt-spindle-top-cap']
+      : ['kt-washer-inner-l', 'kt-washer-inner-r', 'kt-lock-collar-l', 'kt-lock-collar-r'];
+    for (const id of required) {
+      if (!byId.has(id)) fails.push(`${label}: missing X-spindle lock hardware ${id}.`);
+    }
+    const preview = parts.find((p) => p.meta?.paperRollPreview)?.meta.paperRollPreview;
+    if (!preview) return;
+    const centerOf = (part) => mod.partLocalToWorld(part, [0, 0]);
+    const axisTol = 1e-6;
+    for (const id of required) {
+      const part = byId.get(id);
+      if (!part) continue;
+      if (Math.abs((part.materialThickness || t) - t) > 1e-6) {
+        fails.push(`${label}: ${id} thickness != material thickness.`);
+      }
+      const w = centerOf(part);
+      if (vertical) {
+        if (Math.abs(w[0] - preview.center[0]) > axisTol || Math.abs(w[2] - preview.center[2]) > axisTol) {
+          fails.push(`${label}: ${id} is not centred on the vertical X-spindle axis.`);
+        }
+      } else if (Math.abs(w[1] - preview.center[1]) > axisTol || Math.abs(w[2] - preview.center[2]) > axisTol) {
+        fails.push(`${label}: ${id} is not centred on the horizontal X-spindle axis.`);
+      }
+    }
+    if (!vertical) {
+      const inner = byId.get('kt-washer-inner-l');
+      const collar = byId.get('kt-lock-collar-l');
+      if (inner && collar) {
+        const iw = centerOf(inner)[0];
+        const cw = centerOf(collar)[0];
+        if (!(Math.abs(cw) > Math.abs(iw) + 1e-6)) {
+          fails.push(`${label}: outer locking collar is not outboard of the inner washer.`);
+        }
+        if (!(Math.abs(cw) > solver.rollLength / 2 + 1e-6)) {
+          fails.push(`${label}: outer locking collar overlaps the roll length.`);
+        }
+      }
+      const armId = byId.has('kt-arm-l') ? 'kt-arm-l' : byId.has('kt-side-l') ? 'kt-side-l' : 'kt-caddy-side-l';
+      const arm = byId.get(armId);
+      const collarL = byId.get('kt-lock-collar-l');
+      if (arm && collarL && arm.assemblyTransform) {
+        const ax = Math.abs(arm.assemblyTransform.position[0]);
+        const cx = Math.abs(centerOf(collarL)[0]);
+        if (Math.abs(cx - (ax + t)) > 0.01) {
+          fails.push(`${label}: outer locking collar is not flush on the arm outer face (${cx.toFixed(3)} vs ${(ax + t).toFixed(3)}).`);
+        }
+      }
+    }
+    const style = patch.spindleLockStyle ?? 'd_lock';
+    const hasWedge = parts.some((p) => p.id.startsWith('kt-lock-wedge-'));
+    if ((style === 'collar_wedge') !== hasWedge) {
+      fails.push(`${label}: wedge-pin presence does not match lock style ${style}.`);
+    }
+    const g = mod.verifyAssemblyGrounding(parts, t, 0.001);
+    const b = g.bounds;
+    if (
+      preview.center[0] < b.minX - 2 || preview.center[0] > b.maxX + 2 ||
+      preview.center[1] < b.minY - 2 || preview.center[1] > b.maxY + 2 ||
+      preview.center[2] < b.minZ - 2 || preview.center[2] > b.maxZ + 2
+    ) {
+      fails.push(`${label}: roll preview centre escaped the assembly bounding box.`);
+    }
+  };
+
   const runCase = (label, patch, expect = {}) => {
     let parts;
     try {
@@ -8736,6 +8847,54 @@ async function verifyKitchenTowel(root, opts = {}) {
       drawerAudit(label, parts, thickness, Boolean(expect.drawerCollisions));
     }
 
+    // Mandatory X-spindle lock hardware on EVERY archetype.
+    lockAudit(label, parts, solver, patch);
+
+    // A-frame: the full drawerTopDeck must cap the drawer bays.
+    if ((patch.preset ?? 'wall_cutting_board') === 'counter_aframe_drawers') {
+      const deck = parts.find((p) => p.id === 'kt-drawer-top-deck');
+      if (!deck) {
+        fails.push(`${label}: drawerTopDeck (kt-drawer-top-deck) is missing.`);
+      } else {
+        const deckY = deck.assemblyTransform?.position?.[1] ?? NaN;
+        if (!(Math.abs(deckY - (solver.boxTop + thickness / 2)) <= 0.01)) {
+          fails.push(`${label}: drawerTopDeck is not seated directly above the drawer bay.`);
+        }
+        if (deck.bounds.width < solver.width - 2 * thickness - 0.5) {
+          fails.push(`${label}: drawerTopDeck does not span the full drawer bay width.`);
+        }
+        const deckJoints = (deck.joints ?? []).length;
+        if (deckJoints < 4) fails.push(`${label}: drawerTopDeck has ${deckJoints} registered joints (expected >= 4).`);
+      }
+    }
+
+    // Open-top divided caddy: compartments, crate slots and front plaques.
+    if ((patch.preset ?? 'wall_cutting_board') === 'counter_open_caddy') {
+      const compartments = solver.caddyCompartments;
+      const dividers = parts.filter((p) => /^kt-caddy-divider-\d+$/.test(p.id)).length;
+      if (dividers !== compartments - 1) {
+        fails.push(`${label}: ${dividers} compartment dividers for ${compartments} compartments.`);
+      }
+      const plaques = parts.filter((p) => /^kt-caddy-plaque-\d+$/.test(p.id));
+      const plaqueMode = patch.caddyPlaqueMode ?? 'overlay';
+      if (plaqueMode === 'overlay' && plaques.length !== compartments) {
+        fails.push(`${label}: ${plaques.length} overlay plaques for ${compartments} compartments.`);
+      }
+      if (plaqueMode === 'engrave' && plaques.length !== 0) {
+        fails.push(`${label}: engrave mode still emitted overlay plaques.`);
+      }
+      if (parts.some((p) => p.meta?.drawerId)) fails.push(`${label}: open caddy emitted drawer parts.`);
+      const crate = Math.round(Math.max(0, Math.min(3, patch.crateSlots ?? 2)));
+      for (const side of ['l', 'r']) {
+        const part = parts.find((p) => p.id === `kt-caddy-side-${side}`);
+        const count = part ? part.contours.filter((c) => c.id.includes(`crate-side-${side}-slot`)).length : 0;
+        if (count !== crate) fails.push(`${label}: ${count} crate slots on side ${side} (expected ${crate}).`);
+      }
+      if (!(solver.clearances.caddyRimMm >= 90 - 1e-6)) {
+        fails.push(`${label}: caddy rim clearance ${solver.clearances.caddyRimMm} < 90 mm.`);
+      }
+    }
+
     if (expect.svg) svgAudit(label, parts, expect);
     caseReports.push({
       label,
@@ -8748,8 +8907,14 @@ async function verifyKitchenTowel(root, opts = {}) {
     return parts;
   };
 
-  /* ── 1. Matrix: 4 archetypes × 2 thicknesses × 3 roll sizes ───────────── */
-  const presets = ['wall_cutting_board', 'wall_crest_basket', 'counter_vertical_tower', 'counter_aframe_drawers'];
+  /* Ã¢â€â‚¬Ã¢â€â‚¬ 1. Matrix: 4 archetypes Ãƒâ€” 2 thicknesses Ãƒâ€” 3 roll sizes Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
+  const presets = [
+    'wall_cutting_board',
+    'wall_crest_basket',
+    'counter_vertical_tower',
+    'counter_aframe_drawers',
+    'counter_open_caddy',
+  ];
   for (const thickness of [2.6, 3.0]) {
     for (const preset of presets) {
       const lengths = [210, 235, 270];
@@ -8772,7 +8937,7 @@ async function verifyKitchenTowel(root, opts = {}) {
     }
   }
 
-  /* ── 2. Drawer-count sweep (tower 1–3, A-frame 1–2 wide) ───────────────── */
+  /* Ã¢â€â‚¬Ã¢â€â‚¬ 2. Drawer-count sweep (tower 1Ã¢â‚¬â€œ3, A-frame 1Ã¢â‚¬â€œ2 wide) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
   for (const drawerCount of [1, 2, 3]) {
     runCase(`kitchen/tower/drawers=${drawerCount}`, {
       preset: 'counter_vertical_tower',
@@ -8789,7 +8954,7 @@ async function verifyKitchenTowel(root, opts = {}) {
     }, { drawerCollisions: true });
   }
 
-  /* ── 3. Decoration studio: cut / engrave / acrylic overlay ─────────────── */
+  /* Ã¢â€â‚¬Ã¢â€â‚¬ 3. Decoration studio: cut / engrave / acrylic overlay Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
   const art = [
     [[0, 0], [34, 0], [34, 12], [10, 12], [10, 34], [0, 34]],
     [[46, 0], [72, 0], [59, 26]],
@@ -8859,11 +9024,126 @@ async function verifyKitchenTowel(root, opts = {}) {
     }
   );
 
-  /* ── 4. Public contract exposure ──────────────────────────────────────── */
-  if (!Array.isArray(mod.KITCHEN_TOWEL_PRESETS) || mod.KITCHEN_TOWEL_PRESETS.length !== 4) {
-    fails.push('kitchen contract: 4 preset descriptors are required.');
+  /* â”€â”€ 5. Nine wall backplate silhouettes (both wall archetypes) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  for (const shape of mod.KITCHEN_BACKPLATE_SHAPES ?? []) {
+    if (shape.id === 'custom_svg') continue;
+    for (const wallPreset of ['wall_cutting_board', 'wall_crest_basket']) {
+      const label = `kitchen/shape/${wallPreset}/${shape.id}`;
+      const patch = { preset: wallPreset, backplateShape: shape.id };
+      const parts = runCase(label, patch, {});
+      if (!parts) continue;
+      const backplate = parts.find((p) => p.id === 'kt-backplate');
+      const outer = backplate?.contours.find((c) => !c.isHole && (c.layer ?? 'cut') === 'cut');
+      if (!outer) {
+        fails.push(`${label}: backplate outer contour missing.`);
+        continue;
+      }
+      const stations = mod.kitchenBackplateStations({ ...base, ...patch });
+      if (!mod.backplateContainsStations(outer.points, stations.points, 12)) {
+        fails.push(`${label}: a joint station is closer than 12 mm to the silhouette edge.`);
+      }
+      if (backplate.contours.filter((c) => c.isHole).length === 0) {
+        fails.push(`${label}: backplate has no wall-mount hole.`);
+      }
+    }
   }
-  if (!Array.isArray(mod.KITCHEN_DECOR_SLOTS) || mod.KITCHEN_DECOR_SLOTS.length < 10) {
+
+  /* â”€â”€ 6. Custom SVG silhouette (fitted + 12 mm keep-in) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  {
+    const custom = [
+      [[-160, -170], [160, -170], [160, 170], [-160, 170]],
+    ];
+    const patch = {
+      preset: 'wall_cutting_board',
+      backplateShape: 'custom_svg',
+      backplateCustomContours: custom,
+    };
+    const parts = runCase('kitchen/shape/custom_svg', patch, {});
+    if (parts) {
+      const backplate = parts.find((p) => p.id === 'kt-backplate');
+      const outer = backplate?.contours.find((c) => !c.isHole && (c.layer ?? 'cut') === 'cut');
+      const stations = mod.kitchenBackplateStations({ ...base, ...patch });
+      if (!outer || !mod.backplateContainsStations(outer.points, stations.points, 12)) {
+        fails.push('kitchen/shape/custom_svg: fitted custom silhouette is not joint-safe.');
+      }
+      if (mod.kitchenBackplateIssue({ ...base, ...patch }) !== null) {
+        fails.push('kitchen/shape/custom_svg: pre-flight reports an unsafe silhouette.');
+      }
+    }
+  }
+
+  /* â”€â”€ 7. Wall mounting hole families â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  const mountExpect = {
+    hanging_hole: ['kt-backplate-hang'],
+    keyhole: ['kt-backplate-keyhole-l', 'kt-backplate-keyhole-r'],
+    screw_5mm: ['kt-backplate-screw-l', 'kt-backplate-screw-r'],
+    none: [],
+  };
+  for (const mount of mod.KITCHEN_WALL_MOUNTS ?? []) {
+    const label = `kitchen/mount/${mount.id}`;
+    const patch = { preset: 'wall_cutting_board', wallMount: mount.id };
+    const parts = runCase(label, patch, {});
+    if (!parts) continue;
+    const backplate = parts.find((p) => p.id === 'kt-backplate');
+    const holeIds = new Set((backplate?.contours ?? []).filter((c) => c.isHole).map((c) => c.id));
+    for (const expected of mountExpect[mount.id] ?? []) {
+      if (![...holeIds].some((id) => id.includes(expected))) {
+        fails.push(`${label}: expected mounting hole ${expected} is missing.`);
+      }
+    }
+    if (mount.id === 'none' && holeIds.size > 0) {
+      // Joint slots are holes too: subtract the registered backplate slots.
+      const jointHoles = (backplate?.joints ?? []).filter(
+        (r) => r.femalePartId === 'kt-backplate' || r.malePartId === 'kt-backplate'
+      ).length;
+      if (holeIds.size > jointHoles) {
+        fails.push(`${label}: wallMount=none still has mounting holes.`);
+      }
+    }
+  }
+
+  /* â”€â”€ 8. Shelf corbel styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  for (const corbel of mod.KITCHEN_CORBEL_STYLES ?? []) {
+    const label = `kitchen/corbel/${corbel.id}`;
+    const patch = { preset: 'wall_cutting_board', corbelStyle: corbel.id };
+    const parts = runCase(label, patch, {});
+    if (!parts) continue;
+    if (!parts.some((p) => p.id === 'kt-bracket-l') || !parts.some((p) => p.id === 'kt-bracket-r')) {
+      fails.push(`${label}: curved corbel brackets are missing.`);
+    }
+  }
+
+  /* â”€â”€ 9. Every lock style on both spindle orientations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  for (const lock of mod.KITCHEN_LOCK_STYLES ?? []) {
+    for (const lockPreset of ['wall_cutting_board', 'counter_aframe_drawers', 'counter_vertical_tower', 'counter_open_caddy']) {
+      runCase(`kitchen/lock/${lockPreset}/${lock.id}`, {
+        preset: lockPreset,
+        spindleLockStyle: lock.id,
+      }, {});
+    }
+  }
+
+  /* â”€â”€ 10. Caddy: 1â€“3 compartments, 0â€“3 crate slots, engrave plaques â”€â”€â”€â”€ */
+  for (const compartments of [1, 2, 3]) {
+    for (const crateSlots of [0, 1, 2, 3]) {
+      runCase(`kitchen/caddy/compartments=${compartments}/slots=${crateSlots}`, {
+        preset: 'counter_open_caddy',
+        caddyCompartments: compartments,
+        crateSlots,
+      }, {});
+    }
+    runCase(`kitchen/caddy/engrave=${compartments}`, {
+      preset: 'counter_open_caddy',
+      caddyCompartments: compartments,
+      caddyPlaqueMode: 'engrave',
+    }, {});
+  }
+
+  /* Ã¢â€â‚¬Ã¢â€â‚¬ 4. Public contract exposure Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
+  if (!Array.isArray(mod.KITCHEN_TOWEL_PRESETS) || mod.KITCHEN_TOWEL_PRESETS.length !== 5) {
+    fails.push('kitchen contract: 5 preset descriptors are required.');
+  }
+  if (!Array.isArray(mod.KITCHEN_DECOR_SLOTS) || mod.KITCHEN_DECOR_SLOTS.length < 13) {
     fails.push('kitchen contract: decoration slot registry is incomplete.');
   }
   for (const slot of mod.KITCHEN_DECOR_SLOTS ?? []) {
@@ -9064,7 +9344,7 @@ async function main() {
         '\\n       node scripts/verify-geometry.mjs --drawers-and-grounding  (5-piece sliding drawers: envelope, 0 collisions at 0/50/100 %, exact SmartJoineryEngine mating; 3D floor grounding min.y=0 across ALL native generators)' +
         '\\n       node scripts/verify-geometry.mjs --gift-box  (Luxury Gift & Happiness Box: 2 presets, doors, 1-4 side drawers, gold acrylic + engrave layers, exact joints, 3D grounding)' +
         '\\n       node scripts/verify-geometry.mjs --ramadan-crescent  (Ramadan Crescent & Rotating Lantern: 4 subassemblies, 320/440/560, none/single/double drawers, multi-SVG cut/engrave/overlay keep-out, anti-collision solver, arc-length parity, spin seating, exact joints and 3D grounding)'
-        + '\n       node scripts/verify-geometry.mjs --kitchen-towel  (Kitchen Paper Towel & Spice Organizer: 4 archetypes, X-spindle half-lap, exact shelf/bracket/basket/drawer joints, >= 12 mm full-roll clearance, five-piece drawer collisions at 0/50/100 %, multi-SVG cut/engrave/acrylic layers, 1:1 SVG nesting and 3D grounding)'
+        + '\n       node scripts/verify-geometry.mjs --kitchen-towel  (Kitchen Paper Towel & Spice Organizer: 5 archetypes, X-spindle half-lap + inner/outer lock hardware, drawerTopDeck, 9 backplate silhouettes, exact shelf/bracket/basket/drawer joints, >= 12 mm full-roll clearance, five-piece drawer collisions at 0/50/100 %, multi-SVG cut/engrave/acrylic layers, 1:1 SVG nesting and 3D grounding)'
     );
     process.exit(2);
   }
@@ -9098,7 +9378,7 @@ async function main() {
       console.error('\nKitchen Paper Towel & Spice Organizer FAILED topology / joint / clearance / drawer / decoration / SVG / grounding checks.');
       process.exit(1);
     }
-    console.log('\nKitchen Paper Towel & Spice Organizer passed: 4 archetypes, X-spindle, exact joints, >= 12 mm roll clearance, 5-piece drawers, SVG layers and 3D grounding.');
+    console.log('\nKitchen Paper Towel & Spice Organizer passed: 5 archetypes, X-spindle, exact joints, >= 12 mm roll clearance, 5-piece drawers, SVG layers and 3D grounding.');
     return;
   }
 
