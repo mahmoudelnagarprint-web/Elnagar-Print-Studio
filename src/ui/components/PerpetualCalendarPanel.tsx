@@ -39,11 +39,15 @@ import {
   PERPETUAL_CALENDAR_PRESETS,
   buildCalendarLabels,
   calendarToday,
+  normalizeNumeralStyle,
+  resolveCalendarMounting,
   type CalendarCharmShape,
   type CalendarHeaderShape,
   type CalendarLocale,
+  type CalendarMountMode,
   type CalendarNumeralStyle,
   type CalendarSliderShape,
+  type CalendarWallHangerStyle,
   type CalendarWeekStart,
   type PerpetualCalendarOptions,
   type PerpetualCalendarPresetId,
@@ -91,8 +95,22 @@ const WEEK_STARTS: { id: CalendarWeekStart; ar: string; en: string }[] = [
 ];
 
 const NUMERAL_STYLES: { id: CalendarNumeralStyle; ar: string; en: string }[] = [
-  { id: 'arabic', ar: 'أرقام عربية', en: 'Arabic numerals' },
-  { id: 'western', ar: 'أرقام إنجليزية', en: 'Western numerals' },
+  { id: 'arabic_indic', ar: 'أرقام عربية (١، ٢، ٣...)', en: 'Arabic-Indic (١, ٢, ٣…)' },
+  { id: 'western', ar: 'أرقام إنجليزية (1، 2، 3...)', en: 'Western (1, 2, 3…)' },
+];
+
+const MOUNT_MODES: { id: Exclude<CalendarMountMode, 'auto'>; ar: string; en: string }[] = [
+  { id: 'desk_and_wall', ar: 'حائط ومكتب', en: 'Desk & wall' },
+  { id: 'wall', ar: 'حائط فقط', en: 'Wall only' },
+  { id: 'desk', ar: 'مكتب فقط', en: 'Desk only' },
+];
+
+const WALL_HANGER_STYLES: { id: CalendarWallHangerStyle; ar: string; en: string }[] = [
+  { id: 'keyhole_twin', ar: 'مفتاح مزدوج Keyhole', en: 'Twin keyholes' },
+  { id: 'keyhole_center', ar: 'مفتاح أوسط', en: 'Centre keyhole' },
+  { id: 'round_holes_twin', ar: 'ثقبان دائريان 5 مم', en: 'Twin Ø5 holes' },
+  { id: 'top_tab_hole', ar: 'أذن تعليق علوية', en: 'Top hanging ear' },
+  { id: 'none', ar: 'بدون', en: 'None' },
 ];
 
 const HIJRI_DAY_COUNTS: { id: '30' | '31'; ar: string; en: string }[] = [
@@ -240,8 +258,11 @@ export function PerpetualCalendarPanel({
   const preset = value.preset ?? 'arch_rainbow_rings';
   const presetMeta = PERPETUAL_CALENDAR_PRESETS[preset];
   const locale = value.calendarLocale ?? 'en';
-  const weekStartsOn = value.weekStartsOn ?? (locale === 'en' ? 'mon' : 'sat');
-  const numeralStyle = value.numeralStyle ?? (locale === 'en' ? 'western' : 'arabic');
+  const weekStartsOn = value.weekStartsOn ?? 'sat';
+  const numeralStyle = normalizeNumeralStyle(
+    value.numeralStyle ?? (locale === 'en' ? 'western' : 'arabic_indic')
+  );
+  const mounting = resolveCalendarMounting(value);
   const isHijri = locale === 'hijri';
   const isTilted = TILTED_PRESETS.includes(preset);
 
@@ -471,6 +492,50 @@ export function PerpetualCalendarPanel({
               </div>
             </Section>
 
+            <Section
+              title={ar ? 'التثبيت وأخرام التعليق على الحائط' : 'Mounting & wall hangers'}
+              icon={<Boxes size={12} />}
+            >
+              <span className="text-[10.5px] text-slate-400">
+                {ar ? 'طريقة التثبيت' : 'Mount mode'}
+              </span>
+              <Segmented
+                options={MOUNT_MODES}
+                value={mounting.mountMode}
+                onChange={(v) => onChange({ mountMode: v })}
+                lang={lang}
+                cols={3}
+              />
+              <span className="text-[10.5px] text-slate-400 mt-1">
+                {ar ? 'شكل خرم التعليق' : 'Wall hanger style'}
+              </span>
+              <Segmented
+                options={WALL_HANGER_STYLES}
+                value={mounting.wallHangerStyle}
+                onChange={(v) => onChange({ wallHangerStyle: v })}
+                lang={lang}
+                cols={3}
+              />
+              <div className="text-[9px] text-slate-500 leading-snug">
+                {mounting.wallEnabled
+                  ? ar
+                    ? `التعليق مفعّل — ${mounting.wallHangerStyle === 'top_tab_hole' ? 'أذن علوية (الخرم ٥.٥ مم)' : mounting.wallHangerStyle === 'round_holes_twin' ? 'ثقبان ٥ مم' : 'فتحة مفتاح ١٤ مم'} بهامش ٨ مم عن الحافة وخلوص ٥ مم عن المسارات.`
+                    : `Wall hanging enabled — ${mounting.wallHangerStyle} with an 8 mm edge margin and 5 mm track clearance.`
+                  : ar
+                    ? 'الخرم غير مفعّلة لهذا الوضع — اختر «حائط ومكتب» أو «حائط فقط».'
+                    : 'Hangers are off for this mount mode — pick Desk & wall or Wall only.'}
+              </div>
+              {mounting.wallHangerStyle !== 'round_holes_twin' &&
+                mounting.wallHangerStyle !== 'top_tab_hole' &&
+                mounting.wallHangerStyle !== 'none' && (
+                  <div className="text-[9px] text-amber-300/80 leading-snug">
+                    {ar
+                      ? 'ملاحظة: على النماذج القوسية/المائلة يتحول الخرم تلقائيًا إلى أذن علوية آمنة.'
+                      : 'Note: arch / tilted boards automatically use the safe top ear instead.'}
+                  </div>
+                )}
+            </Section>
+
             <Section title={ar ? 'الخلوصات الميكانيكية' : 'Mechanical clearances'} icon={<Settings2 size={12} />}>
               <SliderRow
                 label={ar ? 'خلوص الحلقات (مم)' : 'Ring clearance (mm)'}
@@ -538,7 +603,14 @@ export function PerpetualCalendarPanel({
               <Segmented
                 options={LOCALES}
                 value={locale}
-                onChange={(v) => onChange({ calendarLocale: v })}
+                onChange={(v) =>
+                  onChange({
+                    calendarLocale: v,
+                    // Locale changes re-seed the auto numeral style; the user
+                    // can still override it freely afterwards.
+                    numeralStyle: v === 'en' ? 'western' : 'arabic_indic',
+                  })
+                }
                 lang={lang}
                 cols={3}
               />

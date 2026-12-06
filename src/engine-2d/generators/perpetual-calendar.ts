@@ -82,7 +82,9 @@ export type PerpetualCalendarPresetId =
 
 export type CalendarLocale = 'en' | 'ar' | 'hijri';
 export type CalendarWeekStart = 'sat' | 'sun' | 'mon';
-export type CalendarNumeralStyle = 'western' | 'arabic';
+export type CalendarNumeralStyle = 'arabic_indic' | 'western';
+/** Legacy alias kept for older saved projects. */
+export type CalendarNumeralStyleInput = CalendarNumeralStyle | 'arabic';
 export type CalendarSliderShape =
   | 'duck'
   | 'panda'
@@ -93,6 +95,15 @@ export type CalendarSliderShape =
 export type CalendarHeaderShape = 'bee' | 'leaf' | 'heart' | 'custom_svg';
 export type CalendarCharmShape = 'smiley' | 'heart' | 'star' | 'custom_svg';
 export type CalendarMountStyle = 'desk' | 'wall';
+/** Wall / desk mounting intent (auto follows the preset family). */
+export type CalendarMountMode = 'auto' | 'wall' | 'desk' | 'desk_and_wall';
+/** Laser-cut wall-hanging hardware style. */
+export type CalendarWallHangerStyle =
+  | 'keyhole_twin'
+  | 'keyhole_center'
+  | 'round_holes_twin'
+  | 'top_tab_hole'
+  | 'none';
 
 export interface PerpetualCalendarDecorEntry {
   /** Addressable surface id — see `PERPETUAL_DECOR_SLOTS`. */
@@ -128,15 +139,19 @@ export interface PerpetualCalendarOptions {
   tiltAngleDeg?: number;
   /** Desk or wall mounting (preset 3 defaults to wall; feet are optional). */
   mountStyle?: CalendarMountStyle;
+  /** Wall / desk / dual mounting intent (default `auto` follows the preset). */
+  mountMode?: CalendarMountMode;
+  /** Wall-hanging hardware (default `keyhole_twin` whenever wall-enabled). */
+  wallHangerStyle?: CalendarWallHangerStyle;
   /** Removable desk feet for the wall preset. */
   includeDeskFeet?: boolean;
 
   /** Label language: English, Arabic (Gregorian) or Arabic (Hijri). */
   calendarLocale?: CalendarLocale;
-  /** First day of the displayed week (default: mon for en, sat for ar/hijri). */
+  /** First day of the displayed week (default: sat — Saturday-first). */
   weekStartsOn?: CalendarWeekStart;
-  /** Day numerals style (default: arabic for ar/hijri, western for en). */
-  numeralStyle?: CalendarNumeralStyle;
+  /** Day numerals style (default: arabic_indic for ar/hijri, western for en). */
+  numeralStyle?: CalendarNumeralStyleInput;
   /** Hijri day count — 30 (default) or 31. */
   hijriDayCount?: number;
   /** Faint recessed glue-alignment guides on the front board (default true). */
@@ -297,9 +312,11 @@ export const PERPETUAL_CALENDAR_DEFAULTS: Omit<
   standDepth: 100,
   tiltAngleDeg: 12,
   mountStyle: 'desk',
+  mountMode: 'auto',
+  wallHangerStyle: 'keyhole_twin',
   includeDeskFeet: false,
   calendarLocale: 'en',
-  weekStartsOn: undefined,
+  weekStartsOn: 'sat',
   numeralStyle: undefined,
   hijriDayCount: 30,
   includeGlueGuides: true,
@@ -436,6 +453,27 @@ export function toArabicDigits(value: number): string {
     .join('');
 }
 
+/**
+ * Day-number formatter shared by every preset (discs, hex tiles, serpentine
+ * tracks, cord board, cross arch and executive rails). `0`…`9` map to
+ * `['٠','١','٢','٣','٤','٥','٦','٧','٨','٩']`, so 1…31 renders as ١…٣١.
+ */
+export function formatCalendarDay(
+  day: number,
+  numeralStyle: CalendarNumeralStyleInput = 'arabic_indic'
+): string {
+  const value = Math.max(0, Math.trunc(Number.isFinite(day) ? day : 0));
+  const arabic = numeralStyle !== 'western';
+  return arabic ? toArabicDigits(value) : String(value);
+}
+
+/** Normalise `'arabic'` (legacy) to the canonical `'arabic_indic'`. */
+export function normalizeNumeralStyle(
+  style: CalendarNumeralStyleInput | undefined
+): CalendarNumeralStyle {
+  return style === 'western' ? 'western' : 'arabic_indic';
+}
+
 /** Display-order JS day indices for a given first day of week. */
 export function weekDisplayOrder(weekStartsOn: CalendarWeekStart): number[] {
   const start = weekStartsOn === 'sun' ? 0 : weekStartsOn === 'sat' ? 6 : 1;
@@ -452,7 +490,7 @@ export function weekdayDisplayIndex(date: Date, weekStartsOn: CalendarWeekStart)
 export interface CalendarLabelOptions {
   calendarLocale?: CalendarLocale;
   weekStartsOn?: CalendarWeekStart;
-  numeralStyle?: CalendarNumeralStyle;
+  numeralStyle?: CalendarNumeralStyleInput;
   hijriDayCount?: number;
 }
 
@@ -462,10 +500,12 @@ export interface CalendarLabelOptions {
  */
 export function buildCalendarLabels(options: CalendarLabelOptions = {}): CalendarLabelSet {
   const locale: CalendarLocale = options.calendarLocale ?? 'en';
-  const weekStartsOn: CalendarWeekStart =
-    options.weekStartsOn ?? (locale === 'en' ? 'mon' : 'sat');
-  const numeralStyle: CalendarNumeralStyle =
-    options.numeralStyle ?? (locale === 'en' ? 'western' : 'arabic');
+  const weekStartsOn: CalendarWeekStart = options.weekStartsOn ?? 'sat';
+  const numeralStyle: CalendarNumeralStyle = options.numeralStyle
+    ? normalizeNumeralStyle(options.numeralStyle)
+    : locale === 'en'
+      ? 'western'
+      : 'arabic_indic';
   const hijri = locale === 'hijri';
   const dayCount = hijri
     ? clamp(Math.trunc(options.hijriDayCount ?? 30), 29, 31)
@@ -495,10 +535,7 @@ export function buildCalendarLabels(options: CalendarLabelOptions = {}): Calenda
     monthsFull = hijri ? [...HIJRI_MONTHS] : [...AR_MONTHS];
   }
 
-  const days = Array.from({ length: dayCount }, (_, i) => {
-    const value = i + 1;
-    return numeralStyle === 'arabic' ? toArabicDigits(value) : String(value);
-  });
+  const days = Array.from({ length: dayCount }, (_, i) => formatCalendarDay(i + 1, numeralStyle));
 
   return {
     locale,
@@ -524,7 +561,7 @@ export const CALENDAR_EDGE_DATES: readonly PerpetualCalendarPreview[] = [
 
 /** Today's display date (month / day / display weekday) for the panel button. */
 export function calendarToday(
-  weekStartsOn: CalendarWeekStart = 'mon',
+  weekStartsOn: CalendarWeekStart = 'sat',
   now: Date = new Date()
 ): PerpetualCalendarPreview {
   return {
@@ -607,7 +644,12 @@ function textOutlines(
   const cached = TEXT_CACHE.get(key);
   if (cached) return cached;
 
-  const traced = vectorizeText({ text: clean, fontId: 'bold_classic', sizeMm: size });
+  const isArabic = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(clean);
+  const traced = vectorizeText({
+    text: clean,
+    fontId: isArabic ? 'arabic_naskh' : 'bold_classic',
+    sizeMm: size,
+  });
   let contours: { points: Point2D[]; isHole: boolean }[];
   if (traced && traced.contours.length > 0) {
     contours = traced.contours;
@@ -891,6 +933,10 @@ function createSession(t: number, config: JoineryConfig): Session {
     },
     recenter() {
       if (parts.length === 0) return [0, 0, 0];
+      // Re-seat once first: tab unions / hanger ears may have changed part
+      // bounds after `place()` captured the old bounds centre, and the stale
+      // transform would make the ground plane wander by that delta.
+      session.finalize();
       const bounds = computeAssemblyBounds(parts, t);
       const shift: [number, number, number] = [
         -bounds.centerX,
@@ -990,6 +1036,215 @@ function tabCentres(span: number, config: JoineryConfig, margin: number): number
   const pitch = width + gap;
   for (let i = 0; i < count; i++) centres.push(margin + width / 2 + i * pitch);
   return centres;
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Mounting / wall-hanging hardware                                          */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** Strict structural keep-out around every wall-hanging cut (mm). */
+export const CALENDAR_HANGER_EDGE_MARGIN_MM = 8.0;
+/** Required clearance from tracks / spacer channels / glued token discs. */
+export const CALENDAR_HANGER_CLEARANCE_MM = 5.0;
+export const KEYHOLE_ENTRY_D_MM = 8.5;
+export const KEYHOLE_SLOT_W_MM = 4.5;
+export const KEYHOLE_SLOT_H_MM = 7.0;
+export const KEYHOLE_TOTAL_H_MM = 14.0;
+export const WALL_ROUND_HOLE_D_MM = 5.0;
+export const WALL_TAB_HOLE_D_MM = 5.5;
+
+export interface CalendarMounting {
+  preset: PerpetualCalendarPresetId;
+  mountMode: Exclude<CalendarMountMode, 'auto'>;
+  wallEnabled: boolean;
+  deskEnabled: boolean;
+  /** Effective hardware style after keep-out fallbacks. */
+  wallHangerStyle: CalendarWallHangerStyle;
+  /** Rear board / plaque that carries the hanging hardware. */
+  rearPartId: string;
+  /** Laminated layers pierced by `round_holes_twin` (rear layer last). */
+  coaxialPartIds: string[];
+}
+
+const FLAT_DUAL_MOUNT_PRESETS: readonly PerpetualCalendarPresetId[] = [
+  'arch_rainbow_rings',
+  'desk_serpentine_slider',
+  'modern_cord_slider',
+];
+
+const THREE_LAYER_PRESETS: readonly PerpetualCalendarPresetId[] = [
+  'desk_serpentine_slider',
+  'wall_serpentine_pills',
+];
+
+const REAR_PART_BY_PRESET: Record<PerpetualCalendarPresetId, string> = {
+  arch_rainbow_rings: 'pc-board',
+  desk_serpentine_slider: 'pc-back',
+  wall_serpentine_pills: 'pc-back',
+  honeycomb_wedge: 'pc-board',
+  modern_cord_slider: 'pc-board',
+  arch_cross_stand: 'pc-board',
+  executive_rail_slider: 'pc-plaque',
+};
+
+/**
+ * Resolve the physical mounting contract.
+ *
+ * `auto` follows the product family: the wall serpentine board is wall-only
+ * (with optional removable feet); the three flat-backed upright boards are
+ * `desk_and_wall`; the angled wedge / cross-stand / executive presets are
+ * `desk` unless the user explicitly asks for wall hardware.
+ */
+export function resolveCalendarMounting(
+  options: PerpetualCalendarOptions = {}
+): CalendarMounting {
+  const preset = options.preset ?? 'arch_rainbow_rings';
+  const requested = options.mountMode ?? 'auto';
+  const mountMode: Exclude<CalendarMountMode, 'auto'> =
+    requested !== 'auto'
+      ? requested
+      : preset === 'wall_serpentine_pills'
+        ? 'wall'
+        : FLAT_DUAL_MOUNT_PRESETS.includes(preset)
+          ? 'desk_and_wall'
+          : 'desk';
+  const wallEnabled = mountMode === 'wall' || mountMode === 'desk_and_wall';
+  const requestedHanger = options.wallHangerStyle ?? 'keyhole_twin';
+  let wallHangerStyle: CalendarWallHangerStyle = wallEnabled ? requestedHanger : 'none';
+  if (wallEnabled) {
+    // A through-hole hanger needs 8 mm of land above it plus 5 mm of clear
+    // height below. Only the two flat serpentine backers have that at the top
+    // (the arch apex is curved, the wedge / cross / cord / rail boards carry
+    // the weekday row or rail within ~15 mm of the edge). Every other preset
+    // falls back to the integrated top ear, which sits outside the board and
+    // keeps the front face clean.
+    const topHoleSafe = preset === 'desk_serpentine_slider' || preset === 'wall_serpentine_pills';
+    if (!topHoleSafe && wallHangerStyle !== 'none' && wallHangerStyle !== 'top_tab_hole') {
+      wallHangerStyle = 'top_tab_hole';
+    }
+  }
+  const rearPartId = REAR_PART_BY_PRESET[preset] ?? 'pc-board';
+  const coaxialPartIds =
+    wallHangerStyle === 'round_holes_twin' && THREE_LAYER_PRESETS.includes(preset)
+      ? ['pc-front', 'pc-spacer', 'pc-back']
+      : [rearPartId];
+  return {
+    preset,
+    mountMode,
+    wallEnabled,
+    deskEnabled: mountMode === 'desk' || mountMode === 'desk_and_wall',
+    wallHangerStyle,
+    rearPartId,
+    coaxialPartIds,
+  };
+}
+
+/** A 14 mm keyhole: Ø8.5 entry circle → 4.5 × 7 shaft (1.5 mm overlap). */
+function keyholePts(cx: number, cy: number): Point2D[] {
+  const bottom = cy - KEYHOLE_TOTAL_H_MM / 2;
+  const entry = circlePts(cx, bottom + KEYHOLE_ENTRY_D_MM / 2, KEYHOLE_ENTRY_D_MM / 2, 28);
+  const shaftBottom = bottom + (KEYHOLE_TOTAL_H_MM - KEYHOLE_SLOT_H_MM);
+  const shaft = roundedRectPoints(
+    cx - KEYHOLE_SLOT_W_MM / 2,
+    shaftBottom,
+    KEYHOLE_SLOT_W_MM,
+    KEYHOLE_SLOT_H_MM,
+    KEYHOLE_SLOT_W_MM / 2,
+    10
+  );
+  return unionRects([entry, shaft]);
+}
+
+interface HangerTarget {
+  /** Rear layer (board / backer / plaque). */
+  part: Part2D;
+  /** Front→rear layers for coaxial round holes (optional). */
+  coaxial?: Part2D[];
+  x0: number;
+  x1: number;
+  topY: number;
+  /** Optional safe vertical centre for the twin Ø5 hanging holes. */
+  roundHoleY?: number;
+}
+
+/** Cut the resolved wall-hanging hardware into the rear board. */
+function applyWallHangers(session: Session, options: PerpetualCalendarOptions, target: HangerTarget): void {
+  const mounting = resolveCalendarMounting(options);
+  if (!mounting.wallEnabled || mounting.wallHangerStyle === 'none') return;
+  const { part, x0, x1, topY } = target;
+  const width = Math.max(1, x1 - x0);
+  const inset = Math.max(14, Math.min(28, width * 0.09));
+  const corners = [x0 + inset, x1 - inset];
+
+  if (mounting.wallHangerStyle === 'keyhole_twin' || mounting.wallHangerStyle === 'keyhole_center') {
+    const centres =
+      mounting.wallHangerStyle === 'keyhole_twin' ? corners : [(x0 + x1) / 2];
+    const cy = topY - CALENDAR_HANGER_EDGE_MARGIN_MM - KEYHOLE_TOTAL_H_MM / 2;
+    const spacer = target.coaxial?.find((layer) => layer.id === 'pc-spacer');
+    centres.forEach((cx, index) => {
+      const suffix = centres.length === 1 ? 'center' : index === 0 ? 'l' : 'r';
+      session.hole(
+        part,
+        centres.length === 1 ? 'pc-hanger-keyhole-center' : `pc-hanger-keyhole-${suffix}`,
+        keyholePts(cx, cy)
+      );
+      // The screw head passes through the rear keyhole into the hollow between
+      // the laminate; a hidden spacer relief (never the visible faceplate) lets
+      // the head travel the full keyhole height without bottoming out.
+      if (spacer) {
+        session.hole(
+          spacer,
+          `pc-spacer-hanger-relief-${suffix}`,
+          roundedRectPoints(
+            cx - KEYHOLE_ENTRY_D_MM / 2,
+            cy - KEYHOLE_TOTAL_H_MM / 2,
+            KEYHOLE_ENTRY_D_MM,
+            KEYHOLE_TOTAL_H_MM,
+            KEYHOLE_ENTRY_D_MM / 2,
+            16
+          )
+        );
+      }
+    });
+    return;
+  }
+
+  if (mounting.wallHangerStyle === 'round_holes_twin') {
+    const cy = target.roundHoleY ?? topY - CALENDAR_HANGER_EDGE_MARGIN_MM - WALL_ROUND_HOLE_D_MM / 2;
+    const layers = target.coaxial && target.coaxial.length > 0 ? target.coaxial : [part];
+    layers.forEach((layer) => {
+      corners.forEach((cx, index) => {
+        session.hole(
+          layer,
+          `${layer.id === part.id ? 'pc' : layer.id}-hanger-round-${index === 0 ? 'l' : 'r'}`,
+          circlePts(cx, cy, WALL_ROUND_HOLE_D_MM / 2, 24)
+        );
+      });
+    });
+    return;
+  }
+
+  // Integrated rounded hanging ear above the top edge + Ø5.5 through hole.
+  const cx = (x0 + x1) / 2;
+  const earW = WALL_TAB_HOLE_D_MM + 2 * CALENDAR_HANGER_EDGE_MARGIN_MM + 3;
+  const earRise = WALL_TAB_HOLE_D_MM + 2 * CALENDAR_HANGER_EDGE_MARGIN_MM + 8.5;
+  session.addTabPoly(part, roundedRectPoints(cx - earW / 2, topY - 2, earW, earRise + 2, 6, 14));
+  session.hole(
+    part,
+    'pc-hanger-tab',
+    circlePts(cx, topY + earRise - CALENDAR_HANGER_EDGE_MARGIN_MM - WALL_TAB_HOLE_D_MM / 2, WALL_TAB_HOLE_D_MM / 2, 24)
+  );
+}
+
+/* Label auto-fit: keep the vector bbox ≥ 1.9 mm inside every token bbox. */
+const TOKEN_LABEL_PAD_MM = 1.9;
+
+function tokenLabelBox(size: number): { w: number; h: number } {
+  const safe = Math.max(6, size);
+  return {
+    w: Math.max(6, Math.min(safe * 0.78, safe - 2 * TOKEN_LABEL_PAD_MM)),
+    h: Math.max(6, Math.min(safe * 0.62, safe - 2 * TOKEN_LABEL_PAD_MM)),
+  };
 }
 
 /* ══════════════════════════════════════════════════════════════════════════ */
@@ -1158,6 +1413,9 @@ function buildArchRainbowRings(ctx: PresetContext): PresetResult {
     ]);
   }
 
+  /* ── Wall-hanging hardware (desk_and_wall for the flat arch) ───────────── */
+  applyWallHangers(s, options, { part: board, x0: 0, x1: W, topY: H });
+
   /* ── Glue-alignment guides (engrave, front face) ───────────────────────── */
   for (const guide of layout.guides) {
     s.engrave(board, `pc-guide-${guide.cx.toFixed(2)}-${guide.cy.toFixed(2)}`, circlePts(guide.cx, guide.cy, guide.r, 36));
@@ -1182,7 +1440,8 @@ function buildArchRainbowRings(ctx: PresetContext): PresetResult {
       { position: [0, 0, 0], rotation: [0, 0, 0] }
     );
     const textSize = spec.kind === 'day' ? spec.size * 0.52 : spec.size * 0.34;
-    s.text(part, `${spec.id}-label`, spec.label, 0, 0, spec.size * 0.78, spec.size * 0.62, textSize);
+    const labelBox = tokenLabelBox(spec.size);
+    s.text(part, `${spec.id}-label`, spec.label, 0, 0, labelBox.w, labelBox.h, textSize);
     s.place(part, [0, 0], toWorld([spec.cx, spec.cy], tokenZ), [0, 0, 0], [0, 0, 1]);
     s.add(part);
     tokenParts.push({ spec, part });
@@ -1619,6 +1878,18 @@ function buildDeskSerpentineSlider(ctx: PresetContext): PresetResult {
   const frontPlate = boardPart('pc-front', 'Track faceplate', 'واجهة المسارات', t, plateOutline, []);
   s.add(frontPlate);
 
+  /* ── Wall-hanging hardware (rear backer; coaxial through the laminate) ─── */
+  applyWallHangers(s, options, {
+    part: backPlate,
+    coaxial: [frontPlate, spacerPlate, backPlate],
+    x0: 0,
+    x1: W,
+    topY: H,
+    // Twin Ø5 holes sit in the solid bridge between the weekday and month
+    // channels, giving >= 5 mm clearance to both channels and the charms.
+    roundHoleY: (weekdayY + monthRows[0].y) / 2,
+  });
+
   /* ── Front tracks (cut) + spacer channels (wider) ─────────────────────── */
   const slotW = trackW;
   const channelW = trackW + 6;
@@ -1780,17 +2051,15 @@ function buildDeskSerpentineSlider(ctx: PresetContext): PresetResult {
 /*  PRESET 3 — wall_serpentine_pills  «تقويم حائط بالمسارات المتعرجة والكبسولات» */
 /* ══════════════════════════════════════════════════════════════════════════ */
 
-function keyholePts(cx: number, cy: number, holeD: number, slotW: number, slotH: number): Point2D[] {
-  const circle = circlePts(cx, cy, holeD / 2, 28);
-  const slot = roundedRectPoints(cx - slotW / 2, cy - slotW / 2, slotW, slotH + slotW, slotW / 2, 10);
-  return unionRects([circle, slot]);
-}
-
 function buildWallSerpentinePills(ctx: PresetContext): PresetResult {
   const { options, t, W, H, labels } = ctx;
   const s = ctx.session;
   const trackW = ctx.trackW;
-  const feetOn = options.includeDeskFeet === true || options.mountStyle === 'desk';
+  const mounting = resolveCalendarMounting(options);
+  const feetOn =
+    options.includeDeskFeet === true ||
+    mounting.deskEnabled ||
+    options.mountStyle === 'desk';
   const baseY = feetOn ? t : 0;
 
   /* ── Left weekday pill column ─────────────────────────────────────────── */
@@ -1949,12 +2218,14 @@ function buildWallSerpentinePills(ctx: PresetContext): PresetResult {
   const frontPlate = boardPart('pc-front', 'Track faceplate', 'واجهة المسارات', t, plateOutline, []);
   s.add(frontPlate);
 
-  /* ── Twin rear keyhole hanging slots (cut through the backer) ─────────── */
-  const keyholeY = H - 34;
-  for (const side of [-1, 1]) {
-    const kx = W / 2 + side * Math.min(110, W * 0.3);
-    s.hole(backPlate, `pc-keyhole-${side > 0 ? 'r' : 'l'}`, keyholePts(kx, keyholeY, 12, 6.4, 18));
-  }
+  /* ── Wall-hanging hardware (rear backer; coaxial through the laminate) ─── */
+  applyWallHangers(s, options, {
+    part: backPlate,
+    coaxial: [frontPlate, spacerPlate, backPlate],
+    x0: 0,
+    x1: W,
+    topY: H,
+  });
 
   /* ── Tracks: cut faceplate slots + wider spacer channels ──────────────── */
   const channelW = trackW + 6;
@@ -2310,6 +2581,9 @@ function buildHoneycombWedge(ctx: PresetContext): PresetResult {
   }
   s.hole(board, 'pc-cord-hole', circlePts(W - 14, H - 14, 1.25, 24));
 
+  /* ── Wall-hanging hardware (desk-only by default) ─────────────────────── */
+  applyWallHangers(s, options, { part: board, x0: 0, x1: W, topY: H });
+
   /* ── Glue guides ──────────────────────────────────────────────────────── */
   for (const guide of layout.guides) {
     s.engrave(
@@ -2345,7 +2619,8 @@ function buildHoneycombWedge(ctx: PresetContext): PresetResult {
       [],
       { position: [0, 0, 0], rotation: [0, 0, 0] }
     );
-    s.text(tile, `pc-day-${i + 1}-label`, labels.days[i], 0, 0, tileR * 1.35, tileR * 1.2, tileR * 1.05);
+    const labelBox = tokenLabelBox(Math.min(Math.sqrt(3) * tileR, 2 * tileR));
+    s.text(tile, `pc-day-${i + 1}-label`, labels.days[i], 0, 0, labelBox.w, labelBox.h, tileR * 1.05);
     s.place(tile, [0, 0], boardWorldPoint(c.x, c.y, t), boardRotation, [0, sinT, cosT]);
     s.add(tile);
   });
@@ -2792,6 +3067,10 @@ function buildModernCordSlider(ctx: PresetContext): PresetResult {
   for (const cx of tabCentresX) {
     s.addTabPoly(board, tagPts(cx - tabW / 2, -2 * t, tabW, 2 * t + 1));
   }
+
+  /* ── Wall-hanging hardware (desk_and_wall by default) ─────────────────── */
+  applyWallHangers(s, options, { part: board, x0: 0, x1: W, topY: H });
+
   s.hole(board, 'pc-cord-anchor', circlePts(anchor.x, anchor.y, 1.5, 24));
   s.hole(
     board,
@@ -2822,7 +3101,8 @@ function buildModernCordSlider(ctx: PresetContext): PresetResult {
       position: [0, 0, 0],
       rotation: [0, 0, 0],
     });
-    s.text(part, `${id}-label`, label, 0, 0, discDay * 0.76, discDay * 0.6, kind === 'day' ? discDay * 0.5 : discDay * 0.33);
+    const labelBox = tokenLabelBox(discDay);
+    s.text(part, `${id}-label`, label, 0, 0, labelBox.w, labelBox.h, kind === 'day' ? discDay * 0.5 : discDay * 0.33);
     s.place(part, [0, 0], toWorld(cx, cy, tokenZ), [0, 0, 0], [0, 0, 1]);
     s.add(part);
   };
@@ -3126,6 +3406,9 @@ function buildArchCrossStand(ctx: PresetContext): PresetResult {
   s.add(board);
   s.place(board, [W / 2, 0], [0, yAnchor, zBoard], boardRotation, [0, sinT, cosT]);
 
+  /* ── Wall-hanging hardware (desk-only by default) ─────────────────────── */
+  applyWallHangers(s, options, { part: board, x0: 0, x1: W, topY: H });
+
   /* ── Glue guides + raised title overlay ───────────────────────────────── */
   for (const guide of layout.guides) {
     s.engrave(board, `pc-guide-${guide.cx.toFixed(2)}-${guide.cy.toFixed(2)}`, circlePts(guide.cx, guide.cy, guide.r, 32));
@@ -3139,7 +3422,8 @@ function buildArchCrossStand(ctx: PresetContext): PresetResult {
       rotation: [0, 0, 0],
     });
     const textSize = kind === 'day' ? discD * 0.5 : kind === 'weekday' ? discD * 0.44 : discD * 0.32;
-    s.text(part, `${id}-label`, label, 0, 0, discD * 0.78, discD * 0.62, textSize);
+    const labelBox = tokenLabelBox(discD);
+    s.text(part, `${id}-label`, label, 0, 0, labelBox.w, labelBox.h, textSize);
     s.place(part, [0, 0], boardWorldPoint(cx, cy, tokenZ), boardRotation, [0, sinT, cosT]);
     s.add(part);
   };
@@ -3377,6 +3661,9 @@ function buildExecutiveRailSlider(ctx: PresetContext): PresetResult {
   for (const cx of tabCentresX) {
     s.addTabPoly(plaque, tagPts(cx - tabW / 2, -tau, tabW, tau + 1));
   }
+
+  /* ── Wall-hanging hardware (desk-only by default) ─────────────────────── */
+  applyWallHangers(s, options, { part: plaque, x0: 0, x1: W, topY: H });
 
   /* ── Rail slots in the plaque + engraved labels under every rail ──────── */
   for (const row of rows) {
@@ -3779,8 +4066,7 @@ function resolveCalendarOptions(
     weekStartsOn: merged.weekStartsOn,
     numeralStyle: merged.numeralStyle,
     hijriDayCount: merged.hijriDayCount,
-  });
-  return { preset, t, W, H, baseD, tilt, config, labels, options: merged };
+  });  return { preset, t, W, H, baseD, tilt, config, labels, options: merged };
 }
 
 function createContext(

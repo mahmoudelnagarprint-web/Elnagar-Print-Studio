@@ -10540,6 +10540,8 @@ import {
   perpetualCalendarPreviewMoves,
   buildCalendarLabels,
   calendarToday,
+  formatCalendarDay,
+  resolveCalendarMounting,
   parseCalendarTokenPartId,
   PERPETUAL_CALENDAR_PRESETS,
   PERPETUAL_CALENDAR_PRESET_LIST,
@@ -10551,7 +10553,8 @@ import { verifyAssemblyGrounding, computeGrounding, computeAssemblyBounds } from
 import { exportPartsToSvgSheet, verifySvgExportResult } from './src/engine-2d/svg-export-engine';
 export {
   perpetualCalendarGenerator, perpetualCalendarLayout, perpetualCalendarAudit,
-  perpetualCalendarPreviewMoves, buildCalendarLabels, calendarToday,
+  perpetualCalendarPreviewMoves, buildCalendarLabels, calendarToday, formatCalendarDay,
+  resolveCalendarMounting,
   parseCalendarTokenPartId, PERPETUAL_CALENDAR_PRESETS, PERPETUAL_CALENDAR_PRESET_LIST,
   PERPETUAL_CALENDAR_DEFAULTS, PERPETUAL_DECOR_SLOTS,
   DEFAULT_JOINERY_CONFIG, partLocalToWorld, normalizeJoineryConfig,
@@ -10674,7 +10677,7 @@ async function verifyPerpetualCalendar(root, opts = {}) {
     const expectedMonthsFull = locale === 'en' ? PC_EXPECT.enMonthsFull : expectedMonths;
     if (JSON.stringify(labels.monthsFull) !== JSON.stringify(expectedMonthsFull)) fail(label, 'full month labels mismatch');
     // Exact numerals.
-    const expectArabic = locale !== 'en' && numeralStyle !== 'western';
+    const expectArabic = labels.numeralStyle === 'arabic_indic';
     for (let i = 0; i < expectedDays; i++) {
       const expected = expectArabic ? pcArabicNumber(i + 1) : String(i + 1);
       if (labels.days[i] !== expected) {
@@ -10691,6 +10694,8 @@ async function verifyPerpetualCalendar(root, opts = {}) {
     for (const weekStartsOn of ['sat', 'sun', 'mon']) {
       checkLabels(locale, weekStartsOn);
     }
+    // Numeral style is independent of locale: both overrides must be honoured.
+    checkLabels(locale, 'sat', locale === 'en' ? 'arabic_indic' : 'western');
     // Hijri 31-day toggle must produce a clean unique 31-day set.
     if (locale === 'hijri') {
       const l31 = mod.buildCalendarLabels({ calendarLocale: 'hijri', hijriDayCount: 31 });
@@ -10698,6 +10703,128 @@ async function verifyPerpetualCalendar(root, opts = {}) {
       if (!l31.days.every((s) => s.trim().length > 0)) fail('labels/hijri31', 'empty hijri day label');
     }
   }
+
+  /* ── day formatter + Saturday-first defaults + 3D index mapping ───────── */
+  for (let digit = 0; digit <= 9; digit++) {
+    if (mod.formatCalendarDay(digit, 'arabic_indic') !== PC_EXPECT.arabicDigits[digit]) {
+      fail('formatCalendarDay', `digit ${digit} != ${PC_EXPECT.arabicDigits[digit]}`);
+    }
+  }
+  for (let day = 1; day <= 31; day++) {
+    if (mod.formatCalendarDay(day, 'arabic_indic') !== pcArabicNumber(day)) {
+      fail('formatCalendarDay', `day ${day} != ${pcArabicNumber(day)}`);
+    }
+    if (mod.formatCalendarDay(day, 'western') !== String(day)) fail('formatCalendarDay', `western day ${day} wrong`);
+  }
+
+  const defaults = mod.PERPETUAL_CALENDAR_DEFAULTS;
+  if (defaults.weekStartsOn !== 'sat') fail('defaults', `weekStartsOn "${defaults.weekStartsOn}" (expected sat)`);
+  if (defaults.mountMode !== 'auto') fail('defaults', `mountMode "${defaults.mountMode}" (expected auto)`);
+  if (defaults.wallHangerStyle !== 'keyhole_twin') fail('defaults', `wallHangerStyle "${defaults.wallHangerStyle}" (expected keyhole_twin)`);
+
+  for (const preset of presetIds) {
+    for (const locale of ['en', 'ar', 'hijri']) {
+      const layout = mod.perpetualCalendarLayout({ preset, calendarLocale: locale });
+      if (layout.labels.weekStartsOn !== 'sat') fail(`saturday/${preset}/${locale}`, `weekStartsOn ${layout.labels.weekStartsOn}`);
+      const saturday = locale === 'en' ? 'SAT' : 'السبت';
+      if (layout.labels.weekdaysShort[0] !== saturday) {
+        fail(`saturday/${preset}/${locale}`, `weekdaysShort[0] "${layout.labels.weekdaysShort[0]}" != "${saturday}"`);
+      }
+      const firstWeekdayToken = layout.tokens.find((token) => token.kind === 'weekday' && token.index === 0);
+      const saturdayVariants = [
+        layout.labels.weekdaysShort[0],
+        layout.labels.weekdaysFull[0],
+        layout.labels.weekdayInitials[0],
+      ];
+      if (!firstWeekdayToken || !saturdayVariants.includes(firstWeekdayToken.label)) {
+        fail(`saturday/${preset}/${locale}`, `weekday token 0 label "${firstWeekdayToken?.label}" is not the Saturday label (${saturdayVariants.join(' / ')})`);
+      }
+    }
+  }
+
+  // Saturday = index 0, Sunday = 1 … Friday = 6 for `weekStartsOn: 'sat'`.
+  const saturday = mod.calendarToday('sat', new Date(2026, 0, 3));
+  const sunday = mod.calendarToday('sat', new Date(2026, 0, 4));
+  const friday = mod.calendarToday('sat', new Date(2026, 0, 9));
+  if (saturday.weekday !== 0) fail('saturday/today', `2026-01-03 weekday ${saturday.weekday} (expected 0)`);
+  if (sunday.weekday !== 1) fail('saturday/today', `2026-01-04 weekday ${sunday.weekday} (expected 1)`);
+  if (friday.weekday !== 6) fail('saturday/today', `2026-01-09 weekday ${friday.weekday} (expected 6)`);
+  for (const preset of presetIds) {
+    const options = { preset, weekStartsOn: 'sat', thickness: baseThickness, joinery: mod.DEFAULT_JOINERY_CONFIG };
+    const layout = mod.perpetualCalendarLayout(options);
+    const weekdayMover =
+      layout.sliders.find((slider) => slider.slot === 'weekday' || slider.slot === 'pill' || slider.slot === 'hex') ??
+      layout.movers?.find((mover) => mover.slot === 'weekday');
+    const weekdayRing = layout.rings.find((ring) => ring.slot === 'weekday');
+    const moves = mod.perpetualCalendarPreviewMoves(options, { weekday: 0 });
+    if (weekdayRing && moves[weekdayRing.id]?.translate.some((v) => Math.abs(v) > 1e-6)) {
+      fail(`saturday/preview/${preset}`, `weekday 0 ring is not at the Saturday token`);
+    }
+    if (weekdayMover) {
+      const move = moves[weekdayMover.partIds[0]];
+      if (!move || move.translate.some((v) => Math.abs(v) > 1e-6)) {
+        fail(`saturday/preview/${preset}`, 'weekday 0 slider is not at the Saturday token');
+      }
+    }
+  }
+
+  /* ── Arabic-Indic label fit: 31 unique days, 12 unique months, no overflow ── */
+  const labelFitAudit = (label, preset) => {
+    const options = {
+      preset,
+      thickness: baseThickness,
+      calendarLocale: 'ar',
+      numeralStyle: 'arabic_indic',
+      joinery: mod.DEFAULT_JOINERY_CONFIG,
+    };
+    const layout = mod.perpetualCalendarLayout(options);
+    if (layout.labels.days.length !== 31) fail(label, `${layout.labels.days.length} day labels (expected 31)`);
+    if (new Set(layout.labels.days).size !== 31) fail(label, 'duplicate Arabic-Indic day labels');
+    if (layout.labels.monthsShort.length !== 12 || new Set(layout.labels.monthsShort).size !== 12) fail(label, 'Arabic month set is not 12 unique labels');
+    layout.labels.days.forEach((day, index) => {
+      if (!/^[\u0660-\u0669]+$/.test(day)) fail(label, `day ${index + 1} "${day}" is not Arabic-Indic`);
+    });
+    const expectedDays = Array.from({ length: 31 }, (_, i) => pcArabicNumber(i + 1));
+    if (JSON.stringify(layout.labels.days) !== JSON.stringify(expectedDays)) fail(label, 'day numeral sequence mismatch');
+    if (JSON.stringify(layout.labels.monthsShort) !== JSON.stringify(PC_EXPECT.arMonths)) fail(label, 'Arabic month sequence mismatch');
+
+    const parts = mod.perpetualCalendarGenerator(options, mod.DEFAULT_JOINERY_CONFIG);
+    let groups = 0;
+    let empty = 0;
+    let overflow = 0;
+    for (const part of parts) {
+      const texts = part.contours.filter((c) => c.layer === 'engrave' && /-[oh]\d+$/.test(c.id));
+      if (texts.length === 0) continue;
+      const ids = [...new Set(texts.map((c) => c.id.replace(/-[oh]\d+$/, '')))];
+      const tokenPart = /^pc-(day|month|weekday)-\d+$/.test(part.id);
+      for (const id of ids) {
+        const contours = texts.filter((c) => c.id.startsWith(id + '-'));
+        groups += 1;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const contour of contours) {
+          for (const [x, y] of contour.points) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+          }
+        }
+        if (!(maxX - minX > 0.05) || !(maxY - minY > 0.05)) empty += 1;
+        const b = part.bounds;
+        if (minX < b.minX - 1e-6 || minY < b.minY - 1e-6 || maxX > b.maxX + 1e-6 || maxY > b.maxY + 1e-6) {
+          overflow += 1;
+        }
+        if (tokenPart) {
+          const pad = Math.min(minX - b.minX, b.maxX - maxX, minY - b.minY, b.maxY - maxY);
+          if (pad < 1.8 - 1e-6) fail(label, `${id} padding ${pad.toFixed(3)} mm < 1.8 mm`);
+        }
+      }
+    }
+    if (groups < 43) fail(label, `only ${groups} label groups (expected >= 43)`);
+    if (empty > 0) fail(label, `${empty} empty label contour group(s)`);
+    if (overflow > 0) fail(label, `${overflow} label group(s) overflow their part`);
+  };
+  for (const preset of presetIds) labelFitAudit(`arabic-labels/${preset}`, preset);
 
   /* ── topology audit (same contract as every other native suite) ───────── */
   const topologyAudit = (label, parts) => {
@@ -11033,6 +11160,174 @@ async function verifyPerpetualCalendar(root, opts = {}) {
     if (!audit.sizeParity) fail(label, 'svg reports sizeParity = false');
   };
 
+  /* ── wall-hanging hardware: dimensions, margins, clearances, coaxial ───── */
+  const hangerAudit = (label, parts, options) => {
+    const mounting = mod.resolveCalendarMounting(options);
+    const byId = new Map(parts.map((p) => [p.id, p]));
+    const boxOf = (contour) => {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const [x, y] of contour.points) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+      return { minX, minY, maxX, maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+    };
+    const gap = (a, b) => Math.hypot(
+      Math.max(0, b.minX - a.maxX, a.minX - b.maxX),
+      Math.max(0, b.minY - a.maxY, a.minY - b.maxY)
+    );
+    const padOf = (box, partBox) => Math.min(
+      box.minX - partBox.minX,
+      partBox.maxX - box.maxX,
+      box.minY - partBox.minY,
+      partBox.maxY - box.maxY
+    );
+    const hangersIn = (part) => part.contours.filter((c) => /hanger/.test(c.id));
+
+    if (!mounting.wallEnabled || mounting.wallHangerStyle === 'none') {
+      for (const part of parts) {
+        if (hangersIn(part).length > 0) fail(label, `unexpected hanger cut on ${part.id} for mountMode ${mounting.mountMode}`);
+      }
+      return;
+    }
+
+    const rear = byId.get(mounting.rearPartId);
+    if (!rear) {
+      fail(label, `rear hanger part ${mounting.rearPartId} is missing`);
+      return;
+    }
+    const rearBox = rear.bounds;
+    const style = mounting.wallHangerStyle;
+    const rearKeyholes = rear.contours.filter((c) => /^pc-hanger-keyhole-/.test(c.id));
+    const rearRounds = rear.contours.filter((c) => /^pc-hanger-round-/.test(c.id));
+    const rearTabs = rear.contours.filter((c) => c.id === 'pc-hanger-tab');
+
+    if (style === 'keyhole_twin' || style === 'keyhole_center') {
+      const expected = style === 'keyhole_twin' ? 2 : 1;
+      if (rearKeyholes.length !== expected) fail(label, `${style}: ${rearKeyholes.length} keyhole(s) (expected ${expected})`);
+      const boxes = [];
+      for (const hole of rearKeyholes) {
+        if (!hole.closed || !hole.isHole) fail(label, `${hole.id} is not a closed hole`);
+        const box = boxOf(hole);
+        boxes.push(box);
+        const w = box.maxX - box.minX;
+        const h = box.maxY - box.minY;
+        if (Math.abs(w - 8.5) > 0.2) fail(label, `${hole.id}: entry width ${w.toFixed(3)} != 8.5`);
+        if (Math.abs(h - 14) > 0.2) fail(label, `${hole.id}: total height ${h.toFixed(3)} != 14`);
+        if (Math.abs(box.maxY - box.cy - 7) > 0.2) fail(label, `${hole.id}: upper slot height != 7`);
+        const upper = hole.points.filter(([x, y]) => y > box.cy + 2.5);
+        if (upper.length < 3) fail(label, `${hole.id}: missing upper slot`);
+        else {
+          const xs = upper.map(([x]) => x);
+          const slotW = Math.max(...xs) - Math.min(...xs);
+          if (Math.abs(slotW - 4.5) > 0.25) fail(label, `${hole.id}: slot width ${slotW.toFixed(3)} != 4.5`);
+        }
+        const pad = padOf(box, rearBox);
+        if (pad < 8 - 1e-6) fail(label, `${hole.id}: margin ${pad.toFixed(3)} mm < 8 mm`);
+      }
+      if (style === 'keyhole_twin' && boxes.length === 2) {
+        const mid = (boxes[0].cx + boxes[1].cx) / 2;
+        if (Math.abs(mid - (rearBox.minX + rearBox.maxX) / 2) > 0.5) fail(label, 'twin keyholes are not symmetric');
+      } else if (style === 'keyhole_center' && boxes.length === 1) {
+        if (Math.abs(boxes[0].cx - (rearBox.minX + rearBox.maxX) / 2) > 0.5) fail(label, 'centre keyhole is not centred');
+      }
+      for (const part of parts) {
+        if (part.id !== rear.id && part.contours.some((c) => /hanger-keyhole/.test(c.id))) {
+          fail(label, `keyhole profile was cut into ${part.id} (must be rear-only)`);
+        }
+      }
+      const front = byId.get('pc-front');
+      if (front && front.contours.some((c) => /hanger/.test(c.id))) fail(label, 'front faceplate is not clean (hanger cut found)');
+      const spacer = byId.get('pc-spacer');
+      if (spacer) {
+        const reliefs = spacer.contours.filter((c) => /hanger-relief/.test(c.id));
+        if (reliefs.length !== rearKeyholes.length) fail(label, `spacer has ${reliefs.length} relief(s) for ${rearKeyholes.length} keyhole(s)`);
+        for (const box of boxes) {
+          const match = reliefs.find((c) => Math.abs(boxOf(c).cx - box.cx) < 0.5);
+          if (!match) {
+            fail(label, `spacer relief missing for keyhole at x=${box.cx.toFixed(2)}`);
+            continue;
+          }
+          const rb = boxOf(match);
+          if (
+            rb.minX > box.minX + 0.05 || rb.maxX < box.maxX - 0.05 ||
+            rb.minY > box.minY + 0.05 || rb.maxY < box.maxY - 0.05
+          ) {
+            fail(label, `spacer relief does not clear the keyhole at x=${box.cx.toFixed(2)}`);
+          }
+        }
+      }
+      if (rearTabs.length > 0 || rearRounds.length > 0) fail(label, 'mixed hanger styles on the rear plate');
+      return;
+    }
+
+    if (style === 'round_holes_twin') {
+      const layerIds = mounting.coaxialPartIds.length > 0 ? mounting.coaxialPartIds : [mounting.rearPartId];
+      const perLayer = [];
+      for (const id of layerIds) {
+        const part = byId.get(id);
+        if (!part) {
+          fail(label, `round-hole layer ${id} is missing`);
+          continue;
+        }
+        const holes = part.contours.filter((c) => /hanger-round/.test(c.id));
+        if (holes.length !== 2) fail(label, `${id}: ${holes.length} Ø5 hole(s) (expected 2)`);
+        const boxes = [];
+        for (const hole of holes) {
+          if (!hole.closed || !hole.isHole) fail(label, `${hole.id} is not a closed hole`);
+          const box = boxOf(hole);
+          boxes.push(box);
+          const w = box.maxX - box.minX;
+          const h = box.maxY - box.minY;
+          if (Math.abs(w - 5) > 0.1 || Math.abs(h - 5) > 0.1) fail(label, `${hole.id}: Ø${w.toFixed(2)}x${h.toFixed(2)} != 5.0`);
+          const pad = padOf(box, part.bounds);
+          if (pad < 8 - 1e-6) fail(label, `${hole.id}: margin ${pad.toFixed(3)} mm < 8 mm`);
+        }
+        for (const other of part.contours) {
+          if (!/track|channel/.test(other.id) || other.isHole === false) continue;
+          const ob = boxOf(other);
+          for (const box of boxes) {
+            const g = gap(box, ob);
+            if (g < 5 - 1e-6) fail(label, `${part.id}: Ø5 hole is only ${g.toFixed(3)} mm from ${other.id}`);
+          }
+        }
+        perLayer.push(boxes);
+      }
+      if (perLayer.length === layerIds.length && perLayer.every((boxes) => boxes.length === 2)) {
+        for (let i = 1; i < perLayer.length; i++) {
+          for (let h = 0; h < 2; h++) {
+            const a = perLayer[0][h];
+            const b = perLayer[i][h];
+            if (Math.abs(a.cx - b.cx) > 0.001 || Math.abs(a.cy - b.cy) > 0.001) {
+              fail(label, `round holes on ${layerIds[0]} and ${layerIds[i]} are not coaxial (${Math.abs(a.cx - b.cx).toFixed(4)}, ${Math.abs(a.cy - b.cy).toFixed(4)} mm)`);
+            }
+          }
+        }
+      }
+      if (rearTabs.length > 0 || rearKeyholes.length > 0) fail(label, 'mixed hanger styles on the rear plate');
+      return;
+    }
+
+    // top_tab_hole: one integrated rounded ear above the top edge + Ø5.5 hole.
+    if (rearTabs.length !== 1) fail(label, `top_tab_hole: ${rearTabs.length} tab hole(s) (expected 1)`);
+    else {
+      const hole = rearTabs[0];
+      if (!hole.closed || !hole.isHole) fail(label, `${hole.id} is not a closed hole`);
+      const box = boxOf(hole);
+      const w = box.maxX - box.minX;
+      const h = box.maxY - box.minY;
+      if (Math.abs(w - 5.5) > 0.15 || Math.abs(h - 5.5) > 0.15) fail(label, `${hole.id}: Ø${w.toFixed(2)}x${h.toFixed(2)} != 5.5`);
+      const pad = padOf(box, rearBox);
+      if (pad < 8 - 1e-6) fail(label, `${hole.id}: margin ${pad.toFixed(3)} mm < 8 mm`);
+      const topY = mod.perpetualCalendarLayout(options).height;
+      if (rearBox.maxY < topY + 15) fail(label, `${hole.id}: hanging ear does not rise above the top edge (${(rearBox.maxY - topY).toFixed(2)} mm)`);
+      if (Math.abs(box.cx - (rearBox.minX + rearBox.maxX) / 2) > 0.5) fail(label, `${hole.id}: ear hole is not centred`);
+    }
+    if (rearKeyholes.length > 0 || rearRounds.length > 0) fail(label, 'mixed hanger styles on the rear plate');
+  };
+
   /* ── one case = generate + every audit ────────────────────────────────── */
   const runCase = (label, options, expect = {}) => {
     let parts;
@@ -11052,6 +11347,7 @@ async function verifyPerpetualCalendar(root, opts = {}) {
     const topology = topologyAudit(label, parts);
     const records = jointAudit(label, parts, t);
     groundingAudit(label, parts, t);
+    hangerAudit(label, parts, options);
     const { audit } = mechanismAudit(label, parts, options);
     previewAudit(label, options, audit);
 
@@ -11186,6 +11482,33 @@ async function verifyPerpetualCalendar(root, opts = {}) {
   }, { requiredIds: ['pc-event-1', 'pc-event-2', 'pc-event-3'] });
   if (eventCase && eventCase.filter((p) => p.material === 'acrylic').length < 6) {
     fail('features/event-rings', 'special-event rings are not acrylic');
+  }
+
+  /* ── wall-hanger matrix: all 4 hardware styles + fallbacks ────────────── */
+  const hangerVariants = [
+    ['hangers/wall-keyhole-twin', { preset: 'wall_serpentine_pills', wallHangerStyle: 'keyhole_twin' }],
+    ['hangers/wall-keyhole-center', { preset: 'wall_serpentine_pills', wallHangerStyle: 'keyhole_center' }],
+    ['hangers/wall-round-twin', { preset: 'wall_serpentine_pills', wallHangerStyle: 'round_holes_twin' }],
+    ['hangers/wall-top-tab', { preset: 'wall_serpentine_pills', wallHangerStyle: 'top_tab_hole' }],
+    ['hangers/wall-none', { preset: 'wall_serpentine_pills', wallHangerStyle: 'none' }],
+    ['hangers/desk-keyhole-twin', { preset: 'desk_serpentine_slider', mountMode: 'desk_and_wall', wallHangerStyle: 'keyhole_twin' }],
+    ['hangers/desk-keyhole-center', { preset: 'desk_serpentine_slider', mountMode: 'desk_and_wall', wallHangerStyle: 'keyhole_center' }],
+    ['hangers/desk-round-twin', { preset: 'desk_serpentine_slider', mountMode: 'desk_and_wall', wallHangerStyle: 'round_holes_twin' }],
+    ['hangers/desk-top-tab', { preset: 'desk_serpentine_slider', mountMode: 'desk_and_wall', wallHangerStyle: 'top_tab_hole' }],
+    ['hangers/wall-desk-mode', { preset: 'wall_serpentine_pills', mountMode: 'desk', wallHangerStyle: 'keyhole_twin' }],
+    ['hangers/arch-round-fallback', { preset: 'arch_rainbow_rings', mountMode: 'wall', wallHangerStyle: 'round_holes_twin' }],
+    ['hangers/arch-keyhole-fallback', { preset: 'arch_rainbow_rings', mountMode: 'wall', wallHangerStyle: 'keyhole_twin' }],
+    ['hangers/cord-keyhole-fallback', { preset: 'modern_cord_slider', mountMode: 'wall', wallHangerStyle: 'keyhole_twin' }],
+    ['hangers/wedge-round-fallback', { preset: 'honeycomb_wedge', mountMode: 'desk_and_wall', wallHangerStyle: 'round_holes_twin' }],
+    ['hangers/cross-keyhole-fallback', { preset: 'arch_cross_stand', mountMode: 'wall', wallHangerStyle: 'keyhole_center' }],
+    ['hangers/rail-round-fallback', { preset: 'executive_rail_slider', mountMode: 'desk_and_wall', wallHangerStyle: 'round_holes_twin' }],
+  ];
+  for (const [label, patch] of hangerVariants) {
+    runCase(label, {
+      thickness: baseThickness,
+      joinery: mod.DEFAULT_JOINERY_CONFIG,
+      ...patch,
+    });
   }
 
   /* ── extreme-date preview sweep across every preset ───────────────────── */
